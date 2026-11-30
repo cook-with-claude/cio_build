@@ -60,8 +60,8 @@
 **Done**
 - **Cause:** the caption box is hidden while the PDF flies in, but it kept its old text. When the next caption started, the box was shown first and the text swapped after, so the old caption faded in for ~0.2 s. It was already in the 76 s video, just less visible.
 - **Code fix** (video folder, `stage/stage.js`, `say()`): a hidden caption box is emptied before it is shown again. Future renders are clean.
-- **This video:** no re-recording. The 15 frames with the ghost had their caption area replaced by a clean frame (originals in `cio_demo_videoackup\ghost-frames\`), then `node slow-fast.mjs` re-encoded it. Same length (87 s), clicks unchanged. Checked frame by frame. The other caption change (back to the phone at the end) happens behind the coloured wipe, so it never showed.
-- **Deck:** only the video inside `presentation cio v2.pptx` was swapped; everything else is byte-for-byte the same. Checked in PowerPoint: 8 slides, video on slide 7, 87.0 s. Backup before: `cio_demo_videoackup\presentation cio v2 (avant correctif 10s).pptx`.
+- **This video:** no re-recording. The 15 frames with the ghost had their caption area replaced by a clean frame (originals in `cio_demo_video\backup\ghost-frames\`), then `node slow-fast.mjs` re-encoded it. Same length (87 s), clicks unchanged. Checked frame by frame. The other caption change (back to the phone at the end) happens behind the coloured wipe, so it never showed.
+- **Deck:** only the video inside `presentation cio v2.pptx` was swapped; everything else is byte-for-byte the same. Checked in PowerPoint: 8 slides, video on slide 7, 87.0 s. Backup before: `cio_demo_video\backup\presentation cio v2 (avant correctif 10s).pptx`.
 - No app code changed.
 
 ---
