@@ -51,6 +51,24 @@
 
 ---
 
+## 2026-11-30 · Session 19b: background music instead of clicks
+
+**Who:** Nadim + Claude Code
+
+**Goal:** the video plays without anyone talking over it, so add quiet music to break the silence, in time with the video. Remove the click sounds.
+
+**Done**
+- **Track:** "Technology Corporate" by Pumpupthemind (Pixabay, chosen by Nadim from 3 suggestions). Free to use, no credit needed.
+- **In time with the video:** the track is a steady 115 BPM. Starting it 0.45 s in, with no speed change, puts beats on the opening of the first wipe, the orange « Côté conseillère » wipe (where the music changes section) and the last wipe, and its natural ending on the logo. Measured on the final file: every one within 40 ms.
+- **Quiet:** −26 LUFS (TV standard is −23), short fade in, 2.5 s fade out. Click sounds removed.
+- **Deck:** the video inside `presentation cio v2.pptx` was swapped (same 87 s; PowerPoint volume 80 %, not muted). Backup: `cio_demo_video\backup\presentation cio v2 (avant musique).pptx`. Copy on the Desktop: `CIO - demo rapide (musique).mp4`.
+- Script: `node music-fast.mjs` in the video folder.
+
+**Known issues / notes**
+- Test the sound in the actual room before Wednesday (speakers connected? volume?).
+
+---
+
 ## 2026-11-30 · Session 19: caption flash at 10 s fixed
 
 **Who:** Nadim + Claude Code
