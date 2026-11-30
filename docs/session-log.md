@@ -51,6 +51,24 @@
 
 ---
 
+## 2026-11-30 · Session 18: fast demo video slowed down a little
+
+**Who:** Nadim + Claude Code
+
+**Goal of the session:** the fast demo video in `presentation cio v2.pptx` was a bit too quick to follow comfortably. Slow it down slightly, change nothing else.
+
+**Done**
+- **Video 15 % slower:** 1 min 16 s → 1 min 27 s. Same take, same images, captions and zooms; no re-recording. The raw frames of the session 17 take were re-timed (they were captured at ~68 fps, so the result is still smooth 60 fps), and the 16 click sounds were moved to stay on their clicks (checked).
+- **Deck:** the new video replaced the old one inside `presentation cio v2.pptx` (slide 7). Its play length on the slide was updated to 87 s. Nothing else in the file changed. Checked in PowerPoint: 8 slides, video embedded, starts by itself, same volume.
+- **Backup** of the deck before this change: `C:\Users\nadim\cio_demo_video\backup\presentation cio v2 (avant ralenti).pptx`.
+- New script in the video folder: `node slow-fast.mjs [factor]` (default 1.15) → `out/cio-demo-rapide-lent.mp4`. A copy is also on the Desktop: `CIO - demo rapide (ralentie).mp4`.
+- No app code changed.
+
+**Known issues / notes**
+- Slide 6's speaker note says « une démonstration d’environ une minute »; it now lasts 1 min 27 s. Left as is.
+
+---
+
 ## 2026-11-30 · Session 17: fast demo video for the "Démonstration" slide
 
 **Who:** Nadim + Claude Code
