@@ -58,14 +58,15 @@
 **Goal of the session:** a short, fast-paced video that only demonstrates the app, to play from the one demo slide of Nadim's PowerPoint (the 3-minute video was too slow and too "presentation" for that).
 
 **Done**
-- **Video:** 1 min 15 s, 1920×1080, 60 fps, silent, on the Desktop: `CIO - demo rapide.mp4`.
+- **Video:** 1 min 16 s, 1920×1080, 60 fps, on the Desktop: `CIO - demo rapide.mp4`.
 - **Story:** student on the phone (days, Pronote PDF import, « Compatible » slots, booking with a topic, confirmation) → counselor on the laptop (whole week, the booking with name/class/topic, the « Prochains rendez-vous » button and its list by day (added at Nadim's request), one click opens slots, « Temps protégé », whole day, moves the booking) → phone: new time + message → logo and link (2 s).
+- **Sound:** silent, except a mouse-click sound on each laptop click (synthesised, no licence; added at Nadim's request).
 - **Faster feel:** quick coloured section wipes instead of title cards, camera zooms (laptop and phone), captions of 3 to 5 words.
 - Same workspace as session 16 (`C:\Users\nadim\cio_demo_video`), new script `record-fast.mjs`; the 3-minute video and `record.mjs` are unchanged.
 - No app code changed.
 
 **Decisions**
-- About 60 s, silent, PDF import kept (short), ends on logo + link (Nadim, 2026-11-30).
+- About 60 s, no music, PDF import kept (short), ends on logo + link (Nadim, 2026-11-30).
 
 ---
 
