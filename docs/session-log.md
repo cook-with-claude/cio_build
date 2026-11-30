@@ -51,6 +51,48 @@
 
 ---
 
+## 2026-11-30 · Session 17: fast demo video for the "Démonstration" slide
+
+**Who:** Nadim + Claude Code
+
+**Goal of the session:** a short, fast-paced video that only demonstrates the app, to play from the one demo slide of Nadim's PowerPoint (the 3-minute video was too slow and too "presentation" for that).
+
+**Done**
+- **Video:** 1 min 15 s, 1920×1080, 60 fps, silent, on the Desktop: `CIO - demo rapide.mp4`.
+- **Story:** student on the phone (days, Pronote PDF import, « Compatible » slots, booking with a topic, confirmation) → counselor on the laptop (whole week, the booking with name/class/topic, the « Prochains rendez-vous » button and its list by day (added at Nadim's request), one click opens slots, « Temps protégé », whole day, moves the booking) → phone: new time + message → logo and link (2 s).
+- **Faster feel:** quick coloured section wipes instead of title cards, camera zooms (laptop and phone), captions of 3 to 5 words.
+- Same workspace as session 16 (`C:\Users\nadim\cio_demo_video`), new script `record-fast.mjs`; the 3-minute video and `record.mjs` are unchanged.
+- No app code changed.
+
+**Decisions**
+- About 60 s, silent, PDF import kept (short), ends on logo + link (Nadim, 2026-11-30).
+
+---
+
+## 2026-11-29 · Session 16: demo video for the school board
+
+**Who:** Nadim + Claude Code
+
+**Goal of the session:** a full, high-quality video of the app to present to the CPF school board: student on a phone (with the Pronote PDF import), counselor on a laptop, short French captions.
+
+**Done**
+- **Video:** 3 min 00 s, ends on the closing card, 1920×1080, 60 fps, H.264 MP4, on the Desktop: `CIO - video de demo.mp4`. No voice-over or music (Nadim talks over it).
+- **Story:** title → today's problem → student (phone): open slots, PDF import, « Compatible » slots, booking with a topic, confirmation → counselor (laptop): whole week, one click opens a slot, « Temps protégé », whole day, moves the booking and the student is told → back on the phone: new time + message → built-in rules → next steps → link and credits.
+- **Made by a script, outside the repo:** `C:\Users\nadim\cio_demo_video` (Playwright drives the real built app inside a phone/laptop frame; Chrome's screencast + ffmpeg). Re-render in about 4 minutes: see its `README.md`.
+- **Fake timetable:** a hand-made fake Pronote-style PDF (« Élève Test 1 », fake subjects and teachers); the app's own reader accepts it with no « À vérifier » cell. The real sample in `private-samples/` was not used.
+- Installed on the PC (not in the app): ffmpeg (winget) and Playwright (only in the video folder).
+- No app code changed.
+
+**Decisions**
+- Fake PDF rather than the real sample, PDF import before booking, French captions, about 3 minutes (Nadim, 2026-11-29).
+- The app thinks it is Monday 30 November 2026, 10h00 during the recording, so every render shows the same dates.
+
+**Known issues / notes**
+- Playwright's own Chromium (159) crashes when the app's week-slide animation (View Transitions) runs inside an iframe; installed Google Chrome 158 is fine. Not an app bug for normal visitors, but worth re-checking when Chrome updates.
+- The end card credits « Nadim et Khaled, élèves de Terminale »; change it in `record.mjs` if needed.
+
+---
+
 ## 2026-11-15 · Session 15: `demo-final` tag (UI/UX reference)
 
 **Who:** Nadim + Claude Code
