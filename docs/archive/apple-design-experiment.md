@@ -1,3 +1,5 @@
+> **ARCHIVE.** Merged into `main` on 2026-11-13. Still useful as a map of where the motion and gesture code lives ("Where things are", at the end).
+
 # Experiment: Apple-style feel (branch `experiment/apple-design`)
 
 **Status:** merged into `main` on 2026-11-13 at Nadim's request (live on

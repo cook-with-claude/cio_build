@@ -1,5 +1,5 @@
-# V1 scope: clickable demo
-_Last updated: 2026-11-05_
+# V1 scope: the live app
+_Last updated: 2026-12-02. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
 
 **Labels**
 - **DECIDED**: agreed by Nadim. Build it.
@@ -7,21 +7,51 @@ _Last updated: 2026-11-05_
 - **OPEN**: not decided. Ask Nadim before building. If it's needed for the demo, make it a setting.
 
 ## Phase
-- **DECIDED (2026-10-21):** the first deliverable is a clickable demo with fake data. No login, no database, no real emails. See CLAUDE.md.
+- **DECIDED (2026-11-20):** phase 2 = turning the demo into the real, live V1 (real sign-in, database, e-mails). The administration agreed in principle on 2026-12-02.
+- **DECIDED (2026-12-02):** a **pilot** with the counselor in **January 2027**, then the launch (date set by the school). Milestones: `docs/roadmap.md`.
+- **DECIDED (2026-11-15):** the live app keeps the demo's UI/UX on phone and laptop exactly (tag `demo-final`), minus the demo-only controls (`rules.md`, rule 8).
+- Everything below marked VISION or DECIDED was built in the demo and is now built for real. Where an item says "in the demo, show it on screen", the live app sends it by e-mail (see Messages).
+
+## Sign-in and accounts
+- **DECIDED (2026-12-02):** Google sign-in, open to **any CPF Google Workspace account** (the school's domain), checked by the server, not only by the screen. **No named student list** (replaces the "allowed list provided by the CPE" plan in the dossier technique).
+- **DECIDED (dossier technique, 2026-12-02):** exactly one account has the counselor's rights. No passwords stored. Which account is a setting, never written in the code.
+- **OPEN (to ask IT):** where each student's **name, class and level** come from without a list, and how to keep CPF accounts that are not students (teachers, staff) from booking. Blocks: the topic list and the Terminale rule depend on the level.
+- **DECIDED:** the demo-only controls are not in the live app: the Élève/Conseillère switch, the demo date, the « Niveau de l'élève (démo) » selector, and the « Vos messages » panel. The role comes from who signs in.
+
+## Messages (e-mails)
+- **DECIDED (2026-11-05):** students get their messages by **e-mail**; the app keeps no copy of them (rule 2). This covers: booking confirmation, cancel/move by the counselor, the 7:00 reminder, the automatic decline at the cutoff.
+- The counselor's « Liste définitive » (15:05) and late-cancellation notices reach her by e-mail too.
+- **OPEN:** which e-mail service sends them. It must be free (or school-paid), sent from a CPF-owned account, and not end up in spam. Ask Nadim before choosing (rule 5).
+
+## Google Calendar (the counselor's)
+- **DECIDED (2026-12-02, Nadim): both directions.** With her agreement, the app (1) **reads** her busy times to close them to booking, and (2) **writes** each booking into her calendar. _(Replaces "not in V1" of 2026-10-21 and "write only" of 2026-11-15.)_
+- She still opens her slots herself: her calendar is incomplete (she leaves empty hours for her own work), so it can only close times, never open them.
+- **Condition:** CPF IT marks the app « Interne » in the CPF Google Workspace. Without it, Google access expires every 7 days, and we told the administration we would not switch the feature on (dossier technique).
+- Built after the core booking works. Not required for the pilot.
+
+## Data retention
+- **DECIDED (dossier technique, 2026-12-02):** bookings, topics, late-cancellation reasons and imported timetables are **deleted at the end of the school year**. Name, class and CPF address are kept for the school year. Deletion must happen by itself (rule 5: zero maintenance).
+
+## Hosting and accounts
+- **DECIDED (2026-12-02):** the site moves to **Netlify Free** (Vercel's free plan is for personal, non-commercial use). The demo stays at https://cio-cpf.vercel.app, frozen.
+- **DECIDED (2026-12-02):** a **CPF subdomain** (agreed by CPF IT). The name is still open: the administration rejected « orientation ».
+- **DECIDED (2026-12-02):** database, sign-in and scheduled jobs on **Supabase**. Backups: ask the school to pay for Supabase Pro; fallback: Supabase on CPF servers. No home-built backup.
+- **OPEN:** the Lebanese/European data rule the administration mentioned (where the data may be stored). **Settle it before creating the production database**: a Supabase project's region can't be changed later without moving everything.
+- **OPEN:** which CPF address owns the accounts (Supabase, Netlify, Google Cloud, e-mail). All accounts belong to the CPF, with no bank card.
 
 ## Counselor side
 1. **VISION:** open and close bookable slots **week by week**. **DECIDED (2026-10-24/26): there is no weekly template**, because her workload changes every week. « Copier la semaine précédente » replaces it: a one-off copy of last week into the empty times of the week on screen, which she can undo.
 2. **VISION:** block time for her own work ("temps protégé") in one click, with no reason required. Students can never book it.
 3. **VISION:** see her bookings: student name, class, and topic. **DECIDED (2026-11-05):** with « Autre », she also sees the student's few words.
-4. **VISION:** cancel or move a booking. The student gets an automatic, courteous message. In the demo, show the message on screen.
+4. **VISION:** cancel or move a booking. The student gets an automatic, courteous message (by e-mail).
 5. **VISION:** approval mode (on/off switch). When on, bookings become requests that she accepts or refuses. Off by default. **DECIDED (2026-10-24/26):** when the cutoff passes, any request still pending for that day is declined automatically. The student gets a polite message worded around the timing, not as her refusal (« n'a pas pu être validée à temps : les réservations pour ce jour sont maintenant closes »), which invites them to choose another slot. _(Reworded 2026-10-26, Nadim.)_
-6. **VISION:** cutoff. **DECIDED (2026-11-05):** a day's bookings close **2 calendar days before**, at an hour she chooses (setting « Heure limite de réservation », default 15:00). If that day is not a school day, they close on the last school day before it: Monday and Tuesday → Friday, Wednesday → Monday, Thursday → Tuesday, Friday → Wednesday. _(Was the previous school day, decided 2026-10-24/26.)_
+6. **VISION:** cutoff. **DECIDED (2026-12-02, Nadim):** a day's bookings close at an hour she chooses (setting « Heure limite de réservation », default 15:00), **exactly 2 calendar days before**, even when that day is a weekend or a holiday: Monday → Saturday, Tuesday → Sunday, Wednesday → Monday, Thursday → Tuesday, Friday → Wednesday. Students can book during weekends and breaks. _(Decided by Nadim, 2026-12-02; was "moved back to the last school day", 2026-11-05.)_
 7. **DECIDED (2026-10-24/26):** slot length stays a setting (« Durée d'un créneau »), default 30 min. **Updated 2026-10-30 (Nadim, bell grid; confirmed by her 2026-11-03):** 15/20/25/30/45 min, default 25 min, shown « (par défaut) ».
    - Slots are generated inside each bookable window separately. Leftover time at the end of a window, when the length doesn't divide it evenly, is not a slot.
    - A new length only applies to weeks she hasn't prepared yet. A week that already has slots or bookings keeps its length. The setting says so: « S'applique aux semaines pas encore préparées. »
 8. **DECIDED (2026-10-24/26):** her hours. The grid shows 7:30–12:00 and 12:30–15:00 every day. **Updated 2026-10-30 (Nadim, bell grid; confirmed by her 2026-11-03):** the grid follows the school bells, 7:45–15:00, and lunch is 11:55–12:25. Lunch shows as « Pause déjeuner » on her side: not clickable, never bookable.
 9. **DECIDED (2026-10-24/26):** « Vos notifications »: she is told immediately when a student cancels after the cutoff, with the reason.
-10. **DECIDED (2026-10-24/26):** « Liste définitive » _(was « Résumé de demain »; renamed 2026-11-05 by Nadim)_: a preview of the summary she receives **5 minutes after the cutoff (15:05 by default)**, once requests are declined automatically. _(15:05 decided 2026-10-26, Nadim.)_ **DECIDED (2026-11-05):** it covers every day that has just closed (on Friday: Monday and Tuesday; on Thursday nothing closes, so no summary). For each day: confirmed bookings (time, name, class, topic), requests declined automatically, and late cancellations. In the demo, show it on screen.
+10. **DECIDED (2026-10-24/26):** « Liste définitive » _(was « Résumé de demain »; renamed 2026-11-05 by Nadim)_: a preview of the summary she receives **5 minutes after the cutoff (15:05 by default)**, once requests are declined automatically. _(15:05 decided 2026-10-26, Nadim.)_ **DECIDED (2026-11-05):** it covers every day that has just closed (**updated 2026-12-02:** one list per day, 2 days before it: Monday's on Saturday, Tuesday's on Sunday, Wednesday's on Monday, Thursday's on Tuesday, Friday's on Wednesday; none on Thursday and Friday). For each day: confirmed bookings (time, name, class, topic), requests declined automatically, and late cancellations. Sent to her **by e-mail and shown in the app** (Nadim, 2026-12-02).
 11. **DECIDED (2026-10-24/26):** open slots that students can't book right now (past the cutoff, or beyond the booking horizon) show a small lock icon and a tooltip saying why.
 
 ## Student side
@@ -34,22 +64,34 @@ _Last updated: 2026-11-05_
 
    With « Autre », a short text is required (25 characters max, live counter). A clear French error if they try to confirm without a topic.
 4. **VISION:** cancel their own booking before the cutoff. **DECIDED (2026-10-24/26), late cancellation:** after the cutoff and until the session starts, the student can still cancel, but must pick a reason from a dropdown with no free text: « Malade », « Contrôle ou examen », « Conflit avec un cours », « Autre ». The slot is not reopened; it becomes closed (her free time). The counselor is notified immediately with the reason.
-5. **VISION:** confirmation and a reminder. The goal is to reduce no-shows, which the counselor herself named as a problem. In the demo, show them on screen. **DECIDED (2026-10-24/26):** the reminder is sent on the morning of the session at 7:00.
+5. **VISION:** confirmation and a reminder. The goal is to reduce no-shows, which the counselor herself named as a problem. Sent by e-mail. **DECIDED (2026-10-24/26):** the reminder is sent on the morning of the session at 7:00.
 6. **VISION:** the app never blocks walk-ins. Coming to the office in person stays possible.
 7. **DECIDED (2026-11-03, Nadim), « Bêta »:** timetable matching. The student imports the PDF from Pronote's own export button (or fills the grid by hand), checks it, and slots that fit their free time get a « Compatible » mark, with a « Seulement les créneaux compatibles » switch. The PDF is read in the browser, never uploaded; only class / no class per period is kept (see `rules.md`, rule 2). Approved by the school 2026-10-30.
 
 ## Booking rules
 - **DECIDED:** no same-day bookings.
+- **DECIDED (2026-12-02):** same-week rule, agreed with the counselor: a day in the **current calendar week** (Monday–Sunday) can only be booked **before 15:00** (the cutoff hour) on the day the student books. Days in later weeks can be booked at any hour. The 2-day cutoff always applies on top. On a weekend, the coming week is already a later week, so only the 2-day cutoff applies. Cancelling is never limited by it.
+  | When the student books | This week | Next week | Week after |
+  |---|---|---|---|
+  | Monday 10:00 | Wed, Thu, Fri ✅ (Tue ❌: closed Sunday 15:00) | ✅ | ✅ |
+  | Monday 21:00 | ❌ (after 15:00) | ✅ | ✅ |
+  | Tuesday 10:00 | Thu, Fri ✅ | ✅ | ✅ |
+  | Friday 21:00 | ❌ | ✅ (Monday closes Saturday 15:00) | ✅ |
+  | Saturday 21:00 | — | Tue–Fri ✅ (Monday ❌: closed Saturday 15:00) | ✅ |
+  | Sunday 21:00 | — | Wed–Fri ✅ | ✅ |
+  | During a break, school back on Monday | — | Tue closes Sunday 15:00, Mon closes Saturday 15:00 | ✅ |
+  - **To confirm with the counselor:** she now gets the Monday list on Saturday and the Tuesday list on Sunday (e-mail + app). Nadim's call (2026-12-02); check she's fine with lists arriving on weekends and during breaks.
+  - **For the design:** the 15:00 of the same-week rule is assumed to follow the « Heure limite de réservation » setting; a short student note when a day is closed for this reason (e.g. « Pour cette semaine, réservation possible jusqu'à 15 h »); her lock tooltips (item 11) get this reason too.
 - **DECIDED:** times are in Asia/Beirut. **(Updated 2026-10-24/26)** Bookable windows follow the school bells, 7:45–15:00, every school day (Monday–Friday) (bell grid, 2026-10-30). See `rules.md` for her full hours.
 - **DECIDED (2026-10-24/26):** automatic messages are signed « La conseillère d'orientation ». « le bureau du CIO » stays when referring to the office.
 - **DECIDED (2026-10-28):** one upcoming booking per student.
 - **DECIDED (2026-10-28):** booking horizon of 2 weeks ahead.
-- **DECIDED (2026-11-05):** from the start of the school year until the end of the Toussaint break (from the school calendar), only Terminale students can book; then Première and Seconde too. Checked on the day the student books. Première and Seconde students still see the slots, with a kind message. The level comes from the school roster; in the demo, a « Niveau de l’élève (démo) » selector.
+- **DECIDED (2026-11-05):** from the start of the school year until the end of the Toussaint break (from the school calendar), only Terminale students can book; then Première and Seconde too. Checked on the day the student books. Première and Seconde students still see the slots, with a kind message. Where the level comes from is **OPEN** (see Sign-in and accounts): there is no student list any more.
 - **DECIDED (2026-10-28):** school holidays and breaks come from the official CPF calendar, kept in `src/data/schoolCalendar.js` and updated every year. Nothing can be opened or booked on them; she can still close a slot that was set before.
 
 ## NOT in V1 (don't build, even partially)
-- **Google Calendar sync** (DECIDED 2026-10-21: not in V1). Her calendar is incomplete, and the sync is the hardest part.
-- Real login and database (Supabase), hosting the real app (Vercel; the demo is already there), real emails. These are the next phase, after her feedback.
-- Statistics dashboard (planned later with Bklit UI).
+- Statistics dashboard for the counselor (planned later, with Bklit UI).
 - Counselor announcements.
-- Pronote integration (API, sync, automatic import). The PDF the student exports themselves is fine (see student side, item 7).
+- Pronote or Moodle integration of any kind (bought software, DECIDED 2026-11-25). The only connection is a link and a short description placed in Pronote, Moodle and/or the CPF website. The PDF the student exports themselves is fine (student side, item 7).
+- Session notes or any follow-up of students (rule 2). The long-term "counselor system" idea is parked in `docs/roadmap.md` and needs new approval from the school.
+- Anything in the "Parked" list of `docs/roadmap.md`.

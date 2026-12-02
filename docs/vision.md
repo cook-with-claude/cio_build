@@ -2,6 +2,8 @@
 
 > **Source.** Présentation écrite envoyée à la conseillère d'orientation le 20/10/2026. « Vous » désigne la conseillère.
 > **Statut.** C'est la vision, pas un cahier des charges figé. Ce qui est réellement décidé pour la V1 se trouve dans `v1-scope.md`.
+>
+> **Mise à jour (2 décembre 2026).** Maquette présentée à la conseillère (4 novembre), puis à l'administration (2 décembre : accord de principe). Phase actuelle : construction de la vraie V1, essai pilote en janvier 2027. Pronote et Moodle sont des logiciels achetés : pas d'intégration, seulement un lien. La connexion est ouverte à tout compte Google CPF, sans liste d'élèves.
 
 Rien n'est figé : il s'agit de notre vision, que nous souhaitons construire avec la conseillère.
 
@@ -32,5 +34,5 @@ Un site simple, accessible avec le compte Google du CPF, où l'élève voit les 
 
 ## 6. Les prochaines étapes
 - Un court questionnaire auprès des élèves de Terminale, pour mesurer le besoin.
-- Une première maquette à montrer à la conseillère, pour recueillir ses remarques. ← **phase actuelle**
+- Une première maquette à montrer à la conseillère, pour recueillir ses remarques.
 - Ensuite seulement, une présentation à l'administration.

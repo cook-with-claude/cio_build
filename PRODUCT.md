@@ -14,14 +14,14 @@ web
 Let students book 25-minute orientation sessions online. Today they ask in person, which interrupts the student in session and puts off students who are not comfortable asking. Success: a student opens the app, sees free slots almost immediately and books in a few taps; the counselor gets no extra work.
 
 ## Operating Context
-- Current phase: clickable demo with fake data (no login, no database), shown to the counselor for feedback. Live at https://cio-cpf.vercel.app.
+- Current phase: building the live V1 from the demo (CPF Google sign-in, database, e-mails); pilot with the counselor in January 2027. The demo is frozen at the git tag `demo-final` (https://cio-cpf.vercel.app) and is the UI/UX reference (`docs/rules.md`, rule 8).
 - Demo-only controls (Élève/Conseillère switch, demo date, student level) exist for the presentation and are not part of the real app.
 - Bookings follow fixed rules: school bell grid, cutoff 15h00 two days before, one upcoming booking, a required topic, Terminale first until the Toussaint break (`docs/rules.md`).
 
 ## Capabilities and Constraints
 - Interface in French; code in English.
 - Students only ever see « Disponible » / « Indisponible » plus their own booking (privacy, `docs/rules.md`).
-- Stack: Vite + React + shadcn/ui + Tailwind; no new library without Nadim's approval.
+- Stack: Vite + React + shadcn/ui + Tailwind, Supabase, hosted on Netlify; no new library without Nadim's approval.
 - Public repo: no real people or school data, no secrets.
 
 ## Brand Commitments
