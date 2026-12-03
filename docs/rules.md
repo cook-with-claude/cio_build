@@ -1,5 +1,5 @@
 # Hard rules
-_Last updated: 2026-12-02. Ask Nadim before changing or bending any of these._
+_Last updated: 2026-12-03. Change or bend these only on Nadim's direct order (no need to re-ask); on your own initiative, propose as [PROPOSAL]._
 
 1. **Golden rule.** The app must add zero work or friction for the counselor or the administration. Her side must take seconds, not minutes. If a feature adds work for her, say so before building it.
 2. **Privacy: the users are minors.**
@@ -8,7 +8,7 @@ _Last updated: 2026-12-02. Ask Nadim before changing or bending any of these._
    - The student's timetable, read from the PDF they export with Pronote's own button: only which periods they have class or not, per week (Q1/Q2). No subjects, teachers or rooms. It is used only to show which slots fit their free time, and may be stored with their account so they don't import it again each time. _(Approved by the school and Nadim, 2026-10-30.)_
    - Never store session notes.
    - **Retention:** bookings, topics, late-cancellation reasons and timetables are deleted at the end of the school year, by themselves (promised in the dossier technique, 2026-12-02).
-   - **Location:** where the data is stored must follow the Lebanese/European rule the administration mentioned (OPEN, 2026-12-02). Ask Nadim before creating any database project or choosing a region.
+   - **Location:** where the data is stored must follow the Lebanese/European rule the administration mentioned (OPEN, 2026-12-02). Create a database project or choose a region only on Nadim's order.
    - Nothing about a student in logs, URLs, error reports or analytics. No tracking or advertising tools.
    - Students only see the slots they can book (« Disponible ») and their own booking. They never see her activities, her protected time, or who else booked. Only the counselor sees who booked. _(Reworded 2026-10-28, Nadim: the student view changed in session 2.)_
    - Collecting anything beyond this list needs Nadim's approval.
@@ -19,7 +19,7 @@ _Last updated: 2026-12-02. Ask Nadim before changing or bending any of these._
    - Cutoff: a day's bookings close at the cutoff hour (default 15:00) **exactly 2 calendar days before**, even when that day is a weekend or a holiday: Monday → Saturday, Tuesday → Sunday, Wednesday → Monday, Thursday → Tuesday, Friday → Wednesday. Students can book during weekends and breaks. _(Decided by Nadim, 2026-12-02; was "moved back to the last school day", 2026-11-05.)_
    - **Same-week rule** _(agreed with the counselor, 2026-12-02)_: a day in the **current calendar week** (Monday–Sunday) can only be booked **before 15:00** (the cutoff hour) on the day the student books. Days in later weeks can be booked at any hour. The 2-day cutoff always applies on top. On a weekend, the coming week is already a later week, so only the 2-day cutoff applies. Then the « Liste définitive » for each day reaches her **at cutoff + 5 min (15:05 by default), 2 days before**, by e-mail **and** in the app, weekends and holidays included (Monday's on Saturday, Tuesday's on Sunday). Students can **always cancel**, up to the session (late cancellation with a reason after the cutoff), for emergencies. Worked examples: `docs/v1-scope.md`, Booking rules.
    - **School days follow the official CPF calendar** (`src/data/schoolCalendar.js`): no slots or bookings on holidays or during breaks (the cutoff itself may fall on one, see above). The calendar changes every year: Nadim sends the new one, and it is added as a new school year in that file. _(Decided by Nadim, 2026-10-28; cutoff part changed 2026-12-02.)_
-5. **Zero maintenance, no personal costs.** Nothing that needs manual upkeep. No personal paid accounts: every account belongs to the CPF, with no bank card. Free tiers by default; a paid plan only if the school agrees to pay for it (e.g. Supabase Pro for backups, asked 2026-12-02). Ask before anything that could cost money. _(Updated 2026-12-02; was "free tiers only".)_
+5. **Zero maintenance, no personal costs.** Nothing that needs manual upkeep. No personal paid accounts: every account belongs to the CPF, with no bank card. Free tiers by default; a paid plan only if the school agrees to pay for it (e.g. Supabase Pro for backups, asked 2026-12-02). Spend money only on Nadim's order; otherwise [PROPOSAL]. _(Updated 2026-12-02; was "free tiers only".)_
 6. **Public repo.** No secrets and no real student or staff data, mock data included.
 7. **Wording.**
    - The interface is in French and polite, and uses « vous » toward the counselor.

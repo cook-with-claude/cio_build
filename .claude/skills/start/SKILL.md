@@ -7,7 +7,7 @@ disable-model-invocation: true
 Start of a work session. Don't change any file in this step.
 
 1. Read `docs/STATUS.md`, then the newest entry of `docs/session-log.md`.
-2. Check the repo: `git status`, `git branch --show-current`, `git log --oneline -10`. Note uncommitted work, the current branch, and whether `main` is behind GitHub (`git fetch` only if Nadim agrees).
+2. Check the repo: `git status`, `git branch --show-current`, `git log --oneline -10`. Note uncommitted work, the current branch, and whether `main` is behind GitHub (`git fetch`).
 3. Look for drift: does anything in STATUS contradict the code or the git history (a task marked next that is already done, a branch that no longer exists)? Has an Open item in `docs/v1-scope.md` been answered in `docs/decisions.md`?
 4. Check the roadmap's Parked list in `docs/roadmap.md`: is any idea due at the current milestone? If so, remind Nadim.
 
@@ -17,4 +17,4 @@ Then tell Nadim, in plain language and short:
 - **Proposed next task:** one task, why it's next, roughly how big it is. If he gave a task in $ARGUMENTS, use that instead and say how it fits.
 - **Anything off:** uncommitted work, drift, failing CI.
 
-Wait for Nadim to choose before starting work. For a feature, use `/feature`.
+If Nadim gave a task in $ARGUMENTS, start it right away (for a feature, use `/feature`). Otherwise end with the proposed next task, so he can start it with one word.
