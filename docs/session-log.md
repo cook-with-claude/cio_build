@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-12-03 · Session 22: demo freeze checked, technical design drafted
+
+**Who:** Nadim + Claude Code
+
+**Goal:** STATUS tasks 1–3: commit the Claude Code setup, freeze the demo URL on `demo-final`, write `docs/architecture.md`.
+
+**Done**
+- Task 1 was already done: the setup was merged on 2026-12-03 (PR #7, CI green), along with PRs #8, #12, #13. STATUS hadn't caught up.
+- Task 2, checked and tightened: Vercel deploys from `main` are off (`vercel.json`; merges #12 and #13 made no deployment). The URL was serving the build of `7c5e9db` (PR #8): same app code and runtime libraries as `demo-final`, newer build tools. On Nadim's order, promoted the build of the `demo-final` commit (`4e4e5f4`) to production with `vercel promote`; checked with `vercel inspect` and by loading the page.
+- Task 3: `docs/architecture.md` (plan only, no code) on branch `docs/architecture`: sign-in and roles, data model, access rules, every rule enforced by the database, the one-minute "tick", e-mails, Google Calendar, environments, replacing the demo store, tests, privacy, risks, 16 choices to approve, doc conflicts listed without picking. Facts on Supabase (pausing, auth hook), Netlify (credits) and Google (Internal apps) checked in their docs.
+- Reviewed by `security-privacy-auditor` and `code-reviewer`; their findings were handled in the design (see the end of `docs/architecture.md`).
+- `docs/STATUS.md` rewritten.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- None new. The design's choices wait for Nadim's approval (section 17).
+
+**Known issues / notes**
+- Codex checkpoint #1 pending: don't merge the design before it.
+- No Supabase project created (Nadim's instruction).
+- PR #11 (Dependabot, 9 updates) is still open.
+
+---
+
 ## 2026-12-02 · Session 21: Claude Code set up for phase 2
 
 **Who:** Nadim + Claude (chat, working in this folder; no app code changed)
