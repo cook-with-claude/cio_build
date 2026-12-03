@@ -13,24 +13,6 @@
       "Bash(git show *)",
       "Bash(git branch *)"
     ],
-    "ask": [
-      "Bash(git push *)",
-      "Bash(git merge *)",
-      "Bash(git rebase *)",
-      "Bash(git reset *)",
-      "Bash(git tag *)",
-      "Bash(gh pr merge *)",
-      "Bash(npm install *)",
-      "Bash(npm uninstall *)",
-      "Bash(npx shadcn *)",
-      "Bash(supabase *)",
-      "Bash(npx supabase *)",
-      "Bash(netlify *)",
-      "Bash(npx netlify *)",
-      "Bash(vercel *)",
-      "Bash(npx vercel *)",
-      "Bash(rm *)"
-    ],
     "deny": [
       "Read(.env)",
       "Read(.env.*)",

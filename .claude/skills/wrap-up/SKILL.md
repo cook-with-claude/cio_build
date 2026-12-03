@@ -11,9 +11,9 @@ End of session. The goal: the next session (yours or Khaled's) starts without an
 3. **`docs/decisions.md`:** add only real decisions, with the date and who made them, and what they replace. Your own proposals don't go here.
 4. **`docs/STATUS.md`:** rewrite it so it's true now: milestone, next tasks in order (the first one ready to start), blockers. Keep it to one screen. Update the date.
 5. **`docs/roadmap.md`:** mark milestone progress; add any "remind me later" idea to Parked, with its date and the milestone where it should come back.
-6. **Drift check:** does anything in `CLAUDE.md`, `docs/v1-scope.md` or `docs/rules.md` no longer match what was decided or built? Don't edit those three yourself; list the exact changes you propose and ask Nadim.
+6. **Drift check:** does anything in `CLAUDE.md`, `docs/v1-scope.md` or `docs/rules.md` no longer match what was decided or built? Update them to match what Nadim decided this session. Changes that are only your own idea: list them as [PROPOSAL] in the final summary, without editing or waiting.
 7. **Codex checkpoints:** list any checkpoint reached this session that still has no review in `docs/reviews/`, and put it at the top of STATUS's next tasks.
 8. **Public-repo check:** no real names, emails, school data or secrets in the files changed this session.
-9. **Commit:** show `git status`, propose one commit message for the docs, and commit after Nadim says yes. Ask before pushing.
+9. **Commit:** commit the docs on the current feature branch (or a `docs/…` branch if on `main`) with one clear message, push, and merge once CI is green.
 
 Finish with 3 lines for Nadim: what we did, what's next, what we're waiting for.

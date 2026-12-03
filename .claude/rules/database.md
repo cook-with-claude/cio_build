@@ -12,5 +12,5 @@ paths:
 - Every booking rule (`docs/rules.md`, rule 9) is enforced here, not only in the screens: cutoff, horizon, same-day, holidays, one upcoming booking, level rule, topic list, « Autre » ≤ 25 characters.
 - Store only the fields allowed by `docs/rules.md`, rule 2. Times in `timestamptz`; the school's rules are computed in Asia/Beirut.
 - No real data in seeds or fixtures: obviously fake names only ("Élève Test 1").
-- Applying a migration to a shared or production database always needs Nadim's explicit OK.
+- Apply a migration to a shared or production database when Nadim asks (no re-asking). Never on your own initiative, and never while a Codex checkpoint on it is pending.
 - After a change, run `security-privacy-auditor`.

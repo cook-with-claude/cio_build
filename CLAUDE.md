@@ -41,7 +41,7 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 2. **Privacy:** the users are minors. Store only the listed minimum; never session notes; students see only « Disponible » slots and their own booking; data deleted at year end.
 3. **Pronote/Moodle:** no API, scraping or integration. A link only. The student's own exported PDF is fine.
 4. **Time:** Asia/Beirut; school bell grid 7:45–15:00; lunch 11:55–12:25 never bookable; cutoff exactly 2 calendar days before at 15:00 (weekends and holidays included); this week's days only bookable before 15:00; cancelling always possible; official CPF calendar.
-5. **No personal costs:** CPF-owned accounts, free tiers unless the school pays. Ask before anything that could cost money.
+5. **No personal costs:** CPF-owned accounts, free tiers unless the school pays. Spend money only on Nadim's order; otherwise [PROPOSAL].
 6. **Public repo:** no secrets, no real student or staff data, mock data included.
 7. **Wording:** French interface, polite, « vous » to the counselor; "CIO" is the office, she is « la conseillère d'orientation »; never frame the problem as her fault.
 8. **Look:** match `demo-final` exactly unless Nadim approves a change. Anything that isn't the app (e-mails, PDFs, videos, print) follows `docs/brand.md`.
@@ -51,10 +51,10 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 - **Now:** Vite + React + shadcn/ui + Tailwind (approved 2026-10-21). Demo state lives in `src/state/useDemoStore.js` and `src/data/mockData.js`; the rules are pure functions in `src/lib/` with tests next to them.
 - **Phase 2 (decided):** Supabase (Postgres database, Google sign-in restricted to the CPF domain, row-level security, scheduled jobs), hosted on **Netlify Free** under a CPF subdomain (name to be chosen). Google Calendar read + write once CPF IT marks the app « Interne ».
 - **Tests:** `npm test` (Node's built-in runner, `*.test.js` next to the code). `npm run lint` (oxlint). `npm run build`. CI runs all three on every push (`.github/workflows/ci.yml`).
-- **Ask Nadim before adding any library or service**, and explain the trade-off. Don't rely on memory for versions, APIs or prices: check the current docs.
+- **Libraries and services:** add one when Nadim asks for it; on your own initiative, propose it as [PROPOSAL] with the trade-off. Don't rely on memory for versions, APIs or prices: check the current docs.
 
 ## How to work
-- **Plan before building** anything bigger than a small fix: what changes, which rules apply, risks, how it will be verified, and what Nadim will click. Wait for his OK. `/feature` runs the full loop.
+- **Plan before building** anything bigger than a small fix: what changes, which rules apply, risks, how it will be verified, and what Nadim will click. Write it in `docs/session-log.md` and go; don't wait for approval. `/feature` runs the full loop.
 - **Small steps**, each one testable. Run `npm test` after every change. After each step, tell Nadim exactly what to open and click.
 - **Evidence, not claims.** "Done" means the checks in `docs/definition-of-done.md` passed and you show the output. Never write "should work".
 - **Fresh eyes:** after building, have the right reviewer agent check the work (`code-reviewer`; `security-privacy-auditor` for anything touching data, sign-in, e-mails or the database; `qa-tester` for any screen). Fix what blocks, then re-check.
@@ -69,15 +69,15 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
   8. before the launch.
 
   Codex's findings are saved in `docs/reviews/`. Verify each one yourself (in the code or with a test) before acting; say plainly which ones you disagree with and why.
-- **Ask first** before: adding a dependency or service, changing `docs/rules.md`, `docs/v1-scope.md` or `docs/vision.md`, building anything not in `docs/v1-scope.md`, anything that costs money, anything irreversible.
+- **Nadim's orders, no re-asking (2026-12-03):** adding a dependency or service, changing `docs/rules.md`, `docs/v1-scope.md` or `docs/vision.md`, building anything not in `docs/v1-scope.md`, anything that costs money, anything irreversible. Do these when Nadim asks for them, without asking again. On your own initiative, propose them as [PROPOSAL] instead of doing them.
 - **Mark your own ideas** "[PROPOSAL]" instead of building them.
 - **Push back** if a request breaks a rule or adds work for the counselor. Say why.
 - If code and docs disagree, flag it. Keep `docs/STATUS.md`, `docs/session-log.md` and `docs/decisions.md` up to date at the end of each session (`/wrap-up`). Record in `decisions.md` only what Nadim (or the school) decided.
 - **Language:** the interface is in French. Code, comments, commit messages and docs in English (except `vision.md`).
 
 ## Git and deploys
-- `main` is the real app. Work on a branch per feature (`feat/…`, `fix/…`), open a pull request, merge only when CI is green and Nadim agrees.
-- **Always ask before** `git push`, merging, tagging, deploying, or applying a database migration. Never force-push `main`. Never move or delete the `demo-final` tag.
+- `main` is the real app. Work on a branch per feature (`feat/…`, `fix/…`), open a pull request, merge only when CI is green and no Codex checkpoint is pending.
+- Push, merge, tag, deploy and apply migrations when Nadim asks. Never force-push `main`; never move or delete the `demo-final` tag.
 - Database changes go through migration files in the repo, never by hand in a dashboard.
 
 ## This repo is PUBLIC
