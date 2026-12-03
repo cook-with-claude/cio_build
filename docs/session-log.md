@@ -17,8 +17,13 @@
 - Reviewed by `security-privacy-auditor` and `code-reviewer`; their findings were handled in the design (see the end of `docs/architecture.md`).
 - `docs/STATUS.md` rewritten.
 
+- Nadim answered the doc conflicts and questions. Applied to `docs/rules.md`, `docs/v1-scope.md` (incl. the corrected examples table), `CLAUDE.md`, `PRODUCT.md`, `.claude/agents/code-reviewer.md`, `docs/architecture.md` §18, and the stale lunch comment in `src/lib/rules.js` (comment only).
+
 **Decisions** (Nadim's, also copied to `docs/decisions.md`)
-- None new. The design's choices wait for Nadim's approval (section 17).
+- Students see only « Disponible »; horizon = today + 14 days; the same-week rule follows her « Heure limite » (15:00 by default); old cutoff wording replaced (screen texts with the time logic).
+- Class and level right each school year; end of year = last day of the official calendar; empty « Liste définitive » still sent, kindly worded; names in calendar events; message previews removed.
+- Netlify publishes the live app only on purpose; testing on Vercel pull-request previews.
+- The 19 design choices (§17) still wait for approval, except #11 (decided).
 
 **Known issues / notes**
 - Codex checkpoint #1 pending: don't merge the design before it.

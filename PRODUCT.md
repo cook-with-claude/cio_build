@@ -20,7 +20,7 @@ Let students book 25-minute orientation sessions online. Today they ask in perso
 
 ## Capabilities and Constraints
 - Interface in French; code in English.
-- Students only ever see « Disponible » / « Indisponible » plus their own booking (privacy, `docs/rules.md`).
+- Students only ever see the « Disponible » slots they can book, plus their own booking; other times are simply not listed (privacy, `docs/rules.md`).
 - Stack: Vite + React + shadcn/ui + Tailwind, Supabase, hosted on Netlify; no new library without Nadim's approval.
 - Public repo: no real people or school data, no secrets.
 

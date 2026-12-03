@@ -11,7 +11,7 @@ _Last updated: 2026-12-03 (session 22). Rewrite this page at the end of every se
 
 ## Next tasks, in order
 1. **Codex checkpoint #1** on branch `docs/architecture` (prompt in `docs/codex-review.md`). Save the answer as `docs/reviews/YYYY-MM-DD-architecture.md`, then Claude goes through each finding.
-2. **Nadim decides** in `docs/architecture.md`: the 19 choices (section 17), the doc conflicts C1–C3 and C6 (section 18) and questions Q2–Q5, Q7–Q9 (Q8 is for the school). Then merge the design.
+2. **Nadim approves the remaining choices** in `docs/architecture.md` section 17 (all but #11, decided). The doc conflicts and most questions were answered on 2026-12-03 (section 18). Still open: Q1 (class and level source, IT) and Q8 (who may see real data in the dashboard; Nadim is checking). Then merge the design.
 3. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; who may open the production dashboard, i.e. see real bookings (Q8)).
 4. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). Creating the development Supabase project: on Nadim's order.
 

@@ -40,7 +40,7 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 1. **Golden rule:** zero added work or friction for the counselor or the administration.
 2. **Privacy:** the users are minors. Store only the listed minimum; never session notes; students see only « Disponible » slots and their own booking; data deleted at year end.
 3. **Pronote/Moodle:** no API, scraping or integration. A link only. The student's own exported PDF is fine.
-4. **Time:** Asia/Beirut; school bell grid 7:45–15:00; lunch 11:55–12:25 never bookable; cutoff exactly 2 calendar days before at 15:00 (weekends and holidays included); this week's days only bookable before 15:00; cancelling always possible; official CPF calendar.
+4. **Time:** Asia/Beirut; school bell grid 7:45–15:00; lunch 11:55–12:25 never bookable; cutoff exactly 2 calendar days before at the cutoff hour (her setting, 15:00 by default; weekends and holidays included); this week's days only bookable before that same hour; horizon today + 14 days; cancelling always possible; official CPF calendar.
 5. **No personal costs:** CPF-owned accounts, free tiers unless the school pays. Spend money only on Nadim's order; otherwise [PROPOSAL].
 6. **Public repo:** no secrets, no real student or staff data, mock data included.
 7. **Wording:** French interface, polite, « vous » to the counselor; "CIO" is the office, she is « la conseillère d'orientation »; never frame the problem as her fault.
@@ -49,7 +49,7 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 
 ## Stack
 - **Now:** Vite + React + shadcn/ui + Tailwind (approved 2026-10-21). Demo state lives in `src/state/useDemoStore.js` and `src/data/mockData.js`; the rules are pure functions in `src/lib/` with tests next to them.
-- **Phase 2 (decided):** Supabase (Postgres database, Google sign-in restricted to the CPF domain, row-level security, scheduled jobs), hosted on **Netlify Free** under a CPF subdomain (name to be chosen). Google Calendar read + write once CPF IT marks the app « Interne ».
+- **Phase 2 (decided):** Supabase (Postgres database, Google sign-in restricted to the CPF domain, row-level security, scheduled jobs), hosted on **Netlify Free** under a CPF subdomain (name to be chosen), published only on purpose (never automatically: each publish costs credits). Test versions: Vercel pull-request previews with fake data. Google Calendar read + write once CPF IT marks the app « Interne ». Technical design: `docs/architecture.md`.
 - **Tests:** `npm test` (Node's built-in runner, `*.test.js` next to the code). `npm run lint` (oxlint). `npm run build`. CI runs all three on every push (`.github/workflows/ci.yml`).
 - **Libraries and services:** add one when Nadim asks for it; on your own initiative, propose it as [PROPOSAL] with the trade-off. Don't rely on memory for versions, APIs or prices: check the current docs.
 
@@ -79,6 +79,7 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 - `main` is the real app. Work on a branch per feature (`feat/…`, `fix/…`), open a pull request, merge only when CI is green and no Codex checkpoint is pending.
 - Push, merge, tag, deploy and apply migrations when Nadim asks. Never force-push `main`; never move or delete the `demo-final` tag.
 - Database changes go through migration files in the repo, never by hand in a dashboard.
+- **Where things run (Nadim, 2026-12-03):** testing and previews on **Vercel** (pull-request previews, fake data); the real live app on **Netlify**, published only when Nadim asks, never automatically on a merge. The demo URL stays frozen on `demo-final`.
 
 ## This repo is PUBLIC
 - **No real people in the code.** No real student or staff names, emails, classes or school data, mock data included. Use obviously fake names (e.g. "Élève Test 1"). The school calendar is the one public exception.

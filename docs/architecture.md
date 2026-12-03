@@ -1,6 +1,6 @@
 # Technical design: the live V1
 
-_Status: **DRAFT, 2026-12-03 (session 22).** Waiting for Codex checkpoint #1 and Nadim's approval. Nothing in here is built yet, and no Supabase project or Netlify site exists. When Nadim approves a choice in section 17, mark it there with the date._
+_Status: **DRAFT, 2026-12-03 (session 22).** Nadim's answers on the doc conflicts are applied (section 18). Waiting for Codex checkpoint #1 and Nadim's approval of the remaining choices (section 17). Nothing in here is built yet, and no Supabase project or Netlify site exists. When Nadim approves a choice in section 17, mark it there with the date._
 
 ## 0. In plain words
 
@@ -20,7 +20,7 @@ What it costs the counselor: nothing new. She signs in with her CPF account and 
 
 - **Decides:** how the pieces fit, what is stored and where, who can read and change what, how each rule in `docs/rules.md` is enforced by the database, the scheduled work, e-mails, Google Calendar, the environments, and how the screens move from demo data to real data.
 - **Doesn't decide:** anything marked OPEN in `docs/v1-scope.md` (where data may be stored, where class and level come from, the e-mail service, the subdomain…). The design leaves a clear place for each answer.
-- **Doesn't change any rule.** Where the repo docs disagree, section 18 lists the conflicts without picking a side.
+- **Doesn't change any rule on its own.** Where the repo docs disagreed, section 18 lists the conflicts and Nadim's answers (2026-12-03).
 - **Sources:** `docs/rules.md`, `docs/v1-scope.md`, `docs/decisions.md`, `docs/roadmap.md`, and the demo code on `main` at `678814d` (same app code as `demo-final`). Facts about Supabase, Netlify and Google were checked in their docs on 2026-12-03; anything not checked says "to check".
 
 ---
@@ -222,8 +222,8 @@ Each function follows the same order: who is calling → lock the rows it will t
 |---|---|---|
 | No same-day bookings | the day is after today | `private.is_locked` |
 | Cutoff: closes at the cutoff hour, exactly 2 calendar days before (weekends and holidays included) | now < (day − 2 days) + cutoff hour, **and** the day is not in `private.days_closed` (once closed and listed, a day never reopens because she moves the cutoff later) | `private.is_locked` |
-| Same-week rule: this week only before 15:00 | if the day is in the current Monday–Sunday week: local time < the hour (**which hour: conflict C3**) | `private.same_week_closed` |
-| Horizon: 2 weeks | day ≤ today + 7 × weeks (**conflict C2**) | `private.within_horizon` |
+| Same-week rule: this week only before the cutoff hour | if the day is in the current Monday–Sunday week: local time < `settings.cutoff_time` (her setting, 15:00 by default; decided 2026-12-03) | `private.same_week_closed` |
+| Horizon: 2 weeks | day ≤ today + 14 days (confirmed 2026-12-03) | `private.within_horizon` |
 | School days only (official calendar) | Monday–Friday, not in `days_off`, not in the summer between two listed years (same as `isSchoolDay` in `dates.js`) | `private.is_school_day`, slots trigger, `book_slot` |
 | Bell grid; lunch never bookable; no slot crosses a bell | start time is in `private.slot_starts` for the week's length; end = start + length | slots trigger |
 | A week keeps its slot length | new slots use the length of that week's existing slots, else the setting | counselor functions |
@@ -254,17 +254,17 @@ private.is_locked(d date, now_local timestamp, cutoff time) :=
   or now_local >= (d - 2) + cutoff
   or exists (select 1 from private.days_closed c where c.day = d)
 
--- Same-week rule: a day of the current week is bookable only before the hour.
-private.same_week_closed(d date, now_local timestamp, hour time) :=
+-- Same-week rule: a day of the current week is bookable only before the cutoff hour.
+private.same_week_closed(d date, now_local timestamp, cutoff time) :=
      private.week_start(d) = private.week_start(now_local::date)
- and now_local::time >= hour            -- which hour feeds this: conflict C3
+ and now_local::time >= cutoff          -- her « Heure limite », 15:00 by default (decided 2026-12-03)
 
 private.within_horizon(d date, today date, weeks int) :=
-     d <= today + 7 * weeks             -- conflict C2
+     d <= today + 7 * weeks             -- weeks = 2: today + 14 days (confirmed 2026-12-03)
 ```
 
 - A day's « Liste définitive » becomes simple: day D's list is due at (D − 2) + cutoff + 5 minutes, one list per day, on any day of the week (Monday's on Saturday). `daysLockingOn()` in `rules.js` is replaced by "D − 2" when the new rule is coded (STATUS task 4, Codex checkpoint #4).
-- The worked examples in `docs/v1-scope.md` (Booking rules) become test cases for both sides. Some rows of that table depend on conflict C2.
+- The worked examples in `docs/v1-scope.md` (Booking rules) become test cases for both sides. Its "Week after" column was corrected for the horizon on 2026-12-03.
 
 ### 7.4 Error codes (the app maps each to one French sentence)
 `not_signed_in`, `no_profile`, `not_a_student`, `class_unknown`, `slot_not_available` (taken, closed by her, or never open), `day_closed`, `same_week_closed`, `too_far`, `not_school_day`, `one_booking_limit`, `terminale_only`, `topic_invalid`, `other_text_invalid`, `not_your_booking`, `session_started`, `reason_required`, `not_counselor`, `cell_has_booking`, `bad_slot_time`, `request_expired`, `too_many_bookings`. "Open and free" is checked first, so a protected, taken or unknown slot all give the same `slot_not_available` and reveal nothing.
@@ -304,7 +304,7 @@ Steps. Each day's work is **one transaction**, so a later step never runs for a 
    When D's list time, (D − 2) + cutoff + 5 min, has passed and D isn't in `lists_sent`:
    - queue the « Liste définitive » for D and mark it as sent.
 
-   This runs for every D **from today on that is a school day or has active bookings**. So if a lunar holiday moves onto a booked day, her list still goes out. A late run (after a pause) still handles days to come, never past days. (Whether to send a list for a day with nothing in it: question Q4.)
+   This runs for every D **from today on that is a school day or has active bookings**. So if a lunar holiday moves onto a booked day, her list still goes out. A late run (after a pause) still handles days to come, never past days. A day with nothing in it still gets its list, with a short, kind « aucun rendez-vous » wording (decided 2026-12-03; the exact French text is shown to Nadim at M4).
 2. **Reminders:** from 07:00 Beirut, today's confirmed bookings whose session hasn't started and that got no reminder yet → outbox row + `reminder_sent_at`.
 3. **Year-end deletion:** see the paragraph below.
 4. **Send:** if any outbox row is due → call the Edge Function `send-emails` (through `pg_net`, with a shared secret kept in Vault). Her e-mails (lists, late cancellations) go first. There are per-recipient daily caps. A volume much higher than usual alerts the maintainers.
@@ -312,7 +312,8 @@ Steps. Each day's work is **one transaction**, so a later step never runs for a 
 
 **Year-end deletion.** When today is after the `last_day` of the school year that just ended, and that year has no `year_end_runs` row:
 - delete, in one transaction, **everything dated on or before that `last_day`**: bookings, slots, closed-day and list markers, outbox rows, busy times;
-- delete the **student accounts** (the rows in Supabase's `auth.users`, which removes profiles, identities and sessions), keeping the counselor's (question Q2: the docs only say "kept for the school year");
+- delete the **student accounts** (the rows in Supabase's `auth.users`, which removes profiles, identities and sessions), keeping the counselor's (choice 17). This also meets Nadim's requirement (2026-12-03) that class and level be right each year: in September every student signs in again, and their class is read fresh from the source (Q1);
+- delete the events the app wrote in her Google Calendar (M4b, see section 11);
 - record the run.
 
 **Safety nets for the deletion:**
@@ -363,7 +364,9 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 - **Write:** booking confirmed → an event is created in her calendar; moved → updated; cancelled or refused → deleted. These go through the outbox; the event id is kept on the booking. The app's own events show up as busy in free/busy, so the sync ignores busy periods that match an app booking exactly.
 - **Scopes:** the smallest that allow free/busy read and event write (exact names to check at M4b).
 - **If access breaks** (revoked, expired): booking keeps working, slots just stop being closed by her calendar; maintainers get an alert, and Réglages shows a short note.
-- **What the event says** is a privacy question (Q5): a name in her calendar outlives the app's year-end deletion.
+- **The event shows the student's name** (decided 2026-12-03).
+  - Those events sit in her calendar, outside the app, so they would outlive the year-end deletion promised in rule 2.
+  - **[PROPOSAL]** the year-end job also deletes the events the app wrote. It knows their ids, and it never touches her own events.
 
 ---
 
@@ -373,7 +376,7 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 |---|---|---|---|---|
 | Local (a PC) | the development project (Docker on Nadim's Surface ARM: to check) | Vite dev server | fake | building screens |
 | CI (GitHub Actions) | a throw-away Supabase stack started inside the runner, built from the migrations | — | fake seed | every push: migrations apply, database tests, shared examples, race test |
-| Development (cloud) | Supabase Free project | Netlify deploy previews (pull requests) | fake | trying features; what Nadim and Khaled click |
+| Development (cloud) | Supabase Free project | Vercel pull-request previews (decided 2026-12-03) | fake | trying features; what Nadim and Khaled click |
 | Production | Supabase project in the region the school approves (**blocked**) | Netlify site on the CPF subdomain | real | pilot and launch |
 
 - **Migrations** live in `supabase/migrations/` and go through the Supabase CLI. CI builds a fresh database from them on every push. They are applied to development or production with `supabase db push` only on Nadim's order (CLAUDE.md), never by hand in a dashboard. Auth settings live in `supabase/config.toml`.
@@ -392,13 +395,18 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 
 Nothing secret in the repo. `.env.example` lists names only.
 
-**Netlify Free** (docs checked 2026-12-03): 300 credits a month, hard limit; **a production deploy costs 15 credits**; deploy previews and branch deploys cost 0; bandwidth costs 20 credits per GB. When the credits run out, every site of the team shows « Site not available » until the next month. So production deploys must be **on purpose** (a release), not one per merge (choice 17.11). Expected traffic is small: about 300 students × a few visits × ~0.3 MB is under 1 GB a month.
+**Netlify Free** (docs checked 2026-12-03): 300 credits a month, hard limit; **a production deploy costs 15 credits**; deploy previews and branch deploys cost 0; bandwidth costs 20 credits per GB. When the credits run out, every site of the team shows « Site not available » until the next month. **Decided (Nadim, 2026-12-03):** the live app on Netlify is published **only on purpose**, when a new version is really needed, never automatically on a merge. All testing goes on Vercel pull-request previews.
+- Vercel already builds a preview for every pushed branch, and never deploys `main`, so the demo URL stays frozen.
+- Previews point to the development database: its address goes in Vercel's "Preview" settings only, and the development project accepts sign-ins coming back to Vercel preview addresses.
+- Production on Netlify accepts only its exact address.
+
+**Credits:** besides publishing, Netlify also counts the site's downloads (bandwidth) and requests. Normal traffic is small: about 300 students × a few visits × ~0.3 MB is under 1 GB a month, so under 20 credits.
 - **Abuse risk:** about 15 GB of downloads uses up the month's credits. That is roughly 50,000 page loads, which a short script can do, and it would show « Site not available » for the rest of the month.
 - **Mitigations:**
   - a Netlify team holding only this site;
   - usage alerts;
   - check whether the Free plan offers any rate limiting.
-- **If that isn't enough:** a host whose static bandwidth isn't metered (e.g. Cloudflare Pages, or a CPF server). That would change the decided host (2026-12-02), so it is Nadim's call (Q9).
+- **Decided (2026-12-03):** stay on Netlify; publishing only on purpose keeps most of the 300 credits as a buffer. The light load check of M5 measures one real page load, to confirm the numbers.
 
 **Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** Free plan limit of 2 projects per organization: to check.
 
@@ -434,7 +442,8 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
    Because a student only receives free slots and their own bookings, `src/components/student/availability.js` works unchanged.
 4. **`App.jsx`:** the role comes from the signed-in account.
    - **Going (decided in `v1-scope.md`):** the Élève/Conseillère switch, the demo date, the level selector, and « Vos messages » (with the « Démo » sheet and badge that hold them).
-   - **Not decided (Q7):** the message previews: « Aperçu du rappel » on both sides, and « Voir le message » after her actions. They show e-mail texts and the student's address, which the real app no longer has on screen.
+   - **Going too (decided 2026-12-03):** the message previews: « Aperçu du rappel » on both sides, and « Voir le message » after her actions. The e-mails are sent automatically.
+   - **Staying (decided earlier):** her « Liste définitive » card and « Vos notifications » (late cancellations), computed from the bookings.
    - **New** (same design, Nadim approves): sign-in screen, loading state, error state, sign-out.
 5. **Screens:** actions are now asynchronous, so buttons show a busy state and can't be tapped twice; errors use the existing toasts. Layout, colours and motion don't change. `qa-tester` compares with `demo-final` at 375, 390 and 1280 px.
 6. **Timetable import:** unchanged, but kept in the browser's storage instead of memory (choice 17.9). It is tagged with the user and the school year. It is cleared on sign-out (shared computers) and after the year's `last_day`, so rule 2's year-end deletion holds on the device too.
@@ -465,7 +474,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 
 | Data | Where | Who sees it | Deleted |
 |---|---|---|---|
-| Name, CPF address (from Google) | `profiles`, and Supabase's `auth.users` | the student; the counselor sees the name (not the address) if they booked | year-end job (proposed; question Q2) |
+| Name, CPF address (from Google) | `profiles`, and Supabase's `auth.users` | the student; the counselor sees the name (not the address) if they booked | year-end job (choice 17) |
 | Class, level | `profiles` | same | same |
 | Bookings: time, topic, « Autre » words, status, late reason | `bookings` | the student (own); the counselor | year-end job |
 | Her open and protected time | `slots` | the counselor; students see only free open slots | year-end job |
@@ -479,7 +488,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 - **URLs:** no name, address or student id in any URL (reads rely on row-level security; actions are POSTs).
 - **Backups:** Supabase's daily backups keep deleted rows for a few days (7 on Pro) after the year-end deletion.
 - **Dashboard:** who may open the production dashboard is question Q8 (recommended: CPF IT only; the builders work on the development project).
-- **Outside the app:** the Gmail option keeps copies in the sending mailbox's Sent folder unless IT sets a deletion rule (section 10). Calendar events are covered by Q5.
+- **Outside the app:** the Gmail option keeps copies in the sending mailbox's Sent folder unless IT sets a deletion rule (section 10). Calendar events carry the student's name (decided); the year-end job deletes them ([PROPOSAL], section 11).
 
 ---
 
@@ -487,7 +496,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 
 1. **Data location unanswered.** If it means "in Lebanon", Supabase's cloud is ruled out and the January pilot is at risk. Ask now.
 2. **Class and level source unanswered.** Without a level, nobody can book. The only fallback without IT, option c (the student picks their class), bends rule 9 (section 4.2), so Nadim must accept it explicitly.
-3. **Free tiers stopping the app:** Supabase pausing after quiet weeks (no jobs, no year-end deletion); Netlify running out of credits, by accident or by someone downloading the site in a loop. → Pro for the production database; deploy on purpose; usage alerts; Q9.
+3. **Free tiers stopping the app:** Supabase pausing after quiet weeks (no jobs, no year-end deletion); Netlify running out of credits, by accident or by someone downloading the site in a loop. → Pro for the production database; publish only on purpose (decided); usage alerts.
 4. **Students with access to classmates' data:** the builders, if they get the production dashboard (Q8).
 5. **E-mail flooding:** a script booking and cancelling in a loop could use up the daily sending quota, and her « Liste définitive » would then not go out. → booking limit per student, caps per recipient, her e-mails first.
 6. **The two copies of the rules (JS and SQL) drifting apart** → shared examples in CI.
@@ -516,42 +525,41 @@ Each one is my recommendation. Say yes, no, or "change it" per number.
 8. **Sign-in: three locks** (Internal Google project + Supabase hook + profile required); Google is the only sign-in method. (4.1.)
 9. **The student's timetable stays on their device** (browser storage), not in the database, cleared on sign-out and at year end. `rules.md` allows either; this stores less. (5, 13.)
 10. **Keep the demo store until M3** for tests and offline screen work, then delete it. (13.)
-11. **Netlify: production deploys on purpose,** not on every merge to `main` (15 credits each, 300 a month). Pull-request previews stay automatic and free. (12.)
+11. **DECIDED (2026-12-03):** Netlify publishes the live app only on purpose, never on a merge; testing on Vercel pull-request previews. (12.)
 12. **Real student data only on a plan that never pauses: Supabase Pro** (school-paid; also gives backups). A paused free project breaks rule 5 and can stop the year-end deletion. To ask the school, alongside the backups request. (9, 12.)
 13. **Accept what Supabase Auth keeps by itself** (Google profile data, sign-in IP and browser in its logs), with the photo link removed. (15.)
 14. **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool, also used in CI). Exact versions are shown to you before installing. (3.)
 15. **No live push (Realtime) in V1:** refresh on focus, after each action and every minute; the server refuses a taken slot with a kind message. (13.)
 16. **Bookings keep a copy of their time,** so late cancellations and the lists keep their times after her slot is closed. (5.)
-17. **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap as a safety net. This answers Q2 your way if you agree. (9.)
+17. **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap as a safety net. It meets your 2026-12-03 requirement: in September every student signs in again and their class and level are read fresh. (9.)
 18. **A small booking limit per student per 24 hours** (e.g. 5, cancelled ones included), so nobody can flood the e-mails. It's a new rule, so it needs your OK. (7.2.)
 19. **A day that has closed stays closed,** even if she moves the cutoff hour later. Otherwise students could book a day after her « Liste définitive » went out, and she would never hear about it. (7.2, 9.)
 
 ---
 
-## 18. Where the repo docs disagree (not resolved: Nadim decides)
+## 18. Where the repo docs disagreed, and what Nadim decided (2026-12-03)
 
-- **C1. What students see.** `PRODUCT.md` (Capabilities): "Students only ever see « Disponible » / « Indisponible » plus their own booking". `docs/rules.md` rule 2, `docs/v1-scope.md` (Student side 1, changed 2026-10-26) and `CLAUDE.md`: they see only « Disponible » slots; other times aren't listed.
-- **C2. The 2-week horizon vs the same-week table.** `docs/v1-scope.md` "booking horizon of 2 weeks ahead" (and the code: today + 14 days) vs the table in the same file, where "Monday 10:00" and "Tuesday 10:00" show the whole **week after** as ✅. With today + 14 days, only Monday (from Monday) or Monday–Tuesday (from Tuesday) of that week are bookable. Either the horizon means "until the end of the week after next", or the table is only about the cutoff.
-- **C3. The hour of the same-week rule.** `CLAUDE.md` (Hard rules, 4): "this week's days only bookable before 15:00" (fixed). `docs/rules.md` rule 4: "before 15:00 (the cutoff hour)". `docs/v1-scope.md`: "assumed to follow the « Heure limite de réservation » setting" (an assumption, not a decision). It matters when she sets the cutoff to, say, 18:00.
-- **C4. Drift: STATUS vs git history** (fixed in this branch). `docs/STATUS.md` listed "review and commit session 21's setup" as the next task, and `docs/session-log.md` said "Nothing is committed yet"; both were merged on 2026-12-03 (PR #7). STATUS also said the frozen demo was "code identical to `demo-final`". It was the same app code, but built from a later commit with newer build tools; since 2026-12-03 it serves the build of the `demo-final` commit itself (section 19).
-- **C5. Code comment vs rules.** `src/lib/rules.js` says "docs/rules.md still says 12:00–12:30" for lunch; `docs/rules.md` says 11:55–12:25 (confirmed by her on 2026-11-03). Only a stale comment, to fix with the new time rules.
-- **C6. The old cutoff rule still appears in three places,** against `docs/rules.md` rule 4 (changed 2026-12-02):
-  - `.claude/agents/code-reviewer.md` line 16: "moved to the last school day before";
-  - the French text in her Réglages (`src/components/counselor/SettingsSheet.jsx` lines 92–94: « le vendredi pour le lundi et le mardi ; avant des vacances, le dernier jour de classe »);
-  - the student note (`src/components/student/MyBookingCard.jsx` lines 87–88: « le vendredi pour un lundi ou un mardi »).
+The draft listed these without picking a side. Nadim's answers are applied in the docs named below.
 
-  The two screen texts change with the new time rules. Since students and the counselor see them, Nadim approves the new wording.
+- **C1. What students see.** `PRODUCT.md` said « Disponible » / « Indisponible »; the other docs said only « Disponible ». **Decided:** only « Disponible » slots they can book, plus their own booking. `PRODUCT.md` fixed.
+- **C2. The horizon vs the same-week table.** The table in `docs/v1-scope.md` showed the whole week after as bookable from a Monday or a Tuesday. **Decided:** the horizon is today + 14 days, as in the code. The table is fixed (from a Monday, only the Monday of the week after; from a Tuesday, Monday and Tuesday).
+- **C3. The hour of the same-week rule.** `CLAUDE.md` said a fixed 15:00, while `docs/v1-scope.md` assumed her setting. **Decided:** it follows her « Heure limite de réservation » setting, 15:00 by default. Fixed in `docs/rules.md`, `docs/v1-scope.md` and `CLAUDE.md`.
+- **C4. STATUS vs git history.** Fixed on this branch (`docs/STATUS.md`, `docs/session-log.md`).
+- **C5. Stale lunch comment** in `src/lib/rules.js`. Fixed (comment only, no logic change).
+- **C6. The old cutoff rule in three places.** Nadim approved replacing it.
+  - `.claude/agents/code-reviewer.md` is fixed.
+  - The two French screen texts, her Réglages (`SettingsSheet.jsx`) and the student note (`MyBookingCard.jsx`), change **together with the new time logic** (M1, Codex #4), so the text never describes a rule the app doesn't apply yet. The new wording is shown to Nadim then.
 
-**Open questions (the docs are silent or unclear):**
-- **Q1.** Where class and level come from, and how staff accounts are kept from booking (already OPEN; to IT).
-- **Q2.** At year end: `docs/v1-scope.md` says name, class and address "are kept for the school year", but no doc says what happens to them afterwards. Delete the profiles with the bookings?
-- **Q3.** "End of the school year": the day after `lastDay` in `schoolCalendar.js` (1 July 2027)? The design assumes that.
-- **Q4.** « Liste définitive » for a day with nothing in it (no booking, no request, no late cancellation): send « aucun » anyway, or send nothing? The golden rule suggests sending nothing.
-- **Q5.** What a calendar event says (M4b): with the student's name, it sits in her Google Calendar after the app's year-end deletion, and is visible to anyone she shares her calendar with (rule 2: "only the counselor sees who booked").
-- **Q6.** The data-location rule, the subdomain, the e-mail sender address, and who owns the accounts (already in STATUS blockers).
-- **Q7.** The message previews (« Aperçu du rappel », « Voir le message ») aren't in `v1-scope.md`'s list of demo-only controls. Keep them in the live app (showing the text the e-mail will contain), or remove them? Either way it is a visible change.
-- **Q8.** Who may open the production database's dashboard (and so see real bookings): CPF IT only, or also the student builders? A question for the school.
-- **Q9.** If Netlify's credit limit is a real risk (section 12), stay on Netlify Free with mitigations, or move the static site to a host without metered bandwidth?
+**Questions, and the answers:**
+- **Q1. Where class and level come from;** keeping staff from booking. **Still OPEN** (to IT).
+- **Q2. Profiles at year end.** **Requirement (Nadim):** class and level must be right each school year (a Seconde student is in Première the next September). Choice 17 does this by deleting student accounts at year end, so everyone's class is read fresh at their first sign-in in September. If the class comes from the Google account itself (Q1, options a or b), IT's yearly update carries promotions automatically.
+- **Q3. End of the school year.** **Decided:** the last day of the official calendar, which gets the next year's calendar every year. The deletion runs the day after.
+- **Q4. Empty « Liste définitive ».** **Decided:** send it anyway, with a short, kind « aucun rendez-vous » wording.
+- **Q5. Names in calendar events.** **Decided:** yes, the event shows the student's name. [PROPOSAL] the year-end job deletes the events the app wrote (section 11).
+- **Q6. Data location, subdomain, sender address, account owner.** Still in the STATUS blockers.
+- **Q7. Message previews.** **Decided:** removed; e-mails are automatic.
+- **Q8. Who may open the production dashboard** (and so see real bookings). **Still OPEN:** Nadim is checking.
+- **Q9. Netlify credits.** **Decided:** stay on Netlify, publish the live app only on purpose; all testing on Vercel previews.
 
 ---
 
