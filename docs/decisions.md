@@ -1,0 +1,39 @@
+# Decisions
+
+_Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
+
+## 2026-12-02: administration meeting and follow-up
+- **Same-week rule (agreed with the counselor):** a day in the current calendar week can only be booked before 15:00; later weeks at any hour. The 2-day cutoff always applies too. Students can always cancel (emergencies).
+- **Cutoff = exactly 2 calendar days before at 15:00, weekends and holidays included** (Nadim). Students can book during weekends and breaks; Monday closes Saturday, Tuesday closes Sunday. Replaces "last school day before" (2026-11-05). The « Liste définitive » arrives 2 days before each day, by e-mail **and** in the app. To confirm with the counselor that weekend lists suit her.
+- **Codex checkpoints (Nadim):** at 8 important steps, Claude stops and asks for a second-AI review (Codex, by Nadim or Khaled) before going on. `docs/codex-review.md`.
+- **Agreement in principle** from the administration for the project. Review documents (presentation file and technical file) sent the same evening.
+- **Sign-in open to any CPF Google account; no named student list** (Nadim: a yearly list isn't worth keeping up). Replaces the "allowed list provided by the CPE" plan. Where name, class and level come from: to ask IT (OPEN).
+- **Hosting back to Netlify Free** (Vercel's free plan is personal and non-commercial). Replaces Vercel (decided 2026-10-26).
+- **CPF subdomain** agreed by CPF IT. The name is open (« orientation » rejected).
+- **Backups:** ask the school to pay for Supabase Pro; fallback Supabase on CPF servers; no home-built backup.
+- **Data location:** the administration mentioned a Lebanese/European rule (OPEN, to clarify before creating the production database).
+- **Pilot in January 2027** instead of a February launch.
+- **Google Calendar: read and write** (Nadim). Read her busy times to close them; write each booking into her calendar. Needs CPF IT to mark the app « Interne ». The dossier technique only mentioned reading: tell IT about writing when they reply. Replaces "write only" (2026-11-15) and "not in V1" (2026-10-21).
+- **Demo URL frozen** on `demo-final`; `main` becomes the real app (Nadim).
+- **Claude Code setup committed to the repo** so Khaled gets the same setup; real names kept in a gitignored `CLAUDE.local.md` (Nadim).
+- After June 2027, maintenance or handover: still open with the school.
+
+## 2026-11-26
+- Before launch, test the app the way real users misuse it (repeated taps, tapping before load, reloading), with proper loading states, and make it production-ready, security included. Now `docs/definition-of-done.md` and `/ship-check`.
+
+## 2026-11-25
+- **No integration with Pronote or Moodle** (bought software). The app stays separate; only a link and a short description placed in Pronote, Moodle and/or the CPF website.
+
+## 2026-11-20
+- **Phase 2 starts:** turning the demo into the live V1.
+
+## 2026-11-18
+- The CPE agreed to the project and took it to the administration. Students may book during class hours (some have free periods). About 101 Terminale students.
+
+## 2026-11-15
+- **UI/UX frozen:** the live version keeps the demo's UI/UX on phone and laptop, minus demo-only parts, unless Nadim proposes changes or the school asks. Tag `demo-final`.
+- Write bookings into the counselor's calendar _(superseded 2026-12-02: read and write)_.
+- No fixed roles between Nadim and Khaled: both build and review.
+
+## 2026-11-05
+- Nadim and Khaled intend to keep maintaining the app after June 2027 (light upkeep), if the school wants. Code reviews with Codex on a branch, checked by Claude Code.

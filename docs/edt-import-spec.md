@@ -1,6 +1,6 @@
 # Experiment: import the student's timetable (EDT) from Pronote
 
-Status: EXPERIMENT on its own branch. Not V1. The existing demo must keep working as it is.
+Status: DONE. Merged into `main` on 2026-11-03; part of V1 as « Bêta ». Kept as the spec of how the import works. Note: the counselor's slots now follow the school bells (25 min by default), not the 30-minute :00/:30 grid described below.
 
 ## Goal
 A student uploads their Pronote timetable PDF. The app figures out when the student is free, and shows which of the counselor's open slots fit. Today students and the counselor find a time by trial and error; this lets the student see compatible times at a glance.

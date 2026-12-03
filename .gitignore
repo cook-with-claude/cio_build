@@ -7,6 +7,10 @@ dist/
 .env.*
 !.env.example
 
+# Hosting tools' local links
+.vercel
+.netlify
+
 # Logs and editor/OS files
 *.log
 .DS_Store
@@ -18,6 +22,7 @@ Thumbs.db
 # Private real data for local testing only (real timetables of minors). NEVER commit.
 private-samples/
 
-.vercel
-.env*
-!.env.example
+# Personal Claude Code files: real names and private context, personal permissions
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
