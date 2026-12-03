@@ -19,14 +19,16 @@
 
 - Nadim answered the doc conflicts and questions. Applied to `docs/rules.md`, `docs/v1-scope.md` (incl. the corrected examples table), `CLAUDE.md`, `PRODUCT.md`, `.claude/agents/code-reviewer.md`, `docs/architecture.md` §18, and the stale lunch comment in `src/lib/rules.js` (comment only).
 
+- **Codex checkpoint #1** came back (`docs/reviews/2026-12-03-architecture.md`, run by Nadim). 8 blocking issues and 9 should-fix: all checked against the design and the code, all real, all handled in `docs/architecture.md` (notes per finding at the end of the review file). Main ones: owner check on cancelling, clock read after locks, changing the cutoff hour can't reopen a day, no bookings outside a listed school year, safe retries, checks on moves, "at least once" e-mails, calendar ids kept for the year-end clean-up. Its questions became Q10–Q13; new choices 20–21.
+
 **Decisions** (Nadim's, also copied to `docs/decisions.md`)
 - Students see only « Disponible »; horizon = today + 14 days; the same-week rule follows her « Heure limite » (15:00 by default); old cutoff wording replaced (screen texts with the time logic).
 - Class and level right each school year; end of year = last day of the official calendar; empty « Liste définitive » still sent, kindly worded; names in calendar events; message previews removed.
 - Netlify publishes the live app only on purpose; testing on Vercel pull-request previews.
-- The 19 design choices (§17) still wait for approval, except #11 (decided).
+- The 21 design choices (§17) still wait for approval, except #11 (decided); Q10–Q13 too.
 
 **Known issues / notes**
-- Codex checkpoint #1 pending: don't merge the design before it.
+- Codex checkpoint #1 handled; the design merges once Nadim has answered §17 and Q10–Q13.
 - No Supabase project created (Nadim's instruction).
 - PR #11 (Dependabot, 9 updates) is still open.
 

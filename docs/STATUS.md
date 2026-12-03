@@ -6,14 +6,13 @@ _Last updated: 2026-12-03 (session 22). Rewrite this page at the end of every se
 - **Phase 2: building the real V1.** Current milestone: **M0, Foundations** (`docs/roadmap.md`).
 - Demo frozen: https://cio-cpf.vercel.app serves the build of the `demo-final` commit itself (`4e4e5f4`, set 2026-12-03); Vercel deploys from `main` are off (`vercel.json`). Never delete that deployment in the Vercel dashboard.
 - Claude Code setup committed and merged (PR #7, CI green).
-- **Technical design drafted:** `docs/architecture.md`, on branch `docs/architecture`. **Codex checkpoint #1 pending.**
+- **Technical design drafted:** `docs/architecture.md`, on branch `docs/architecture`. **Codex checkpoint #1 done** (`docs/reviews/2026-12-03-architecture.md`): 8 blocking + 9 should-fix findings, all handled in the design. Waiting on Nadim's answers before merging.
 - **None of the real app is built yet**: no database, no sign-in, no e-mails. No Supabase project or Netlify site exists (Nadim: not yet). 179 unit tests pass on the demo code.
 
 ## Next tasks, in order
-1. **Codex checkpoint #1** on branch `docs/architecture` (prompt in `docs/codex-review.md`). Save the answer as `docs/reviews/YYYY-MM-DD-architecture.md`, then Claude goes through each finding.
-2. **Nadim approves the remaining choices** in `docs/architecture.md` section 17 (all but #11, decided). The doc conflicts and most questions were answered on 2026-12-03 (section 18). Still open: Q1 (class and level source, IT) and Q8 (who may see real data in the dashboard; Nadim is checking). Then merge the design.
-3. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; who may open the production dashboard, i.e. see real bookings (Q8)).
-4. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). Creating the development Supabase project: on Nadim's order.
+1. **Nadim approves the choices** in `docs/architecture.md` section 17 (1–21, all but #11, decided) and answers Q10–Q13 (section 18, from Codex). Still open: Q1 (class and level source, IT) and Q8 (who may see real data in the dashboard; Nadim is checking). Then merge the design.
+2. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; who may open the production dashboard, i.e. see real bookings (Q8); 2–3 fictitious test accounts on the CPF domain; checking that a « Rendez-vous CIO » calendar is visible to nobody else). Q13 goes in the counselor's rules e-mail.
+3. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). Creating the development Supabase project: on Nadim's order.
 
 ## Blockers: waiting on the school
 | Question | Who answers | What it blocks |

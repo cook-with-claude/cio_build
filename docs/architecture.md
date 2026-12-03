@@ -73,6 +73,8 @@ There is no server of our own to run or update. The browser talks only to Netlif
 4. **Nobody can change their account's address.** Changing the e-mail would skip the hook. Block it with a trigger on `auth.users`, and test it (to check at M1: how Supabase behaves when e-mail sign-in is off).
 5. **Sessions:** `supabase-js` keeps the session in the browser (short-lived access token, refreshed automatically). By default a session never ends, which is risky on shared school computers or her laptop during walk-ins. **[PROPOSAL]** an inactivity sign-out (which plan offers it: to check), and a « Se déconnecter » control. That is a new screen element, so Nadim approves where it goes.
 6. **The development project** lets in only a short list of testers' addresses, so real people's names don't end up in the test database.
+   - Even a builder's own CPF account copies a real name and address into it (Codex #1). **Ask IT for 2–3 fictitious test accounts** on the CPF domain (e.g. « Élève Test 1 »); until then, only the builders' own accounts, with their agreement.
+   - The development project's e-mail sender delivers **only to that same list** (anything else is dropped and logged as a count), and it can never connect the real counselor's calendar (its own Google OAuth client, test accounts only).
 
 ### 4.2 Profiles: name, class, level
 - A trigger on `auth.users` creates the profile: id, CPF e-mail, full name (from Google). `class_name` and `level` start empty.
@@ -125,7 +127,8 @@ public.slots (
   start_time  time not null,
   end_time    time not null,
   kind        text not null check (kind in ('open','protected')),
-  copy_batch  uuid,                      -- « Copier la semaine précédente », for « Annuler »
+  copy_batch  uuid,                      -- « Copier la semaine précédente », for « Annuler »; chosen by the app
+                                         -- for each click, so a retried copy is recognised (8)
   created_at  timestamptz not null default now(),
   exclude using gist (tsrange(date + start_time, date + end_time) with &&)   -- never two slots at once
 )
@@ -145,7 +148,9 @@ public.bookings (
   late_reason      text check (late_reason in ('malade','controle','cours','autre')),
   cancelled_by     text check (cancelled_by in ('student','counselor')),
   reminder_sent_at timestamptz,
-  calendar_event_id text,              -- M4b
+  calendar_event_id text,              -- M4b: chosen by us, derived from the booking id (11)
+  request_id       uuid not null,      -- one per tap, chosen by the app: a retry after a lost reply
+                                       -- returns the first answer instead of booking again (7.5)
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
   check ((topic = 'autre') = (topic_other is not null)),
@@ -156,6 +161,7 @@ public.bookings (
 )
 create unique index one_active_booking_per_slot on public.bookings (slot_id)
   where status in ('pending','confirmed');
+create unique index one_booking_per_request on public.bookings (student_id, request_id);
 ```
 
 **Private tables** (never reachable from the browser):
@@ -163,11 +169,12 @@ create unique index one_active_booking_per_slot on public.bookings (slot_id)
 | Table | Holds | Filled by |
 |---|---|---|
 | `private.config` (one row) | counselor e-mail, allowed domain, maintainers' e-mails for alerts, sender address | runbook SQL, per environment |
-| `private.school_years`, `private.days_off` | the official calendar | generated from `src/data/schoolCalendar.js` |
+| `private.school_years`, `private.days_off` | the official calendar. A year is only loaded if it has a first day, a last day and its Toussaint break (the generator refuses otherwise) | generated from `src/data/schoolCalendar.js` |
 | `private.topics` | topic list per level, in order | generated from `src/lib/topics.js` |
-| `private.slot_starts` | valid start times for each slot length (bell grid, lunch excluded) | generated from `dayRows()` in `src/lib/rules.js` |
-| `private.outbox` | e-mails and calendar updates waiting to go: kind + booking id or date (for a move, also the old date and start time), attempts, next try. **No address, no text** | the functions and the tick |
-| `private.days_closed` | days whose cutoff has passed: a closed day stays closed even if she later moves the cutoff hour (section 7.2) | the tick |
+| `private.slot_starts` | valid start times for each slot length (bell grid, lunch excluded) | generated from `daySlotTimes()` in `src/lib/rules.js` (not `dayRows()`, which also has a lunch row with a start time) |
+| `private.outbox` | e-mails and calendar updates waiting to go: kind + booking id or date (for a move, also the old date and start time), a fixed delivery id, state (`queued` / `claimed` until a time / `sent` / `failed`), attempts, next try. **No address, no text** | the functions and the tick |
+| `private.days_closed` | days whose cutoff has passed, with the moment they closed and the time their « Liste définitive » is due: a closed day stays closed, and its list time doesn't move, even if she later changes the cutoff hour (section 7.2) | the tick, and `update_settings` before it changes the hour |
+| `private.calendar_cleanup` (M4b) | the ids of app-written calendar events still to delete after the year-end deletion. Ids only, nothing else | the year-end step |
 | `private.lists_sent` | which days' « Liste définitive » went out | the tick |
 | `private.year_end_runs` | which school years were wiped | the tick |
 | `private.job_state` | last run and last success of each job | the tick (for monitoring) |
@@ -189,7 +196,7 @@ create unique index one_active_booking_per_slot on public.bookings (slot_id)
 | Own profile | read | (not a student) |
 | Other students' profiles | no | id, name and class of students who have a booking, through `counselor_students()` (row-level security filters rows, not columns, so she gets no direct read on `profiles`) |
 | Settings | read | read |
-| Slots | only through `list_bookable_slots(from, to)`: open, free, a school day, not past the cutoff or the horizon. Returns id, date, start, end. Plus the slot of their own active booking. | all |
+| Slots | only through `list_bookable_slots(from, to)`: open, free, a school day, not past the cutoff or the horizon. Returns id, date, start, end, plus, for each day of the window, why it is closed if it is (`closed`, `same_week`, none): a reason the screen can't work out alone, revealing nothing about her schedule. Plus the slot of their own active booking. Première and Seconde students get the same list before Toussaint (they see the slots, with a kind message; `v1-scope.md`); booking is what's refused. Accounts with no known class, and students who already hold a booking: Q11. | all |
 | Bookings | their own | all |
 | Anything in `private` | no | no |
 
@@ -197,11 +204,13 @@ create unique index one_active_booking_per_slot on public.bookings (slot_id)
 
 **Writes:** none directly. The tables grant no insert, update or delete to browser roles. Every change goes through one of these functions (`security definer`, `set search_path = ''`, callable only by signed-in users, revoked from `public` and `anon`):
 
-- **Student:** `book_slot(slot_id, topic, topic_other)`, `cancel_my_booking(booking_id, reason)`.
-- **Counselor:** `toggle_cell(date, start, kind)`, `open_day(date)`, `close_day(date)`, `copy_previous_week(week_start)`, `undo_copy(batch)`, `update_settings(changes)`, `answer_request(booking_id, accept)`, `cancel_booking(booking_id, close_slot)`, `move_booking(booking_id, to_slot_id)`.
+- **Student:** `book_slot(slot_id, topic, topic_other, request_id)`, `cancel_my_booking(booking_id, reason)`.
+- **Counselor:** `set_cell(date, start, kind)` (kind = open, protected or none: the state she wants, not a toggle, see 8), `open_day(date)`, `close_day(date)`, `copy_previous_week(week_start, batch_id)`, `undo_copy(batch_id)`, `update_settings(changes)`, `answer_request(booking_id, accept)`, `cancel_booking(booking_id, close_slot)`, `move_booking(booking_id, to_slot_id)`.
 - **Jobs:** `private.tick()`, run by the scheduler only.
 
-Each function follows the same order: who is calling → lock the rows it will touch → check the rules → write → add outbox rows. A refusal raises a fixed **error code** (section 7.4). The app turns codes into French sentences in one file. Error messages never contain a name or an address.
+Each function follows the same order: who is calling → lock the rows it will touch (7.5) → **read the clock once, after the locks** (7.1) → check the rules → write → add outbox rows. A refusal raises a fixed **error code** (section 7.4). The app turns codes into French sentences in one file. Error messages never contain a name or an address.
+
+**A student only ever touches their own booking.** `cancel_my_booking` finds the booking by its id **and** the caller's own profile id in the same locked lookup (`where id = booking_id and student_id = auth.uid() for update`), before looking at its status. A booking that doesn't exist and someone else's booking give the same answer (`booking_not_found`), so a guessed id reveals nothing. A test: student A sends B's booking id → refused, and B's booking, slot and e-mails are unchanged. (The demo finds a booking by id alone, `useDemoStore.js` `studentCancel`, because it has only one user at a time; that lookup is not ported.)
 
 **Server-only work** (the Edge Functions reading the outbox, bookings or the calendar token) goes through a **direct database connection** (the `SUPABASE_DB_URL` that Edge Functions get built in) calling `private` functions. `private` is never opened to the API. No helper in `public` does this, because any signed-in student could call it. A test lists every function in the database and who may run it, and fails on anything unexpected. Supabase's default table permissions for browser roles are removed explicitly, and the GraphQL endpoint is switched off (not used).
 
@@ -212,7 +221,8 @@ Each function follows the same order: who is calling → lock the rows it will t
 ## 7. Booking rules on the server
 
 ### 7.1 Time
-- "Now" is always the **database's clock** in Beirut: `now() at time zone 'Asia/Beirut'`, which gives a local date and time. The server never trusts a date or time sent by the browser.
+- "Now" is always the **database's clock** in Beirut, which gives a local date and time. The server never trusts a date or time sent by the browser.
+- **Read the clock after waiting, not before** (Codex #1). Postgres's `now()` is frozen at the start of the transaction. A booking that starts at 14:59:59 and waits two seconds for a lock would still "see" 14:59:59 and get in after the cutoff. So each function reads `clock_timestamp() at time zone 'Asia/Beirut'` **once, after taking its locks**, and uses that one moment for every rule in the call. Tested: a booking (and a cancellation near the session start) that waits on a lock across the deadline is refused.
 - Columns keep the demo's model: `date` for days and `time` for wall-clock times (school time in Beirut), `timestamptz` for moments (created, sent). The demo's string format ("YYYY-MM-DD", "HH:MM") maps one to one.
 - Summer time (UTC+2 / UTC+3) is handled by the time-zone database. Nothing is scheduled in UTC hours (section 9).
 
@@ -224,10 +234,10 @@ Each function follows the same order: who is calling → lock the rows it will t
 | Cutoff: closes at the cutoff hour, exactly 2 calendar days before (weekends and holidays included) | now < (day − 2 days) + cutoff hour, **and** the day is not in `private.days_closed` (once closed and listed, a day never reopens because she moves the cutoff later) | `private.is_locked` |
 | Same-week rule: this week only before the cutoff hour | if the day is in the current Monday–Sunday week: local time < `settings.cutoff_time` (her setting, 15:00 by default; decided 2026-12-03) | `private.same_week_closed` |
 | Horizon: 2 weeks | day ≤ today + 14 days (confirmed 2026-12-03) | `private.within_horizon` |
-| School days only (official calendar) | Monday–Friday, not in `days_off`, not in the summer between two listed years (same as `isSchoolDay` in `dates.js`) | `private.is_school_day`, slots trigger, `book_slot` |
+| School days only (official calendar) | Monday–Friday, not in `days_off`, **and inside a listed school year** (between its first and last day). A date outside every listed year is never a school day: if next year's calendar is missing, nothing can be opened, copied or booked, and no list is sent, until it is added. (The demo's `isSchoolDay` treats days after the last listed year as school days; the JS changes with the SQL, Codex #4.) Cancelling an existing booking always stays possible | `private.is_school_day`, slots trigger, `book_slot`, the tick |
 | Bell grid; lunch never bookable; no slot crosses a bell | start time is in `private.slot_starts` for the week's length; end = start + length | slots trigger |
 | A week keeps its slot length | new slots use the length of that week's existing slots, else the setting | counselor functions |
-| One upcoming booking per student | no other pending/confirmed booking of theirs on or after today; their profile row is locked during the check | `book_slot` |
+| One upcoming booking per student | no other active booking of theirs on or after today, counting its **effective** status (a pending request on a locked day counts as refused, even before the tick has written it); their profile row is locked during the check. When "upcoming" ends (session start, session end or midnight): Q10 | `book_slot`, `move_booking` |
 | (Abuse) No booking churn to flood e-mails | at most a few bookings per student per 24 h, cancelled ones included (number to set: e.g. 5) → `too_many_bookings` | `book_slot` |
 | Slot is open and free | kind = open; the unique index allows one active booking per slot | `book_slot` + index |
 | Terminale only until the end of the Toussaint break | level = terminale, or today is after the last day of the Toussaint break of the school year today belongs to (in summer: the coming year's; no break known = no restriction), exactly like `toussaintEnd` in `dates.js` | `private.level_blocked` |
@@ -238,7 +248,7 @@ Each function follows the same order: who is calling → lock the rows it will t
 | Students see only « Disponible » slots and their own booking | `list_bookable_slots` + row-level security | section 6 |
 | Late cancellation: a reason from the fixed list; the slot closes; she is told at once | `cancel_my_booking` | |
 | Cancelling always possible until the session starts | `cancel_my_booking` refuses only once the session has started | |
-| Approval mode: requests; auto-decline at the cutoff | `book_slot`; tick step 1. **A pending request on a locked day counts as refused everywhere,** even before the tick has written it: `answer_request` refuses it, `cancel_my_booking` returns `request_expired` (no late-cancellation reason, no notice to her), reads show it declined | |
+| Approval mode: requests; auto-decline at the cutoff | `book_slot`; tick step 1. **A pending request on a locked day counts as refused everywhere,** even before the tick has written it: one function, `private.effective_status(booking)`, is used by every read and every check. `answer_request` refuses it, `cancel_my_booking` returns `request_expired` (no late-cancellation reason, no notice to her), the one-booking check ignores it, reads show it declined | |
 | Her busy times in Google Calendar close slots (M4b) | open slots overlapping `private.busy_blocks` are not bookable | `list_bookable_slots`, `book_slot` |
 
 ### 7.3 The time functions, with the new rules (STATUS task 4)
@@ -263,17 +273,24 @@ private.within_horizon(d date, today date, weeks int) :=
      d <= today + 7 * weeks             -- weeks = 2: today + 14 days (confirmed 2026-12-03)
 ```
 
+- **Changing the cutoff hour never reopens a day or moves a list that was due** (Codex #1). Example: Saturday's 15:00 tick is late, and at 15:01 she changes the hour to 18:00. Without care, Monday would reopen and its list would move to 18:05. So `update_settings` and the tick both lock the settings row, and before changing the hour, `update_settings` first records in `days_closed` every day whose deadline **under the old hour** has passed (the same step the tick runs). Each recorded day keeps the time its list is due, and the list follows that recorded time, not the current setting. Tested both ways round, with a late tick.
 - A day's « Liste définitive » becomes simple: day D's list is due at (D − 2) + cutoff + 5 minutes, one list per day, on any day of the week (Monday's on Saturday). `daysLockingOn()` in `rules.js` is replaced by "D − 2" when the new rule is coded (STATUS task 4, Codex checkpoint #4).
 - The worked examples in `docs/v1-scope.md` (Booking rules) become test cases for both sides. Its "Week after" column was corrected for the horizon on 2026-12-03.
 
 ### 7.4 Error codes (the app maps each to one French sentence)
-`not_signed_in`, `no_profile`, `not_a_student`, `class_unknown`, `slot_not_available` (taken, closed by her, or never open), `day_closed`, `same_week_closed`, `too_far`, `not_school_day`, `one_booking_limit`, `terminale_only`, `topic_invalid`, `other_text_invalid`, `not_your_booking`, `session_started`, `reason_required`, `not_counselor`, `cell_has_booking`, `bad_slot_time`, `request_expired`, `too_many_bookings`. "Open and free" is checked first, so a protected, taken or unknown slot all give the same `slot_not_available` and reveal nothing.
+`not_signed_in`, `no_profile`, `not_a_student`, `class_unknown`, `slot_not_available` (taken, closed by her, never open, in the past, or in one of her busy times), `day_closed`, `same_week_closed`, `too_far`, `not_school_day`, `one_booking_limit`, `terminale_only`, `topic_invalid`, `other_text_invalid`, `booking_not_found` (doesn't exist, or isn't yours: same answer), `session_started`, `reason_required`, `not_counselor`, `cell_has_booking`, `bad_slot_time`, `request_expired`, `too_many_bookings`. "Open and free" is checked first, so a protected, taken or unknown slot all give the same `slot_not_available` and reveal nothing.
 
 ### 7.5 Two students, double taps, two tabs
 - **Same slot, two students at the same instant:** the unique index lets exactly one commit. The other gets `slot_not_available` (« Ce créneau vient d'être réservé, choisissez-en un autre »). This is the race test of M1.
 - **Same student, double tap or two tabs:** `book_slot` first locks the student's profile row, so the second call waits and then sees the first booking. If it is for the **same slot**, it returns that booking as a success and writes nothing more (no second e-mail). Otherwise: `one_booking_limit`. The button is also disabled while waiting.
-- **One lock order everywhere** (profile → booking → slot), so two functions can never wait on each other forever.
-- **She closes a slot while a student books it:** both sides lock the slot row first. Whoever commits first wins, and the other sees the new state.
+- **One lock order everywhere:** settings (shared, or exclusive in `update_settings`) → the student's profile → the booking → slots (several slots, as in a move: by id). A function skips what it doesn't need but never takes them in another order, so two functions can never wait on each other forever.
+- **She closes a slot while a student books it:** both calls lock that slot row (the student after their profile, which she never locks). Whoever commits first wins, and the other sees the new state.
+- **A reply lost on the way back** (Codex #1: weak school Wi-Fi). The action worked, but the screen never heard. Every action must be safe to send again:
+  - `book_slot` carries a `request_id` the app picks once per tap. A retry with the same id returns the first answer (even if that booking was cancelled since) and books nothing new. This check comes before "slot taken", so a retry isn't told its own booking took the slot.
+  - Her grid actions state the result she wants (`set_cell(…, 'open')`), so sending one twice changes nothing. The demo's toggle (`toggleCell`) would close a cell it had just opened.
+  - `copy_previous_week` uses the `batch_id` the app picked for that click: if that batch exists, it returns it.
+  - Cancelling, answering or moving something already in the asked-for state returns success with nothing written.
+  - The app retries automatically only on a network error, with the same ids; never after an error code.
 - **Screens out of date:** if the screen thought a slot was free and the server says no, the app shows the message and reloads the week. The server is right.
 
 ---
@@ -281,13 +298,17 @@ private.within_horizon(d date, today date, weeks int) :=
 ## 8. Counselor actions on the server
 
 Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function with the same behaviour, plus the checks the demo left to the screens:
-- `toggle_cell`, `open_day`: open or protect only on school days; never touch a cell holding an active booking; use the week's slot length; only grid start times.
+- `set_cell`, `open_day`: open or protect only on school days; never touch a cell holding an active booking; use the week's slot length; only grid start times. Her click still behaves like the demo's toggle: the screen sends the state the click means (open → closed, closed → open).
 - `close_day`: removes only free open slots (bookings and protected time stay).
 - `copy_previous_week`: copies last week's slots into empty cells, from today on, school days only, same length; tags them with one `copy_batch`. `undo_copy` removes that batch except slots booked in the meantime.
-- `update_settings`: only the allowed values. A new slot length applies by itself to weeks with no slots yet.
+- `update_settings`: only the allowed values. A new slot length applies by itself to weeks with no slots yet. A new cutoff hour first closes the days already due under the old hour (7.3).
 - `answer_request`: only a pending request whose day isn't locked yet → confirmed or refused, plus the e-mail.
 - `cancel_booking`: status cancelled, `cancelled_by = counselor`, optionally closes the slot, plus the e-mail.
-- `move_booking`: the target must be open, free, on a school day; updates the slot and the time copy, **clears `reminder_sent_at`** (so the new day gets its reminder), and puts the old date and start time on the outbox row (the « déplacé » e-mail names both).
+- `move_booking` (Codex #1: the demo left these checks to its dialog):
+  - the booking must be movable: active, and its session not started;
+  - the target must be open, free, on a school day, **in the future** (from tomorrow, as in the demo's dialog), and not in one of her calendar busy times;
+  - it locks the student's profile and checks "one upcoming booking" on the result, so a move can't give a student two upcoming sessions;
+  - it then updates the slot and the time copy, **clears `reminder_sent_at`** (so the new day gets its reminder), and puts the old date and start time on the outbox row (the « déplacé » e-mail names both).
 - Her actions are not bound by the students' cutoff (as in the demo).
 
 ---
@@ -301,24 +322,26 @@ Steps. Each day's work is **one transaction**, so a later step never runs for a 
    - record D in `days_closed`, so it stays closed even if she later moves the cutoff;
    - decline D's pending requests (`refused`, `auto_declined = true`) and queue the polite « n'a pas pu être validée à temps » e-mails.
 
-   When D's list time, (D − 2) + cutoff + 5 min, has passed and D isn't in `lists_sent`:
-   - queue the « Liste définitive » for D and mark it as sent.
+   When D's list time (recorded in `days_closed`: the closing moment + 5 min) has passed and D isn't in `lists_sent`:
+   - queue the « Liste définitive » for D and mark it as queued. (`lists_sent` means "queued once"; whether it actually left is the outbox's job, see 10.)
 
-   This runs for every D **from today on that is a school day or has active bookings**. So if a lunar holiday moves onto a booked day, her list still goes out. A late run (after a pause) still handles days to come, never past days. A day with nothing in it still gets its list, with a short, kind « aucun rendez-vous » wording (decided 2026-12-03; the exact French text is shown to Nadim at M4).
+   This runs for every D **from today on that is a school day or has active bookings**. So if a lunar holiday moves onto a booked day, her list still goes out (what happens to the booking itself: Q12). A late run (after a pause) still handles days to come, never past days, **except** one thing: pending requests on any past locked day are settled as `refused` too, **without** an e-mail (it would arrive after the day), so nothing stays "pending" forever (Codex #1). A day with nothing in it still gets its list, with a short, kind « aucun rendez-vous » wording (decided 2026-12-03; the exact French text is shown to Nadim at M4).
 2. **Reminders:** from 07:00 Beirut, today's confirmed bookings whose session hasn't started and that got no reminder yet → outbox row + `reminder_sent_at`.
 3. **Year-end deletion:** see the paragraph below.
 4. **Send:** if any outbox row is due → call the Edge Function `send-emails` (through `pg_net`, with a shared secret kept in Vault). Her e-mails (lists, late cancellations) go first. There are per-recipient daily caps. A volume much higher than usual alerts the maintainers.
 5. **Housekeeping:** record `job_state` (last run, last success) for monitoring (section 12), and delete old rows of the scheduler's own run log (about 525,000 rows a year otherwise).
 
 **Year-end deletion.** When today is after the `last_day` of the school year that just ended, and that year has no `year_end_runs` row:
-- delete, in one transaction, **everything dated on or before that `last_day`**: bookings, slots, closed-day and list markers, outbox rows, busy times;
-- delete the **student accounts** (the rows in Supabase's `auth.users`, which removes profiles, identities and sessions), keeping the counselor's (choice 17). This also meets Nadim's requirement (2026-12-03) that class and level be right each year: in September every student signs in again, and their class is read fresh from the source (Q1);
-- delete the events the app wrote in her Google Calendar (M4b, see section 11);
+- first, copy the ids of the calendar events the app wrote for those bookings into `private.calendar_cleanup` (ids only, M4b). Otherwise deleting the bookings would lose the only way to find those events, and a Google outage that day would leave students' names in her calendar for good (Codex #1);
+- then delete, in one transaction, **everything dated on or before that `last_day`**: bookings, slots, closed-day and list markers, outbox rows, busy times;
+- delete the **student accounts** (the rows in Supabase's `auth.users`, which removes profiles, identities and sessions), keeping the counselor's (choice 17). This also meets Nadim's requirement (2026-12-03) that class and level be right each year: in September every student signs in again, and their class is read fresh from the source (Q1). **Only accounts not used since that `last_day`:** if the run is late and a student has already signed in for the new year, deleting their account would also delete their new booking (the delete cascades). Their account is kept and their class and level are cleared, to be read again;
 - record the run.
 
+The calendar clean-up then runs on its own, with retries, until Google confirms each event is gone; an event already deleted (by her or earlier) counts as done. Only ids the app wrote are ever deleted.
+
 **Safety nets for the deletion:**
-- an **age cap** that doesn't depend on the calendar: nothing is kept more than 13 months, so data still goes if nobody adds next year's calendar (dates after the last listed year count as school days, as in `dates.js`);
-- an alert to the maintainers if, by 1 June, no next school year is listed;
+- an **age cap** that doesn't depend on the calendar: nothing is kept more than 13 months, so data still goes if nobody adds next year's calendar (and with no calendar listed, no new booking can be made either, 7.2);
+- an alert to the maintainers if, by 1 June, no next school year is listed (without it, no booking is possible in September);
 - **real data only on a plan that never pauses** (section 12): on the Free plan, the database could be asleep on 1 July and nothing would run.
 
 Supabase's daily backups still hold deleted rows for a few days (7 on Pro); the privacy note in section 15 says so.
@@ -340,9 +363,15 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 | Counselor | late cancellation, with the reason | at once |
 | Counselor | « Liste définitive » for day D | D − 2 at cutoff + 5 min |
 
-- **Flow:** outbox row (kind + booking id or date) → `send-emails` claims due rows through its direct database connection (section 6, server-only work) → loads the booking, student and slot → writes the text **with `messages.js` itself** (the same file the demo uses, shared with the Edge Function; how to share it with Deno is to check at M4; fallback: a copy kept identical by a CI check) → sends through the provider's HTTPS API → **deletes the outbox row**.
-- **No double sending:** each run of `send-emails` first claims its rows (`for update skip locked`), so two runs at once never send the same e-mail twice.
-- **Failures:** `attempts + 1` and a later retry. After 5 failures the row stays, marked, and maintainers are alerted. Stored error text never contains a name or an address.
+- **Flow:** outbox row (kind + booking id or date) → `send-emails` claims due rows through its direct database connection (section 6, server-only work) → loads the booking and the student → writes the text **with `messages.js` itself** (the same file the demo uses, shared with the Edge Function; how to share it with Deno is to check at M4; fallback: a copy kept identical by a CI check) → sends through the provider's HTTPS API → marks the row `sent`, and a later tick deletes sent rows.
+- **Times come from the booking's own copy,** never from the slot: after a late cancellation her slot is gone (Codex #1). Tested with the real message after the slot is deleted.
+- **Exactly once is impossible; we choose "at least once" (Codex #1).** If the e-mail service accepts a message and the worker dies before writing `sent`, nobody can know whether it left. The rule:
+  - two workers never take the same row: each **claims** rows for a few minutes (`for update skip locked`, then state `claimed` until a set time);
+  - a claim that runs out (the worker died) goes back to the queue;
+  - so in that rare case an e-mail can arrive **twice**, never zero times. For her « Liste définitive » and late cancellations a duplicate is harmless and a missing one is not (choice 20);
+  - each row has a fixed delivery id. If the chosen service accepts one to spot repeats, it is used (to check at M4).
+  - Tested: a crash right after the service accepts, and two workers at once.
+- **Failures:** `attempts + 1` and a later retry. After 5 failures the row is `failed`, and maintainers are alerted. Stored error text never contains a name or an address.
 - **Safe text:** e-mails are plain text. If HTML is added later (brand), names and « Autre » words are escaped (« Autre » could hold a link of 24 characters). Subject lines are encoded properly, and calendar events get the same care.
 - **Out of date:** if a booking changed before its message left (e.g. a confirmation for a booking cancelled within the minute), the message is dropped.
 - **No copy kept by the app** (`docs/v1-scope.md`, Messages). What the provider keeps in its own logs is part of choosing it.
@@ -361,12 +390,18 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
   - `calendar-connect` checks that the caller is the counselor and uses a signed `state` value.
   - It also checks that the Google account just connected is her configured address. Otherwise a student could connect their own calendar and receive every booking.
 - **Read (close her busy times):** every 10 minutes, `calendar-sync` asks Google for her **busy periods only** (free/busy, from today to the horizon + 1 week) and replaces `private.busy_blocks` (start and end, no titles, no attendees). Open slots that overlap a busy period are not bookable. It can only close time, never open it (decided). How her grid shows such a slot is a screen change for Nadim to approve.
-- **Write:** booking confirmed → an event is created in her calendar; moved → updated; cancelled or refused → deleted. These go through the outbox; the event id is kept on the booking. The app's own events show up as busy in free/busy, so the sync ignores busy periods that match an app booking exactly.
-- **Scopes:** the smallest that allow free/busy read and event write (exact names to check at M4b).
-- **If access breaks** (revoked, expired): booking keeps working, slots just stop being closed by her calendar; maintainers get an alert, and Réglages shows a short note.
+- **Write:** booking confirmed → an event is created; moved → updated; cancelled or refused → deleted. These go through the outbox.
+  - **Event ids are chosen by us,** derived from the booking id (Google accepts ids made of 0–9 and a–v, which a booking id written in hex already is). A retry after a crash then finds the event already there (Google answers "duplicate") instead of creating a second one. Google warns it can't always spot a duplicate at once, so the worker checks for the event by id before creating it after an interrupted try.
+- **[PROPOSAL] The app writes into its own calendar,** « Rendez-vous CIO », created in her account, instead of her main calendar (Codex #1). Two reasons:
+  - free/busy only gives start and end times, so the sync can't tell an app booking from a real meeting at the same time. The old plan ("ignore busy periods that match a booking exactly") would hide a real meeting that happens to match. If free/busy reads only her main calendar, the app's events are never mixed in;
+  - that calendar has its own sharing, private by default. Her main calendar may already be shared with colleagues (unknown), and the events carry students' names. IT checks, with an ordinary school account, that nobody else can read it.
+
+  She still sees the bookings in her Google Calendar, as a separate calendar with its own colour, and can hide it.
+- **Scopes:** the smallest that allow this. Google lists one for "your availability" (`calendar.freebusy`) and one for "secondary calendars the app creates, and their events" (`calendar.app.created`): the app never gets the right to read or change her own events (exact behaviour to check at M4b).
+- **If access breaks** (revoked, expired): booking keeps working, slots just stop being closed by her calendar; maintainers get an alert, and Réglages shows a short note. How old a busy-time snapshot may get before that counts as broken, and whether booking should then pause: Q13.
 - **The event shows the student's name** (decided 2026-12-03).
   - Those events sit in her calendar, outside the app, so they would outlive the year-end deletion promised in rule 2.
-  - **[PROPOSAL]** the year-end job also deletes the events the app wrote. It knows their ids, and it never touches her own events.
+  - **[PROPOSAL]** the year-end job also deletes the events the app wrote, through `private.calendar_cleanup` so the ids survive the deletion (section 9). It never touches her own events.
 
 ---
 
@@ -439,14 +474,18 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
    - actions keep their names but return a Promise; after success the window reloads; on error they throw the French sentence;
    - refresh on load, when she moves to another week, when the tab comes back into focus, after each action, and every 60 s while visible (no live push);
    - "now" is the Beirut clock corrected by the server's clock (read once at load), so lock icons agree with the referee even if a phone's clock is wrong.
-   Because a student only receives free slots and their own bookings, `src/components/student/availability.js` works unchanged.
+   - **the store reshapes what the server returns** into the demo's shape before any screen sees it. Example: `availability.js` only shows a slot whose `kind` is `'open'`, and `list_bookable_slots` doesn't send `kind` (Codex #1), so the store adds it. The day note under each day (« Fermé », none available) uses the server's per-day reason (section 6), because the screen can't know about the same-week rule or a day kept closed after she moved the hour.
+
+   With that, `src/components/student/availability.js` works unchanged. Tested with real server answers through the day dots, « Prochain créneau » and the cancellation prompt.
 4. **`App.jsx`:** the role comes from the signed-in account.
    - **Going (decided in `v1-scope.md`):** the Élève/Conseillère switch, the demo date, the level selector, and « Vos messages » (with the « Démo » sheet and badge that hold them).
    - **Going too (decided 2026-12-03):** the message previews: « Aperçu du rappel » on both sides, and « Voir le message » after her actions. The e-mails are sent automatically.
    - **Staying (decided earlier):** her « Liste définitive » card and « Vos notifications » (late cancellations), computed from the bookings.
    - **New** (same design, Nadim approves): sign-in screen, loading state, error state, sign-out.
 5. **Screens:** actions are now asynchronous, so buttons show a busy state and can't be tapped twice; errors use the existing toasts. Layout, colours and motion don't change. `qa-tester` compares with `demo-final` at 375, 390 and 1280 px.
-6. **Timetable import:** unchanged, but kept in the browser's storage instead of memory (choice 17.9). It is tagged with the user and the school year. It is cleared on sign-out (shared computers) and after the year's `last_day`, so rule 2's year-end deletion holds on the device too.
+6. **Timetable import:** unchanged, but kept in the browser's storage instead of memory (choice 17.9). It is tagged with the user and the school year, and cleared on sign-out (shared computers) and at the first visit after the year's `last_day`.
+   - **The limit, said plainly (Codex #1):** the app can only clear it when it runs. If a student never signs out and never opens the app again on that device, it stays there until the browser clears it. It is their own timetable, from their own export (class / no class per period, no names).
+   - The other way, memory only, deletes it for sure but makes the student import the PDF again every visit. Nadim chooses (choice 9).
 7. **The demo store and `mockData.js`** stay until M3 (unit tests, and working on screens without a database via `VITE_DATA=demo`), then go (choice 17.10). The deployed demo is untouched: tag + frozen URL.
 
 ---
@@ -461,7 +500,8 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 - holidays, the end of the Toussaint break, and the turn of the school year;
 - a cutoff moved after a day has closed;
 - « Autre » text with an emoji or a non-breaking space (JS and Postgres count and trim these differently).
-- **Reference data in sync:** calendar, topics and bell grid are generated from the JS files into a migration; a database test checks they match.
+- **Reference data in sync:** calendar, topics and bell grid are generated from the JS files into a migration; a database test checks they match. Because two lists generated from the same file can share the same mistake, separate hand-written SQL tests check the grid too: 11:55 and anything crossing a bell or lunch is refused, for all five slot lengths.
+- **Tests added after Codex #1** (each written when its function is built): A cancels B's booking; a booking or cancellation that waits on a lock across the deadline; the cutoff hour changed with a late tick, both orders; the last school day of a year, the next weekday, and a summer with and without next year's calendar; a lost reply followed by a retry, for booking, her grid and the copy; a move to yesterday, into a busy time, and at the same time as a student booking; a worker crash right after the e-mail service accepts, and two workers at once; the year-end run with Google down, and run late after a student has booked for September; the tick stopped while a request is pending, then a new booking.
 - **Database tests** (pgTAP via `supabase test db`, in CI): row-level security (student A vs student B, not signed in, a student calling counselor functions, the counselor); every forbidden request in `docs/definition-of-done.md` §2; the tick run twice in a row; the year-end deletion.
 - **Race test** (roadmap M1): about 20 fake students book the same slot at the same instant → exactly one succeeds; one student fires 5 bookings at once → at most one booking exists and at most one e-mail is queued.
 - **Permissions test:** lists every table and function and who may use it, and fails on anything unexpected (section 6).
@@ -478,17 +518,17 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 | Class, level | `profiles` | same | same |
 | Bookings: time, topic, « Autre » words, status, late reason | `bookings` | the student (own); the counselor | year-end job |
 | Her open and protected time | `slots` | the counselor; students see only free open slots | year-end job |
-| Timetable (class / no class per period) | the student's browser only, tagged with user and year | the student | when they remove it, on sign-out, or after the year's last day |
+| Timetable (class / no class per period) | the student's browser only, tagged with user and year | the student | when they remove it, on sign-out, or at the first visit after the year's last day (a device never used again keeps it: section 13) |
 | E-mail texts | nowhere in the app: the outbox holds only a kind and an id until sent | — | on sending |
 | Her busy times (M4b) | `busy_blocks`: start and end only | nobody (server only) | replaced at each sync |
 | Her calendar token (M4b) | Vault | nobody | on disconnect or at handover |
 
 - **What Supabase Auth keeps by itself,** beyond rule 2's list: the Google profile data in `auth.users` (name, address, Google id, a photo link), sign-in times, and session and audit records with IP address and browser. It comes with using Supabase sign-in, so it needs Nadim's OK (choice 17.13). Mitigation: a trigger removes the photo link; check how long Supabase keeps audit records on the chosen plan.
-- **Logs:** our functions log error codes, never names or addresses. Edge Functions log ids only.
+- **Logs:** a booking or student id still points to a minor's record (Codex #1), so logs hold only counts, fixed error codes and a run id of their own: never a name, an address, or a booking or student id. Before the pilot, the real platform and worker logs are read after a failed fake booking and a failed e-mail, to check.
 - **URLs:** no name, address or student id in any URL (reads rely on row-level security; actions are POSTs).
 - **Backups:** Supabase's daily backups keep deleted rows for a few days (7 on Pro) after the year-end deletion.
 - **Dashboard:** who may open the production dashboard is question Q8 (recommended: CPF IT only; the builders work on the development project).
-- **Outside the app:** the Gmail option keeps copies in the sending mailbox's Sent folder unless IT sets a deletion rule (section 10). Calendar events carry the student's name (decided); the year-end job deletes them ([PROPOSAL], section 11).
+- **Outside the app:** the Gmail option keeps copies in the sending mailbox's Sent folder unless IT sets a deletion rule (section 10). Calendar events carry the student's name (decided); the year-end job deletes them ([PROPOSAL], section 11), and they go in a separate, private « Rendez-vous CIO » calendar ([PROPOSAL], section 11).
 
 ---
 
@@ -523,7 +563,7 @@ Each one is my recommendation. Say yes, no, or "change it" per number.
 6. **[PROPOSAL] E-mail service: Gmail API from a CPF mailbox** (needs IT). This is still OPEN: your call under rule 5. (10.)
 7. **Counselor = one address in a private setting,** set once per environment by one SQL line from a runbook (a real address can't be in the public repo). (4.3.)
 8. **Sign-in: three locks** (Internal Google project + Supabase hook + profile required); Google is the only sign-in method. (4.1.)
-9. **The student's timetable stays on their device** (browser storage), not in the database, cleared on sign-out and at year end. `rules.md` allows either; this stores less. (5, 13.)
+9. **The student's timetable stays on their device** (browser storage), not in the database, cleared on sign-out and at the first visit after year end. `rules.md` allows either; this stores less. Limit: a device never opened again keeps it until the browser clears it. The alternative, memory only, means importing the PDF again every visit. (5, 13.)
 10. **Keep the demo store until M3** for tests and offline screen work, then delete it. (13.)
 11. **DECIDED (2026-12-03):** Netlify publishes the live app only on purpose, never on a merge; testing on Vercel pull-request previews. (12.)
 12. **Real student data only on a plan that never pauses: Supabase Pro** (school-paid; also gives backups). A paused free project breaks rule 5 and can stop the year-end deletion. To ask the school, alongside the backups request. (9, 12.)
@@ -534,6 +574,8 @@ Each one is my recommendation. Say yes, no, or "change it" per number.
 17. **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap as a safety net. It meets your 2026-12-03 requirement: in September every student signs in again and their class and level are read fresh. (9.)
 18. **A small booking limit per student per 24 hours** (e.g. 5, cancelled ones included), so nobody can flood the e-mails. It's a new rule, so it needs your OK. (7.2.)
 19. **A day that has closed stays closed,** even if she moves the cutoff hour later. Otherwise students could book a day after her « Liste définitive » went out, and she would never hear about it. (7.2, 9.)
+20. **E-mails: "at least once" rather than "at most once".** In the rare case where the server crashes mid-send, an e-mail may arrive twice, but never zero times. (10.)
+21. **[PROPOSAL] Bookings go in a separate « Rendez-vous CIO » calendar** in her Google account, private by default, instead of her main calendar. It keeps students' names out of whatever her main calendar shares, and lets the app tell its bookings apart from her real meetings. (11.)
 
 ---
 
@@ -560,6 +602,12 @@ The draft listed these without picking a side. Nadim's answers are applied in th
 - **Q7. Message previews.** **Decided:** removed; e-mails are automatic.
 - **Q8. Who may open the production dashboard** (and so see real bookings). **Still OPEN:** Nadim is checking.
 - **Q9. Netlify credits.** **Decided:** stay on Netlify, publish the live app only on purpose; all testing on Vercel previews.
+
+**New questions from Codex checkpoint #1** (OPEN; my recommendation after each):
+- **Q10. When can a student book again on the day of their session?** Today a session at 08:00 still blocks booking until midnight. Recommended: **from the end of the session**, so a student can book a follow-up as they leave. Server and booking card use the same moment.
+- **Q11. What do students see before they can book?** Première and Seconde before Toussaint already see the slots (decided, `v1-scope.md`). Recommended: an account with **no known class sees the slots too**, with the « classe inconnue » message instead of the booking button; a student who **already holds a booking** keeps seeing the slots, as in the demo, with their own booking on top.
+- **Q12. A day becomes a holiday after bookings were confirmed** (a lunar holiday moves). Recommended: when the calendar update goes in, those bookings are **cancelled automatically, with a kind e-mail** to each student and one line to her (zero work for her), and no reminder goes out. The alternative is that she decides each one herself.
+- **Q13. Her calendar stops syncing.** Recommended: booking stays open (as now) and the maintainers are alerted after 30 minutes without a successful sync. To confirm with her: is a meeting she adds less than 10 minutes before a student books acceptable?
 
 ---
 
@@ -594,5 +642,7 @@ Also applied from both reviews:
 - the lists use the booking's own time;
 - a list still goes out for a booked day hit by a moved lunar holiday;
 - new conflict C6 and questions Q7–Q9.
+
+**Codex checkpoint #1 (2026-12-03, `docs/reviews/2026-12-03-architecture.md`).** 8 blocking issues and 9 "should fix", all checked against the design and the code and all handled in the design (my notes on each are at the end of the review file). Its 4 questions became Q10–Q13. New choices 20 and 21.
 
 Left "to check" in Supabase's docs at M1: e-mail changes, session time limits, audit-log retention, default permissions, overlapping scheduled runs.
