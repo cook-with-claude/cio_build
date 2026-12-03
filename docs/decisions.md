@@ -2,6 +2,11 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-03: demo freeze, QA and stress tests
+- **Demo URL frozen** (Nadim): `vercel.json` turns off Vercel deploys from `main`, so https://cio-cpf.vercel.app keeps serving the demo while V1 is built on `main`. Pull-request previews stay on.
+- **Automated QA** (Nadim): end-to-end browser tests (Playwright) in CI from M2, when the screens move to real data. Not before: there is nothing real to test yet, and the `qa-tester` agent already checks screens against the frozen demo.
+- **Stress tests** (Nadim): a race test on booking the same slot in M1, and a light load check in M5. No large load-testing setup: CPF's scale (about 100 students per level) doesn't need one.
+
 ## 2026-12-02: administration meeting and follow-up
 - **Same-week rule (agreed with the counselor):** a day in the current calendar week can only be booked before 15:00; later weeks at any hour. The 2-day cutoff always applies too. Students can always cancel (emergencies).
 - **Cutoff = exactly 2 calendar days before at 15:00, weekends and holidays included** (Nadim). Students can book during weekends and breaks; Monday closes Saturday, Tuesday closes Sunday. Replaces "last school day before" (2026-11-05). The « Liste définitive » arrives 2 days before each day, by e-mail **and** in the app. To confirm with the counselor that weekend lists suit her.
