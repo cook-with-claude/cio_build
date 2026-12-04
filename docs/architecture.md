@@ -86,9 +86,10 @@ There is no server of our own to run or update. The browser talks only to Netlif
 - **Until a level is known, the account can't book** (message: the class isn't known yet). This is also what keeps staff accounts out under options a and b.
 
 ### 4.3 The counselor role
-- Exactly one account. `private.config` holds her address and, once she has signed in, her **user id**. `private.is_counselor()` compares the caller's user id (`auth.uid()`) with it, not the e-mail in the sign-in token.
-- It is set **once per environment by one SQL line** from a runbook (`docs/runbook.md`, written at M1), run after her first sign-in. It looks up her user id from her address (lowercase). It can't be a migration, because a real address can't go in the public repo. A new counselor means running that one line again.
-- Every counselor function starts by checking `is_counselor()`. The counselor account can't book: it isn't a student.
+- **A short list of counselor accounts (Nadim, 2026-12-04):** her own CPF account plus the CIO office's shared addresses (three in all; the real addresses are only in `CLAUDE.local.md`, never in the repo). They all act as the one counselor: same slots, same settings, same lists. `private.counselors` holds each address and, once it has signed in, its **user id**. `private.is_counselor()` compares the caller's user id (`auth.uid()`) with it, not the e-mail in the sign-in token.
+- It is set **once per environment by one SQL line** from a runbook (`docs/runbook.md`, written at M1), run after her first sign-in. It looks up the user id from the address (lowercase), once per address. It can't be a migration, because a real address can't go in the public repo. A new counselor means running that line again for her address and removing the old one.
+- **To ask IT:** which of the addresses are real sign-in accounts (an alias or a group can't sign in, which is harmless), and **who else can open the shared CIO mailboxes**. Anyone who can sign in as one of them sees every booking, so a mailbox shared with other staff would need the school's OK (rule 2).
+- Every counselor function starts by checking `is_counselor()` (true for any of the listed accounts). The counselor account can't book: it isn't a student.
 - **Who can see real data in the dashboard is a decision for the school (Q8).** Nadim and Khaled are students; with dashboard access to production they could read classmates' bookings and late-cancellation reasons. Recommended: CPF IT owns the production project, and the builders work on the development project only. If the school accepts builder access, record it in `docs/decisions.md`, and remove it at handover.
 
 ---
@@ -402,17 +403,17 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 
 - **Connecting, once:** she clicks « Connecter mon agenda Google » in Réglages (a new control: Nadim approves where it goes), then agrees on Google's page. The Edge Function `calendar-connect` exchanges the code. The long-lived token is kept encrypted in Supabase Vault and never goes back to the browser.
   - `calendar-connect` checks that the caller is the counselor and uses a signed `state` value.
-  - It also checks that the Google account just connected is her configured address. Otherwise a student could connect their own calendar and receive every booking.
-- **Read (close her busy times):** every 10 minutes, `calendar-sync` asks Google for her **busy periods only** (free/busy, from today to the horizon + 1 week) and replaces `private.busy_blocks` (start and end, no titles, no attendees). Open slots that overlap a busy period are not bookable. It can only close time, never open it (decided). How her grid shows such a slot is a screen change for Nadim to approve.
+  - It also checks that the Google account just connected is one of the counselor addresses. Otherwise a student could connect their own calendar and receive every booking.
+- **Read (close her busy times), from both her calendars (Nadim, 2026-12-04):** her **work** calendar and her **personal** calendar. Every minute (was 10: Nadim wants it close to immediate), `calendar-sync` asks Google for **busy periods only** (free/busy, from today to the horizon + 1 week) and replaces `private.busy_blocks` (start and end, no titles, no attendees). The app never sees what is in her calendars, only "busy" or "free".
+  - If the personal calendar is inside her CPF account, one free/busy question covers both. If it lives in a separate (e.g. Gmail) account, the Internal app can't connect it; instead she shares that calendar's **free/busy only** with her CPF account once (a Google Calendar setting), and the same question includes it. To find out before M4b. Open slots that overlap a busy period are not bookable. It can only close time, never open it (decided). How her grid shows such a slot is a screen change for Nadim to approve.
 - **Write:** booking confirmed → an event is created; moved → updated; cancelled or refused → deleted. These go through the outbox.
   - **Event ids are chosen by us,** derived from the booking id (Google accepts ids made of 0–9 and a–v, which a booking id written in hex already is). A retry after a crash then finds the event already there (Google answers "duplicate") instead of creating a second one. Google warns it can't always spot a duplicate at once, so the worker checks for the event by id before creating it after an interrupted try.
-- **[PROPOSAL] The app writes into its own calendar,** « Rendez-vous CIO », created in her account, instead of her main calendar (Codex #1). Two reasons:
-  - free/busy only gives start and end times, so the sync can't tell an app booking from a real meeting at the same time. The old plan ("ignore busy periods that match a booking exactly") would hide a real meeting that happens to match. If free/busy reads only her main calendar, the app's events are never mixed in;
-  - that calendar has its own sharing, private by default. Her main calendar may already be shared with colleagues (unknown), and the events carry students' names. IT checks, with an ordinary school account, that nobody else can read it.
-
-  She still sees the bookings in her Google Calendar, as a separate calendar with its own colour, and can hide it.
-- **Scopes:** the smallest that allow this. Google lists one for "your availability" (`calendar.freebusy`) and one for "secondary calendars the app creates, and their events" (`calendar.app.created`): the app never gets the right to read or change her own events (exact behaviour to check at M4b).
-- **If access breaks** (revoked, expired): booking keeps working, slots just stop being closed by her calendar; maintainers get an alert, and Réglages shows a short note. How old a busy-time snapshot may get before that counts as broken, and whether booking should then pause: Q13.
+- **Bookings go into her work calendar (Nadim, 2026-12-04; replaces the « Rendez-vous CIO » proposal).** What this means:
+  - **Her work calendar will show each booking as busy,** so free/busy also returns the app's own events. That is harmless: a booked slot is already not bookable. Nothing is ignored on purpose, so a real meeting is never hidden. Small effect: after a student cancels before the cutoff, the slot may stay closed for about a minute until the event is deleted and the next sync runs.
+  - **Privacy:** events carry the student's name, and her work calendar may be shared with colleagues. Each event is created as **private** (Google's « Privé » visibility), so anyone she shares with sees only « Occupé », never the name. IT checks this with an ordinary school account before the pilot.
+  - **The app only ever changes events it created** (it knows them by the id it chose, below). It never edits or deletes her own events.
+- **Scopes:** the smallest that allow this: "your availability" (`calendar.freebusy`) to read, and a scope that lets the app create events in her work calendar (likely `calendar.events.owned`; to check at M4b). Writing into her main calendar needs a **broader permission** than the separate-calendar plan did: Google will say the app can change events in her calendar. The code still only touches events it created (tested).
+- **If access breaks** (revoked, expired): booking keeps working, slots just stop being closed by her calendar; maintainers get an alert, and Réglages shows a short note. Booking stays open and maintainers are alerted after 30 minutes without a successful sync (Q13, decided).
 - **The event shows the student's name** (decided 2026-12-03).
   - Those events sit in her calendar, outside the app, so they would outlive the year-end deletion promised in rule 2.
   - **[PROPOSAL]** the year-end job also deletes the events the app wrote, through `private.calendar_cleanup` so the ids survive the deletion (section 9). It never touches her own events.
@@ -573,21 +574,21 @@ Each one is my recommendation. Say yes, no, or "change it" per number.
 4. **APPROVED (2026-12-04).** **One "tick" every minute** that catches up, instead of jobs at fixed hours. (9.)
 5. **APPROVED (2026-12-04),** with personal e-mails (student's name, topic, time; section 10). **E-mails through an outbox** (kind + id only), sent by one Edge Function that reuses `messages.js`, and nothing kept after sending. (10.)
 6. **Leaning yes (Nadim, 2026-12-04); he checks with IT.** CPF already sends automatic mail from a « Merci de ne pas répondre » address. **[PROPOSAL] E-mail service: Gmail API from a CPF mailbox** (needs IT). This is still OPEN: your call under rule 5. (10.)
-7. **Counselor = one address in a private setting,** set once per environment by one SQL line from a runbook (a real address can't be in the public repo). (4.3.)
-8. **Sign-in: three locks** (Internal Google project + Supabase hook + profile required); Google is the only sign-in method. (4.1.)
+7. **APPROVED, CHANGED (Nadim, 2026-12-04): a short list of counselor accounts** (her own CPF account plus the CIO office's shared addresses), each set once per environment by one SQL line from a runbook; the real addresses never go in the repo. (4.3.)
+8. **APPROVED (2026-12-04).** **Sign-in: three locks** (Internal Google project + Supabase hook + profile required); Google is the only sign-in method. (4.1.)
 9. **CHANGED (Nadim, 2026-12-04): the timetable is saved with the student's account** (`timetables`, readable by the student only, never by the counselor), so it follows them from laptop to phone. Only the class / no class grid, never the PDF; deleted at year end with the account. `rules.md` already allows this (2026-10-30). (5, 13.)
-10. **Keep the demo store until M3** for tests and offline screen work, then delete it. (13.)
+10. **APPROVED (2026-12-04).** **Keep the demo store until M3** for tests and offline screen work, then delete it. (13.)
 11. **DECIDED (2026-12-03):** Netlify publishes the live app only on purpose, never on a merge; testing on Vercel pull-request previews. (12.)
-12. **Real student data only on a plan that never pauses: Supabase Pro** (school-paid; also gives backups). A paused free project breaks rule 5 and can stop the year-end deletion. To ask the school, alongside the backups request. (9, 12.)
-13. **Accept what Supabase Auth keeps by itself** (Google profile data, sign-in IP and browser in its logs), with the photo link removed. (15.)
-14. **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool, also used in CI). Exact versions are shown to you before installing. (3.)
-15. **No live push (Realtime) in V1:** refresh on focus, after each action and every minute; the server refuses a taken slot with a kind message. (13.)
-16. **Bookings keep a copy of their time,** so late cancellations and the lists keep their times after her slot is closed. (5.)
+12. **APPROVED (2026-12-04).** **Real student data only on a plan that never pauses: Supabase Pro** (school-paid; also gives backups). A paused free project breaks rule 5 and can stop the year-end deletion. To ask the school, alongside the backups request. (9, 12.)
+13. **APPROVED (2026-12-04).** **Accept what Supabase Auth keeps by itself** (Google profile data, sign-in IP and browser in its logs), with the photo link removed. (15.)
+14. **APPROVED (2026-12-04).** **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool, also used in CI). Exact versions are shown to you before installing. (3.)
+15. **APPROVED (2026-12-04).** **No live push (Realtime) in V1:** refresh on focus, after each action and every minute; the server refuses a taken slot with a kind message. (13.)
+16. **APPROVED (2026-12-04).** **Bookings keep a copy of their time,** so late cancellations and the lists keep their times after her slot is closed. (5.)
 17. **APPROVED (2026-12-04).** **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap as a safety net. It meets your 2026-12-03 requirement: in September every student signs in again and their class and level are read fresh. (9.)
-18. **A small booking limit per student per 24 hours** (e.g. 5, cancelled ones included), so nobody can flood the e-mails. It's a new rule, so it needs your OK. (7.2.)
-19. **A day that has closed stays closed,** even if she moves the cutoff hour later. Otherwise students could book a day after her « Liste définitive » went out, and she would never hear about it. (7.2, 9.)
-20. **E-mails: "at least once" rather than "at most once".** In the rare case where the server crashes mid-send, an e-mail may arrive twice, but never zero times. (10.)
-21. **[PROPOSAL] Bookings go in a separate « Rendez-vous CIO » calendar** in her Google account, private by default, instead of her main calendar. It keeps students' names out of whatever her main calendar shares, and lets the app tell its bookings apart from her real meetings. (11.)
+18. **APPROVED (2026-12-04).** **A small booking limit per student per 24 hours** (e.g. 5, cancelled ones included), so nobody can flood the e-mails. It's a new rule, so it needs your OK. (7.2.)
+19. **APPROVED (2026-12-04).** **A day that has closed stays closed,** even if she moves the cutoff hour later. Otherwise students could book a day after her « Liste définitive » went out, and she would never hear about it. (7.2, 9.)
+20. **APPROVED (2026-12-04).** **E-mails: "at least once" rather than "at most once".** In the rare case where the server crashes mid-send, an e-mail may arrive twice, but never zero times. (10.)
+21. **CHANGED (Nadim, 2026-12-04): bookings go into her work calendar,** created as private events (others see only « Occupé »). Free/busy is read from **both** her work and personal calendars, every minute. (11.)
 
 ---
 
@@ -612,7 +613,7 @@ The draft listed these without picking a side. Nadim's answers are applied in th
 - **Q5. Names in calendar events.** **Decided:** yes, the event shows the student's name. [PROPOSAL] the year-end job deletes the events the app wrote (section 11).
 - **Q6. Data location, subdomain, sender address, account owner.** Still in the STATUS blockers.
 - **Q7. Message previews.** **Decided:** removed; e-mails are automatic.
-- **Q8. Who may open the production dashboard** (and so see real bookings). **Still OPEN:** Nadim is checking.
+- **Q8. DECIDED (Nadim, 2026-12-04): CPF IT only;** the builders work on the development project with fake data. Who may open the production dashboard (and so see real bookings). **Still OPEN:** Nadim is checking.
 - **Q9. Netlify credits.** **Decided:** stay on Netlify, publish the live app only on purpose; all testing on Vercel previews.
 
 **New questions from Codex checkpoint #1** (OPEN; my recommendation after each):
