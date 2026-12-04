@@ -164,6 +164,18 @@ create unique index one_active_booking_per_slot on public.bookings (slot_id)
 create unique index one_booking_per_request on public.bookings (student_id, request_id);
 ```
 
+```sql
+-- The student's own timetable, saved with their account so it follows them from
+-- phone to laptop (choice 9, changed by Nadim 2026-12-04). Only "class / no class"
+-- per period and week type (Q1/Q2): no subjects, teachers or rooms (rules.md).
+public.timetables (
+  student_id  uuid primary key references public.profiles on delete cascade,
+  school_year text not null,            -- e.g. '2026-27'; a timetable from an earlier year is never used
+  weeks       jsonb not null,           -- the parsed grid only, never the PDF; size-capped in save_my_timetable
+  updated_at  timestamptz not null default now()
+)
+```
+
 **Private tables** (never reachable from the browser):
 
 | Table | Holds | Filled by |
@@ -181,9 +193,9 @@ create unique index one_booking_per_request on public.bookings (student_id, requ
 | `private.busy_blocks` (M4b) | her busy times: start and end only, no titles | calendar-sync |
 | Supabase Vault | the calendar access token (M4b), the tick's shared secret | runbook / calendar-connect |
 
-**Not stored anywhere:** e-mail texts, session notes, the student's timetable (it stays on their device, see 17.9), the demo's « Vos messages » log, and a separate notifications table (her « Vos notifications » are the late cancellations, read from `bookings`).
+**Not stored anywhere:** e-mail texts, session notes, the timetable PDF itself (only the parsed class / no class grid is kept, in `timetables`), the demo's « Vos messages » log, and a separate notifications table (her « Vos notifications » are the late cancellations, read from `bookings`).
 
-**From the demo to the database:** `students` → `profiles`; `slots` → `slots` (`copy_batch` replaces the batch id inside slot ids); `bookings` → `bookings` (plus a copy of the time, `cancelled_by`, `reminder_sent_at`); `settings` → `settings`; `messages` → only an outbox row until sent; `notifications` → derived; `timetable` → the device.
+**From the demo to the database:** `students` → `profiles`; `slots` → `slots` (`copy_batch` replaces the batch id inside slot ids); `bookings` → `bookings` (plus a copy of the time, `cancelled_by`, `reminder_sent_at`); `settings` → `settings`; `messages` → only an outbox row until sent; `notifications` → derived; `timetable` → `timetables` (one row per student).
 
 ---
 
@@ -198,13 +210,14 @@ create unique index one_booking_per_request on public.bookings (student_id, requ
 | Settings | read | read |
 | Slots | only through `list_bookable_slots(from, to)`: open, free, a school day, not past the cutoff or the horizon. Returns id, date, start, end, plus, for each day of the window, why it is closed if it is (`closed`, `same_week`, none): a reason the screen can't work out alone, revealing nothing about her schedule. Plus the slot of their own active booking. Première and Seconde students get the same list before Toussaint (they see the slots, with a kind message; `v1-scope.md`); booking is what's refused. Accounts with no known class, and students who already hold a booking: Q11. | all |
 | Bookings | their own | all |
+| Timetable | their own | **no** (she never sees students' timetables) |
 | Anything in `private` | no | no |
 
 `list_bookable_slots` has to see other students' bookings (to leave taken slots out), so it runs with the owner's rights and returns only those four columns. `counselor_students()` does the same for her, returning only id, name and class. Every other read goes through row-level security, so the browser never puts a student id or address in a URL: the database already knows who is asking.
 
 **Writes:** none directly. The tables grant no insert, update or delete to browser roles. Every change goes through one of these functions (`security definer`, `set search_path = ''`, callable only by signed-in users, revoked from `public` and `anon`):
 
-- **Student:** `book_slot(slot_id, topic, topic_other, request_id)`, `cancel_my_booking(booking_id, reason)`.
+- **Student:** `book_slot(slot_id, topic, topic_other, request_id)`, `cancel_my_booking(booking_id, reason)`, `save_my_timetable(weeks)` (checks the shape and size, sets the current school year), `delete_my_timetable()`.
 - **Counselor:** `set_cell(date, start, kind)` (kind = open, protected or none: the state she wants, not a toggle, see 8), `open_day(date)`, `close_day(date)`, `copy_previous_week(week_start, batch_id)`, `undo_copy(batch_id)`, `update_settings(changes)`, `answer_request(booking_id, accept)`, `cancel_booking(booking_id, close_slot)`, `move_booking(booking_id, to_slot_id)`.
 - **Jobs:** `private.tick()`, run by the scheduler only.
 
@@ -334,7 +347,7 @@ Steps. Each day's work is **one transaction**, so a later step never runs for a 
 **Year-end deletion.** When today is after the `last_day` of the school year that just ended, and that year has no `year_end_runs` row:
 - first, copy the ids of the calendar events the app wrote for those bookings into `private.calendar_cleanup` (ids only, M4b). Otherwise deleting the bookings would lose the only way to find those events, and a Google outage that day would leave students' names in her calendar for good (Codex #1);
 - then delete, in one transaction, **everything dated on or before that `last_day`**: bookings, slots, closed-day and list markers, outbox rows, busy times;
-- delete the **student accounts** (the rows in Supabase's `auth.users`, which removes profiles, identities and sessions), keeping the counselor's (choice 17). This also meets Nadim's requirement (2026-12-03) that class and level be right each year: in September every student signs in again, and their class is read fresh from the source (Q1). **Only accounts not used since that `last_day`:** if the run is late and a student has already signed in for the new year, deleting their account would also delete their new booking (the delete cascades). Their account is kept and their class and level are cleared, to be read again;
+- delete the **student accounts** (the rows in Supabase's `auth.users`, which removes profiles, identities and sessions), keeping the counselor's (choice 17). This also meets Nadim's requirement (2026-12-03) that class and level be right each year: in September every student signs in again, and their class is read fresh from the source (Q1). **Only accounts not used since that `last_day`:** if the run is late and a student has already signed in for the new year, deleting their account would also delete their new booking (the delete cascades). Their account is kept, their class and level are cleared to be read again, and any timetable from the ended year is deleted;
 - record the run.
 
 The calendar clean-up then runs on its own, with retries, until Google confirms each event is gone; an event already deleted (by her or earlier) counts as done. Only ids the app wrote are ever deleted.
@@ -375,6 +388,7 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 - **Safe text:** e-mails are plain text. If HTML is added later (brand), names and « Autre » words are escaped (« Autre » could hold a link of 24 characters). Subject lines are encoded properly, and calendar events get the same care.
 - **Out of date:** if a booking changed before its message left (e.g. a confirmation for a booking cancelled within the minute), the message is dropped.
 - **No copy kept by the app** (`docs/v1-scope.md`, Messages). What the provider keeps in its own logs is part of choosing it.
+- **Personal, not generic (Nadim, 2026-12-04):** every student e-mail greets the student by name and says what the booking is about (the topic, or their « Autre » words) and when. The texts in `messages.js` already do this for the confirmation and the reminder; at M4 the refused, declined, cancelled and moved e-mails get the topic too.
 - **Sender:** a CPF-owned address, signed « La conseillère d'orientation » (decided). Where replies go is a wording question for M4.
 - **Which service is OPEN** (`docs/v1-scope.md`; rule 5 says ask Nadim). Options:
   1. **Gmail API from a CPF mailbox** (e.g. a dedicated « rendez-vous » address), using the same CPF Google Cloud project. No extra cost (the school already has Google Workspace). Every recipient is a CPF inbox, so delivery is internal and won't land in spam. No new company gets students' addresses. Needs IT: the mailbox, the Internal app, and a one-time consent for that mailbox, with the `gmail.send` permission only (never domain-wide delegation). Daily sending limits: to check, far above our needs. **Catch:** that mailbox's Sent folder keeps a copy of every e-mail, which contradicts "no copy kept", so ask IT for an automatic deletion rule on it.
@@ -464,7 +478,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
    `availability.js` imports these helpers from the new file.
 2. **Add `src/lib/api.js`:** the only file that talks to Supabase (sign-in and sign-out, loading, the action calls, error code → French sentence).
 3. **Add `src/state/useLiveStore.js`,** returning the same `[state, actions]` shape:
-   - for a student: `{ me, settings, slots (bookable + their own), bookings (their own), students: [me], timetable (from the device), status }`;
+   - for a student: `{ me, settings, slots (bookable + their own), bookings (their own), students: [me], timetable (their own row in `timetables`), status }`;
    - for the counselor: `{ me, settings, slots, bookings, students (those who booked), notifications (derived late cancellations), status }`;
    - **what is loaded is a window, not the week on screen,** because several helpers look beyond it:
      - `nextAvailableSlot` (« Prochain créneau ») for students;
@@ -483,9 +497,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
    - **Staying (decided earlier):** her « Liste définitive » card and « Vos notifications » (late cancellations), computed from the bookings.
    - **New** (same design, Nadim approves): sign-in screen, loading state, error state, sign-out.
 5. **Screens:** actions are now asynchronous, so buttons show a busy state and can't be tapped twice; errors use the existing toasts. Layout, colours and motion don't change. `qa-tester` compares with `demo-final` at 375, 390 and 1280 px.
-6. **Timetable import:** unchanged, but kept in the browser's storage instead of memory (choice 17.9). It is tagged with the user and the school year, and cleared on sign-out (shared computers) and at the first visit after the year's `last_day`.
-   - **The limit, said plainly (Codex #1):** the app can only clear it when it runs. If a student never signs out and never opens the app again on that device, it stays there until the browser clears it. It is their own timetable, from their own export (class / no class per period, no names).
-   - The other way, memory only, deletes it for sure but makes the student import the PDF again every visit. Nadim chooses (choice 9).
+6. **Timetable import:** the screen is unchanged. After the PDF is read in the browser, only the class / no class grid is saved to the student's account with `save_my_timetable` (choice 9, changed by Nadim 2026-12-04). It follows the account: imported on a laptop, it is there on the phone. « Supprimer » calls `delete_my_timetable`. The PDF never leaves the device. Only the student can read the row (not the counselor); it is deleted with the account at year end.
 7. **The demo store and `mockData.js`** stay until M3 (unit tests, and working on screens without a database via `VITE_DATA=demo`), then go (choice 17.10). The deployed demo is untouched: tag + frozen URL.
 
 ---
@@ -518,7 +530,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 | Class, level | `profiles` | same | same |
 | Bookings: time, topic, « Autre » words, status, late reason | `bookings` | the student (own); the counselor | year-end job |
 | Her open and protected time | `slots` | the counselor; students see only free open slots | year-end job |
-| Timetable (class / no class per period) | the student's browser only, tagged with user and year | the student | when they remove it, on sign-out, or at the first visit after the year's last day (a device never used again keeps it: section 13) |
+| Timetable (class / no class per period; never the PDF) | `timetables` | the student only (not the counselor) | when they remove it, or by the year-end job with their account |
 | E-mail texts | nowhere in the app: the outbox holds only a kind and an id until sent | — | on sending |
 | Her busy times (M4b) | `busy_blocks`: start and end only | nobody (server only) | replaced at each sync |
 | Her calendar token (M4b) | Vault | nobody | on disconnect or at handover |
@@ -555,15 +567,15 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 
 Each one is my recommendation. Say yes, no, or "change it" per number.
 
-1. **Writes only through database functions;** reads through row-level security. No Edge Function in the booking path. (Sections 3, 6.)
-2. **The rules exist twice** (JS for the screens, SQL for the referee), kept in step by one shared list of examples run in CI. (14.)
-3. **The JS files stay the source** for the school calendar, topics and bell grid; a script turns them into database data, and CI checks that they match. (5.)
-4. **One "tick" every minute** that catches up, instead of jobs at fixed hours. (9.)
-5. **E-mails through an outbox** (kind + id only), sent by one Edge Function that reuses `messages.js`, and nothing kept after sending. (10.)
-6. **[PROPOSAL] E-mail service: Gmail API from a CPF mailbox** (needs IT). This is still OPEN: your call under rule 5. (10.)
+1. **APPROVED (Nadim, 2026-12-04).** **Writes only through database functions;** reads through row-level security. No Edge Function in the booking path. (Sections 3, 6.)
+2. **APPROVED (2026-12-04).** **The rules exist twice** (JS for the screens, SQL for the referee), kept in step by one shared list of examples run in CI. (14.)
+3. **APPROVED (2026-12-04).** **The JS files stay the source** for the school calendar, topics and bell grid; a script turns them into database data, and CI checks that they match. (5.)
+4. **APPROVED (2026-12-04).** **One "tick" every minute** that catches up, instead of jobs at fixed hours. (9.)
+5. **APPROVED (2026-12-04),** with personal e-mails (student's name, topic, time; section 10). **E-mails through an outbox** (kind + id only), sent by one Edge Function that reuses `messages.js`, and nothing kept after sending. (10.)
+6. **Leaning yes (Nadim, 2026-12-04); he checks with IT.** CPF already sends automatic mail from a « Merci de ne pas répondre » address. **[PROPOSAL] E-mail service: Gmail API from a CPF mailbox** (needs IT). This is still OPEN: your call under rule 5. (10.)
 7. **Counselor = one address in a private setting,** set once per environment by one SQL line from a runbook (a real address can't be in the public repo). (4.3.)
 8. **Sign-in: three locks** (Internal Google project + Supabase hook + profile required); Google is the only sign-in method. (4.1.)
-9. **The student's timetable stays on their device** (browser storage), not in the database, cleared on sign-out and at the first visit after year end. `rules.md` allows either; this stores less. Limit: a device never opened again keeps it until the browser clears it. The alternative, memory only, means importing the PDF again every visit. (5, 13.)
+9. **CHANGED (Nadim, 2026-12-04): the timetable is saved with the student's account** (`timetables`, readable by the student only, never by the counselor), so it follows them from laptop to phone. Only the class / no class grid, never the PDF; deleted at year end with the account. `rules.md` already allows this (2026-10-30). (5, 13.)
 10. **Keep the demo store until M3** for tests and offline screen work, then delete it. (13.)
 11. **DECIDED (2026-12-03):** Netlify publishes the live app only on purpose, never on a merge; testing on Vercel pull-request previews. (12.)
 12. **Real student data only on a plan that never pauses: Supabase Pro** (school-paid; also gives backups). A paused free project breaks rule 5 and can stop the year-end deletion. To ask the school, alongside the backups request. (9, 12.)
@@ -571,7 +583,7 @@ Each one is my recommendation. Say yes, no, or "change it" per number.
 14. **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool, also used in CI). Exact versions are shown to you before installing. (3.)
 15. **No live push (Realtime) in V1:** refresh on focus, after each action and every minute; the server refuses a taken slot with a kind message. (13.)
 16. **Bookings keep a copy of their time,** so late cancellations and the lists keep their times after her slot is closed. (5.)
-17. **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap as a safety net. It meets your 2026-12-03 requirement: in September every student signs in again and their class and level are read fresh. (9.)
+17. **APPROVED (2026-12-04).** **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap as a safety net. It meets your 2026-12-03 requirement: in September every student signs in again and their class and level are read fresh. (9.)
 18. **A small booking limit per student per 24 hours** (e.g. 5, cancelled ones included), so nobody can flood the e-mails. It's a new rule, so it needs your OK. (7.2.)
 19. **A day that has closed stays closed,** even if she moves the cutoff hour later. Otherwise students could book a day after her « Liste définitive » went out, and she would never hear about it. (7.2, 9.)
 20. **E-mails: "at least once" rather than "at most once".** In the rare case where the server crashes mid-send, an e-mail may arrive twice, but never zero times. (10.)
@@ -604,9 +616,9 @@ The draft listed these without picking a side. Nadim's answers are applied in th
 - **Q9. Netlify credits.** **Decided:** stay on Netlify, publish the live app only on purpose; all testing on Vercel previews.
 
 **New questions from Codex checkpoint #1** (OPEN; my recommendation after each):
-- **Q10. When can a student book again on the day of their session?** Today a session at 08:00 still blocks booking until midnight. Recommended: **from the end of the session**, so a student can book a follow-up as they leave. Server and booking card use the same moment.
+- **Q10. DECIDED (Nadim, 2026-12-04): from the end of the session.** When can a student book again on the day of their session?** Today a session at 08:00 still blocks booking until midnight. Recommended: **from the end of the session**, so a student can book a follow-up as they leave. Server and booking card use the same moment.
 - **Q11. What do students see before they can book?** Première and Seconde before Toussaint already see the slots (decided, `v1-scope.md`). Recommended: an account with **no known class sees the slots too**, with the « classe inconnue » message instead of the booking button; a student who **already holds a booking** keeps seeing the slots, as in the demo, with their own booking on top.
-- **Q12. A day becomes a holiday after bookings were confirmed** (a lunar holiday moves). Recommended: when the calendar update goes in, those bookings are **cancelled automatically, with a kind e-mail** to each student and one line to her (zero work for her), and no reminder goes out. The alternative is that she decides each one herself.
+- **Q12. DECIDED (Nadim, 2026-12-04): cancelled automatically, kind e-mail to each student, one line to her.** Also covers sudden school closures (security, strikes): the same path runs when a closure day is added. A day becomes a holiday after bookings were confirmed** (a lunar holiday moves). Recommended: when the calendar update goes in, those bookings are **cancelled automatically, with a kind e-mail** to each student and one line to her (zero work for her), and no reminder goes out. The alternative is that she decides each one herself.
 - **Q13. Her calendar stops syncing.** Recommended: booking stays open (as now) and the maintainers are alerted after 30 minutes without a successful sync. To confirm with her: is a meeting she adds less than 10 minutes before a student books acceptable?
 
 ---

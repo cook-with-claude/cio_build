@@ -2,6 +2,13 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-04: approvals on the technical design (`docs/architecture.md`, sections 17–18)
+- **Choices 1–5 and 17 approved** (Nadim): writes only through database functions; the rules in JS and SQL kept in step by shared examples; the JS files stay the source for the calendar, topics and bell grid; one tick every minute; e-mails through an outbox; student accounts deleted at year end.
+- **E-mails are personal** (Nadim): each student e-mail greets the student by name and says what the booking is about and when. No generic same text for everyone.
+- **The timetable follows the account** (Nadim, replaces choice 9's "on the device"): saved with the student's account so a timetable imported on a laptop is there on the phone. Only the class / no class grid; only the student can read it, not the counselor; deleted at year end. Allowed by `docs/rules.md` (2026-10-30).
+- **A student can book again from the end of their session** (Q10, Nadim).
+- **A day that becomes a holiday or a school closure after bookings were confirmed:** those bookings are cancelled automatically, with a kind e-mail to each student and one line to the counselor (Q12, Nadim).
+
 ## 2026-12-03: answers on the technical design (`docs/architecture.md`, section 18)
 - **Students see only « Disponible »** slots they can book, plus their own booking (Nadim). `PRODUCT.md` aligned.
 - **Horizon = today + 14 days**, as in the code (Nadim). The worked-examples table in `docs/v1-scope.md` corrected.
