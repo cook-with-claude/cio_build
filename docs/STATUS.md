@@ -6,13 +6,14 @@ _Last updated: 2026-12-04 (session 23). Rewrite this page at the end of every se
 - **Phase 2: building the real V1.** Current milestone: **M0, Foundations** (`docs/roadmap.md`).
 - Demo frozen: https://cio-cpf.vercel.app serves the build of the `demo-final` commit itself (`4e4e5f4`, set 2026-12-03); Vercel deploys from `main` are off (`vercel.json`). Never delete that deployment in the Vercel dashboard.
 - Claude Code setup committed and merged (PR #7, CI green).
-- **Technical design finished:** `docs/architecture.md`, on branch `docs/architecture`. Codex checkpoint #1 done and handled; **all choices and questions answered by Nadim (2026-12-04)**. Ready to merge on Nadim's word.
-- **None of the real app is built yet**: no database, no sign-in, no e-mails. No Supabase project or Netlify site exists (Nadim: not yet). 179 unit tests pass on the demo code.
+- **Technical design merged** (PR #14, 2026-12-04): `docs/architecture.md`. Codex checkpoint #1 done and handled; all choices and questions answered by Nadim.
+- **Development Supabase project created** (Nadim's order, 2026-12-04): `cio-dev`, ref `mjouwweswljgunggnnjs`, Frankfurt (eu-central-1), free plan, in Nadim's personal Supabase org (his `goalzone` project paused to make room). **Fake data only, ever.** The production project will be separate, under a CPF account (IT question 1).
+- **None of the real app is built yet**: the dev database is empty; no sign-in, no e-mails. No Netlify site. 179 unit tests pass on the demo code.
 
 ## Next tasks, in order
-1. **Merge the design** (pull request from `docs/architecture`), on Nadim's word.
-2. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; production dashboard for IT only (Q8, decided); which counselor addresses are real sign-in accounts and who else can open the shared CIO mailboxes; 2–3 fictitious test accounts on the CPF domain; checking that private booking events in her work calendar show only « Occupé » to others). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
-3. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). Creating the development Supabase project: on Nadim's order.
+1. **Nadim sends the IT message** (drafted 2026-12-04, in French; copy the CPE). Waiting for answers, ideally before 19 Dec.
+2. ~~Prepare the questions for IT and the administration~~ (done, the draft covers: (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; production dashboard for IT only (Q8, decided); which counselor addresses are real sign-in accounts and who else can open the shared CIO mailboxes; 2–3 fictitious test accounts on the CPF domain; checking that private booking events in her work calendar show only « Occupé » to others). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
+3. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). The development project exists (`cio-dev`).
 
 ## Blockers: waiting on the school
 | Question | Who answers | What it blocks |
