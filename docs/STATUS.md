@@ -11,7 +11,7 @@ _Last updated: 2026-12-03 (session 22). Rewrite this page at the end of every se
 
 ## Next tasks, in order
 1. **Nadim approves the choices** in `docs/architecture.md` section 17 (1–21, all but #11, decided) and answers Q10–Q13 (section 18, from Codex). Still open: Q1 (class and level source, IT) and Q8 (who may see real data in the dashboard; Nadim is checking). Then merge the design.
-2. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; who may open the production dashboard, i.e. see real bookings (Q8); 2–3 fictitious test accounts on the CPF domain; checking that a « Rendez-vous CIO » calendar is visible to nobody else). Q13 goes in the counselor's rules e-mail.
+2. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; who may open the production dashboard, i.e. see real bookings (Q8); 2–3 fictitious test accounts on the CPF domain; checking that a « Rendez-vous CIO » calendar is visible to nobody else). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
 3. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). Creating the development Supabase project: on Nadim's order.
 
 ## Blockers: waiting on the school
@@ -24,7 +24,7 @@ _Last updated: 2026-12-03 (session 22). Rewrite this page at the end of every se
 | Mark the app « Interne » in the CPF Google Workspace | IT | Google sign-in lock, Google Calendar read + write, Gmail sending |
 | Will the school pay for Supabase Pro (backups, and no pausing)? If not, Supabase on CPF servers? | Administration | Backups and a reliable production database before launch |
 | After June 2027: we keep maintaining, or full handover? | Administration | Not blocking; shapes the handover docs |
-| The rules e-mail: weekend lists, same-week rule, Calendar read + write, cancelling, her feedback after trying the demo | The counselor | The time logic and the Calendar work |
+| The rules e-mail (**sent by Nadim after the 2026-12-02 meeting, waiting for her reply**): weekend lists, same-week rule, Calendar read + write, cancelling, her feedback after trying the demo | The counselor | The time logic and the Calendar work |
 
 Building on a **development** database with fake data can start before these are answered.
 

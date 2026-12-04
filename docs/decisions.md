@@ -7,6 +7,8 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 - **E-mails are personal** (Nadim): each student e-mail greets the student by name and says what the booking is about and when. No generic same text for everyone.
 - **The timetable follows the account** (Nadim, replaces choice 9's "on the device"): saved with the student's account so a timetable imported on a laptop is there on the phone. Only the class / no class grid; only the student can read it, not the counselor; deleted at year end. Allowed by `docs/rules.md` (2026-10-30).
 - **A student can book again from the end of their session** (Q10, Nadim).
+- **Before they can book, students still see the slots** (Q11, Nadim): Première/Seconde before Toussaint, an account with no known class (should not happen; safety net), and a student who already holds a booking, with their own booking on top.
+- **If her calendar stops syncing, booking stays open** and the maintainers are alerted after 30 minutes (Q13, Nadim).
 - **A day that becomes a holiday or a school closure after bookings were confirmed:** those bookings are cancelled automatically, with a kind e-mail to each student and one line to the counselor (Q12, Nadim).
 
 ## 2026-12-03: answers on the technical design (`docs/architecture.md`, section 18)
