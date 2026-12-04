@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-04 · Session 23: Nadim's answers on the technical design
+
+**Who:** Nadim + Claude Code.
+
+**Goal:** get every choice and question in `docs/architecture.md` (sections 17–18) answered.
+
+**Done**
+- All 21 choices and Q8, Q10–Q13 answered and marked in `docs/architecture.md`; logged in `docs/decisions.md` (2026-12-04).
+- Design changed where Nadim asked: the timetable is saved with the student's account (`public.timetables`, student-only); several counselor accounts (`private.counselors`); bookings go into her work calendar as private events; free/busy read from her work and personal calendars every minute; personal e-mails (name, topic, time).
+- Real counselor addresses stored in `CLAUDE.local.md` only (3 distinct; checked that none is in a tracked file).
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- See `docs/decisions.md`, 2026-12-04.
+
+**Known issues / notes**
+- The rules e-mail to the counselor was sent after the 2026-12-02 meeting; waiting for her reply.
+- New questions for IT: which counselor addresses are real sign-in accounts; who else can open the shared CIO mailboxes. For Nadim (before M4b): is her personal calendar inside her CPF account or a separate account?
+- Branch `docs/architecture` not pushed yet; merge on Nadim's word.
+
+---
+
 ## 2026-12-03 · Session 22: demo freeze checked, technical design drafted
 
 **Who:** Nadim + Claude Code

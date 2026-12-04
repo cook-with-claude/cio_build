@@ -1,17 +1,17 @@
 # Status: read this first
 
-_Last updated: 2026-12-03 (session 22). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-04 (session 23). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
 - **Phase 2: building the real V1.** Current milestone: **M0, Foundations** (`docs/roadmap.md`).
 - Demo frozen: https://cio-cpf.vercel.app serves the build of the `demo-final` commit itself (`4e4e5f4`, set 2026-12-03); Vercel deploys from `main` are off (`vercel.json`). Never delete that deployment in the Vercel dashboard.
 - Claude Code setup committed and merged (PR #7, CI green).
-- **Technical design drafted:** `docs/architecture.md`, on branch `docs/architecture`. **Codex checkpoint #1 done** (`docs/reviews/2026-12-03-architecture.md`): 8 blocking + 9 should-fix findings, all handled in the design. Waiting on Nadim's answers before merging.
+- **Technical design finished:** `docs/architecture.md`, on branch `docs/architecture`. Codex checkpoint #1 done and handled; **all choices and questions answered by Nadim (2026-12-04)**. Ready to merge on Nadim's word.
 - **None of the real app is built yet**: no database, no sign-in, no e-mails. No Supabase project or Netlify site exists (Nadim: not yet). 179 unit tests pass on the demo code.
 
 ## Next tasks, in order
-1. **Nadim approves the choices** in `docs/architecture.md` section 17 (1–21, all but #11, decided) and answers Q10–Q13 (section 18, from Codex). Still open: Q1 (class and level source, IT) and Q8 (who may see real data in the dashboard; Nadim is checking). Then merge the design.
-2. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; who may open the production dashboard, i.e. see real bookings (Q8); 2–3 fictitious test accounts on the CPF domain; checking that a « Rendez-vous CIO » calendar is visible to nobody else). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
+1. **Merge the design** (pull request from `docs/architecture`), on Nadim's word.
+2. **Prepare the questions for IT and the administration** as one short message (the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; production dashboard for IT only (Q8, decided); which counselor addresses are real sign-in accounts and who else can open the shared CIO mailboxes; 2–3 fictitious test accounts on the CPF domain; checking that a « Rendez-vous CIO » calendar is visible to nobody else). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
 3. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). Creating the development Supabase project: on Nadim's order.
 
 ## Blockers: waiting on the school
