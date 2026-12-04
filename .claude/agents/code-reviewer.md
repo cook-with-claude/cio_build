@@ -13,7 +13,7 @@ You review code changes for the CIO booking app (students of a school in Beirut 
 - The change itself: `git diff main...HEAD` (or the files you were pointed to), and enough of the surrounding code to understand it.
 
 ## Check
-1. **Correctness:** logic errors, edge cases (empty lists, null, two at once), off-by-one around times. Times are Asia/Beirut; the cutoff is 2 calendar days before at 15:00, moved to the last school day before; school days come from `src/data/schoolCalendar.js`.
+1. **Correctness:** logic errors, edge cases (empty lists, null, two at once), off-by-one around times. Times are Asia/Beirut; a day closes exactly 2 calendar days before at the cutoff hour (her setting, 15:00 by default), weekends and holidays included; days of the current week can only be booked before that hour; horizon today + 14 days; school days come from `src/data/schoolCalendar.js`.
 2. **Rules:** does the change respect every rule in `docs/rules.md`? Rule 9 especially: is each booking rule enforced by the database/server, or only hidden in the screen?
 3. **Scope:** does it build anything not in `docs/v1-scope.md`, or add a library/service nobody approved?
 4. **Tests:** are the new rules and edge cases tested? Run `npm test`, `npm run lint`, `npm run build` and report the real results.

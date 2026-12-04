@@ -4,6 +4,57 @@
 
 ---
 
+## 2026-12-04 · Session 23: Nadim's answers on the technical design
+
+**Who:** Nadim + Claude Code.
+
+**Goal:** get every choice and question in `docs/architecture.md` (sections 17–18) answered.
+
+**Done**
+- All 21 choices and Q8, Q10–Q13 answered and marked in `docs/architecture.md`; logged in `docs/decisions.md` (2026-12-04).
+- Design changed where Nadim asked: the timetable is saved with the student's account (`public.timetables`, student-only); several counselor accounts (`private.counselors`); bookings go into her work calendar as private events; free/busy read from her work and personal calendars every minute; personal e-mails (name, topic, time).
+- Real counselor addresses stored in `CLAUDE.local.md` only (3 distinct; checked that none is in a tracked file).
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- See `docs/decisions.md`, 2026-12-04.
+
+**Known issues / notes**
+- The rules e-mail to the counselor was sent after the 2026-12-02 meeting; waiting for her reply.
+- New questions for IT: which counselor addresses are real sign-in accounts; who else can open the shared CIO mailboxes. For Nadim (before M4b): is her personal calendar inside her CPF account or a separate account?
+- Branch `docs/architecture` not pushed yet; merge on Nadim's word.
+
+---
+
+## 2026-12-03 · Session 22: demo freeze checked, technical design drafted
+
+**Who:** Nadim + Claude Code
+
+**Goal:** STATUS tasks 1–3: commit the Claude Code setup, freeze the demo URL on `demo-final`, write `docs/architecture.md`.
+
+**Done**
+- Task 1 was already done: the setup was merged on 2026-12-03 (PR #7, CI green), along with PRs #8, #12, #13. STATUS hadn't caught up.
+- Task 2, checked and tightened: Vercel deploys from `main` are off (`vercel.json`; merges #12 and #13 made no deployment). The URL was serving the build of `7c5e9db` (PR #8): same app code and runtime libraries as `demo-final`, newer build tools. On Nadim's order, promoted the build of the `demo-final` commit (`4e4e5f4`) to production with `vercel promote`; checked with `vercel inspect` and by loading the page.
+- Task 3: `docs/architecture.md` (plan only, no code) on branch `docs/architecture`: sign-in and roles, data model, access rules, every rule enforced by the database, the one-minute "tick", e-mails, Google Calendar, environments, replacing the demo store, tests, privacy, risks, 16 choices to approve, doc conflicts listed without picking. Facts on Supabase (pausing, auth hook), Netlify (credits) and Google (Internal apps) checked in their docs.
+- Reviewed by `security-privacy-auditor` and `code-reviewer`; their findings were handled in the design (see the end of `docs/architecture.md`).
+- `docs/STATUS.md` rewritten.
+
+- Nadim answered the doc conflicts and questions. Applied to `docs/rules.md`, `docs/v1-scope.md` (incl. the corrected examples table), `CLAUDE.md`, `PRODUCT.md`, `.claude/agents/code-reviewer.md`, `docs/architecture.md` §18, and the stale lunch comment in `src/lib/rules.js` (comment only).
+
+- **Codex checkpoint #1** came back (`docs/reviews/2026-12-03-architecture.md`, run by Nadim). 8 blocking issues and 9 should-fix: all checked against the design and the code, all real, all handled in `docs/architecture.md` (notes per finding at the end of the review file). Main ones: owner check on cancelling, clock read after locks, changing the cutoff hour can't reopen a day, no bookings outside a listed school year, safe retries, checks on moves, "at least once" e-mails, calendar ids kept for the year-end clean-up. Its questions became Q10–Q13; new choices 20–21.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- Students see only « Disponible »; horizon = today + 14 days; the same-week rule follows her « Heure limite » (15:00 by default); old cutoff wording replaced (screen texts with the time logic).
+- Class and level right each school year; end of year = last day of the official calendar; empty « Liste définitive » still sent, kindly worded; names in calendar events; message previews removed.
+- Netlify publishes the live app only on purpose; testing on Vercel pull-request previews.
+- The 21 design choices (§17) still wait for approval, except #11 (decided); Q10–Q13 too.
+
+**Known issues / notes**
+- Codex checkpoint #1 handled; the design merges once Nadim has answered §17 and Q10–Q13.
+- No Supabase project created (Nadim's instruction).
+- PR #11 (Dependabot, 9 updates) is still open.
+
+---
+
 ## 2026-12-02 · Session 21: Claude Code set up for phase 2
 
 **Who:** Nadim + Claude (chat, working in this folder; no app code changed)

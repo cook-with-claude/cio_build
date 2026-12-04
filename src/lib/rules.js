@@ -18,9 +18,9 @@ import {
 // Official 2026-27 timetable: she is present Mon/Tue/Wed/Fri 7:30–15:15 and
 // Thu 7:30–15:00. Her slots follow the school bells (Pronote, « Organisation
 // d'une journée »), so a student never misses class for a session: these
-// windows run from one bell to the next, the same every day. Her lunch moves
-// to 11:55–12:25, inside a period (bell grid, Nadim 2026-10-30, to check
-// with her; docs/rules.md still says 12:00–12:30).
+// windows run from one bell to the next, the same every day. Her lunch is
+// 11:55–12:25, inside a period (bell grid, Nadim 2026-10-30; confirmed by
+// her 2026-11-03).
 export const BOOKING_WINDOWS = [
   { start: '07:45', end: '08:40' },
   { start: '08:40', end: '09:35' },

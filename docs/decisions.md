@@ -2,6 +2,32 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-04: approvals on the technical design (`docs/architecture.md`, sections 17–18)
+- **Choices 1–5 and 17 approved** (Nadim): writes only through database functions; the rules in JS and SQL kept in step by shared examples; the JS files stay the source for the calendar, topics and bell grid; one tick every minute; e-mails through an outbox; student accounts deleted at year end.
+- **E-mails are personal** (Nadim): each student e-mail greets the student by name and says what the booking is about and when. No generic same text for everyone.
+- **The timetable follows the account** (Nadim, replaces choice 9's "on the device"): saved with the student's account so a timetable imported on a laptop is there on the phone. Only the class / no class grid; only the student can read it, not the counselor; deleted at year end. Allowed by `docs/rules.md` (2026-10-30).
+- **A student can book again from the end of their session** (Q10, Nadim).
+- **Before they can book, students still see the slots** (Q11, Nadim): Première/Seconde before Toussaint, an account with no known class (should not happen; safety net), and a student who already holds a booking, with their own booking on top.
+- **The remaining design choices approved** (Nadim): 8, 10, 12–16, 18–20 as recommended in `docs/architecture.md` section 17, including the limit of 5 booking attempts per student per 24 hours.
+- **Production dashboard: CPF IT only** (Q8, Nadim). The builders work on the development project with fake data.
+- **The counselor has several sign-in accounts** (Nadim): her own CPF account and the CIO office's shared addresses, all acting as the one counselor. Real addresses only in `CLAUDE.local.md`. Replaces "exactly one account" (choice 7).
+- **Bookings go into her existing work calendar** (Nadim), not a separate « Rendez-vous CIO » calendar (replaces choice 21's proposal). Events are created private, so people she shares with see only « Occupé ». **Both her work and personal calendars are read, free/busy only**, close to immediately (every minute).
+- **If her calendar stops syncing, booking stays open** and the maintainers are alerted after 30 minutes (Q13, Nadim).
+- **A day that becomes a holiday or a school closure after bookings were confirmed:** those bookings are cancelled automatically, with a kind e-mail to each student and one line to the counselor (Q12, Nadim).
+
+## 2026-12-03: answers on the technical design (`docs/architecture.md`, section 18)
+- **Students see only « Disponible »** slots they can book, plus their own booking (Nadim). `PRODUCT.md` aligned.
+- **Horizon = today + 14 days**, as in the code (Nadim). The worked-examples table in `docs/v1-scope.md` corrected.
+- **The same-week rule follows her « Heure limite de réservation »** setting, 15:00 by default (Nadim). Replaces the fixed "before 15:00" in `CLAUDE.md`; `docs/rules.md` and `docs/v1-scope.md` updated.
+- **The old cutoff wording** (« le vendredi pour le lundi et le mardi ») is replaced everywhere (Nadim). The two screen texts change together with the new time logic.
+- **Class and level must be right each school year** (a Seconde student is in Première the next September) (Nadim). How: depends on the data source (OPEN, to IT); the design proposes deleting student accounts at year end (choice 17, not yet approved).
+- **End of the school year = the last day of the official calendar,** which gets the next year's calendar every year (Nadim).
+- **« Liste définitive » is sent even when a day is empty,** with a short, kind « aucun rendez-vous » wording (Nadim).
+- **Calendar events show the student's name** (Nadim).
+- **The message previews are removed** from the live app (« Aperçu du rappel », « Voir le message »): e-mails are automatic (Nadim).
+- **Netlify publishes the live app only on purpose,** never automatically on a merge, to save credits. **All testing goes on Vercel pull-request previews** (fake data). The demo URL stays frozen (Nadim).
+- **The demo URL serves the build of the `demo-final` commit itself** (Nadim's order, done 2026-12-03 with `vercel promote`).
+
 ## 2026-12-03: demo freeze, QA and stress tests
 - **2026-12-03 — No permission prompts:** Claude Code acts on Nadim's direct orders without re-asking; deny rules and Codex checkpoints stay. — Nadim. (The `ask` list in `.claude/settings.json` is removed; `allow` is kept so routine commands like `npm test` never prompt; changes still go through a branch and a pull request.)
 - **Demo URL frozen** (Nadim): `vercel.json` turns off Vercel deploys from `main`, so https://cio-cpf.vercel.app keeps serving the demo while V1 is built on `main`. Pull-request previews stay on.
