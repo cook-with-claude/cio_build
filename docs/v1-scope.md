@@ -1,5 +1,5 @@
 # V1 scope: the live app
-_Last updated: 2026-12-03. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
+_Last updated: 2026-12-05. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
 
 **Labels**
 - **DECIDED**: agreed by Nadim. Build it.
@@ -14,7 +14,9 @@ _Last updated: 2026-12-03. Was the scope of the clickable demo until 2026-11-20;
 
 ## Sign-in and accounts
 - **DECIDED (2026-12-02):** Google sign-in, open to **any CPF Google Workspace account** (the school's domain), checked by the server, not only by the screen. **No named student list** (replaces the "allowed list provided by the CPE" plan in the dossier technique).
-- **DECIDED (dossier technique, 2026-12-02):** exactly one account has the counselor's rights. No passwords stored. Which account is a setting, never written in the code.
+- **DECIDED (2026-12-04, Nadim; replaces "exactly one account" of the dossier technique):** a short list of counselor accounts (her own CPF account and the CIO office's shared addresses) all act as the one counselor. No passwords stored. Which accounts is a setting, never written in the code.
+- **DECIDED (2026-12-05, Nadim):** when the page is opened inside an app's built-in browser (Instagram, Pronote, Moodle…), where Google refuses sign-in, students see a short screen telling them how to open it in Safari or Chrome. Built at M2; wording and look approved by Nadim.
+- **DECIDED (2026-12-05, Nadim):** no separate privacy notice page in the app.
 - **OPEN (to ask IT):** where each student's **name, class and level** come from without a list, and how to keep CPF accounts that are not students (teachers, staff) from booking. Blocks: the topic list and the Terminale rule depend on the level.
 - **DECIDED:** the demo-only controls are not in the live app: the Élève/Conseillère switch, the demo date, the « Niveau de l'élève (démo) » selector, and the « Vos messages » panel. The role comes from who signs in.
 - **DECIDED (2026-12-03, Nadim):** the message previews go too (« Aperçu du rappel » on both sides, « Voir le message » after her actions): the e-mails are sent automatically.
@@ -46,6 +48,8 @@ _Last updated: 2026-12-03. Was the scope of the clickable demo until 2026-11-20;
 - **DECIDED (2026-12-02):** database, sign-in and scheduled jobs on **Supabase**. Backups: ask the school to pay for Supabase Pro; fallback: Supabase on CPF servers. No home-built backup.
 - **OPEN:** the Lebanese/European data rule the administration mentioned (where the data may be stored). **Settle it before creating the production database**: a Supabase project's region can't be changed later without moving everything.
 - **OPEN:** which CPF address owns the accounts (Supabase, Netlify, Google Cloud, e-mail). All accounts belong to the CPF, with no bank card.
+- **DECIDED (2026-12-05, Nadim):** an alarm that e-mails the maintainers when the app stops working (a "dead man's switch", `docs/architecture.md` section 12), on a free outside service picked at M5 on a CPF account.
+- **DECIDED (2026-12-05, Nadim):** a maintenance switch (a calm message instead of the booking screens, changed without republishing) and a one-page outage plan in the runbook. Built at M5.
 
 ## Counselor side
 1. **VISION:** open and close bookable slots **week by week**. **DECIDED (2026-10-24/26): there is no weekly template**, because her workload changes every week. « Copier la semaine précédente » replaces it: a one-off copy of last week into the empty times of the week on screen, which she can undo.

@@ -2,6 +2,18 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-05: quality audit (session 25)
+- **Built-in app browsers:** students who open the link inside an app where Google refuses sign-in (Instagram, possibly Pronote, Moodle) see a short screen telling them how to open it in Safari or Chrome (Nadim). Built at M2; wording and look approved by Nadim then.
+- **Alarm when the app stops working:** a "dead man's switch" on a free outside service (CPF account, no data in the pings), replacing the GitHub scheduled check idea (Nadim). Exact service picked at M5.
+- **Maintenance switch and outage plan** at M5 (Nadim).
+- **No privacy notice page** in the app (Nadim).
+- **The administration is asked who at CPF handles the declaration under Lebanon's Law 81/2018**, in the on-hold IT/administration message (Nadim).
+- **Node 24 everywhere** (CI, Netlify, Vercel), since Node 22 ends in April 2027 (Nadim).
+- **`main` must be up to date before merging** a pull request (GitHub "require branches to be up to date") (Nadim).
+- **Dependabot's minor and patch updates of 3 Dec merged** (PR #11, tests and build checked) (Nadim).
+- **Minimum pilot written down** (`docs/roadmap.md`), with Mon 4 Jan 2027 as a working date until the school sets one (Nadim).
+- **`docs/rules.md` rule 9 now says "the counselor accounts"** (Nadim), matching the 2026-12-04 decision.
+
 ## 2026-12-05: pipeline safety
 - **`main` is protected on GitHub** (Nadim): changes go in only through a pull request whose CI (`check`) is green; no force-push, no deletion; the rule applies to admins too. No approval required, so one builder can still merge alone (the other reviews when he can).
 - **The `demo-final` tag is frozen by a GitHub ruleset** (Nadim): it can't be moved or deleted.

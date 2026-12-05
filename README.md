@@ -6,7 +6,7 @@ A web app for students of the Collège Protestant Français (Beirut) to book an 
 - **Status:** the real version is being built; a pilot is planned for January 2027. See `docs/STATUS.md`.
 
 ## Run it locally
-You need Node.js 22.12 or later.
+You need Node.js 24 (the version in `.nvmrc`; CI and the hosts use it too).
 
 ```
 npm install

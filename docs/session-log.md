@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-12-05 · Session 25: quality audit
+
+**Who:** Nadim + Claude Code
+
+**Goal:** look at the whole project with fresh eyes (design, code, pipeline, settings) and find what to improve before real students use it. Change nothing for the sake of it.
+
+**Done**
+- Audit: design, code, CI, GitHub security settings, dependencies, checked against current sources. Solid already: the design, `main` protection, secret scanning and push protection, 0 open alerts, `npm audit` clean, `cn` is shadcn's official package.
+- Found and approved (see `docs/decisions.md`): Google refuses sign-in inside apps' built-in browsers (Instagram, maybe Pronote/Moodle) → help screen at M2; the GitHub scheduled check would be switched off after 60 quiet days → a "dead man's switch" alarm at M5; a maintenance switch and outage plan at M5; Node 22 ends April 2027 → Node 24 pinned.
+- Docs that contradicted Nadim's decisions fixed: "one counselor account" (architecture, rules 9, v1-scope, roadmap M1, the security auditor agent), the separate « Rendez-vous CIO » calendar, the design's "DRAFT" status, Q8 "still open", "no Supabase project".
+- Minimum pilot written in `docs/roadmap.md`, working date Mon 4 Jan 2027 until the school sets one.
+- Dependabot PR #11 (9 minor/patch updates) checked locally (179 tests, lint, build) and merged.
+- `.nvmrc` (24), CI reads it, `engines` in `package.json` for Vercel.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- All of the above approved; **no privacy notice page**.
+
+**Known issues / notes**
+- On Nadim's Surface, Windows Smart App Control blocks the new `oxlint` program from the update ("An Application Control policy has blocked this file"), so `npm run lint` fails locally only. CI lints on Linux. Not worked around.
+- The Law 81/2018 sentence for the administration was given in chat; Nadim adds it to the on-hold draft outside the repo.
+
+---
+
 ## 2026-12-05 · Session 24: follow-up on the dossiers, pipeline locked
 
 **Who:** Nadim + Claude Code.
