@@ -4,6 +4,26 @@
 
 ---
 
+## 2026-12-05 · Session 24: follow-up on the dossiers, pipeline locked
+
+**Who:** Nadim + Claude Code.
+
+**Goal:** check that the 2 Dec e-mail and dossiers cover what the build needs; harden the pipeline.
+
+**Done**
+- Reviewed the 2 Dec e-mail and both dossiers. Good as sent. Their answers won't close everything: decisions made after 2 Dec (calendar write, three counselor accounts, no allowed list, a CPF sending mailbox, staff accounts, test accounts) go to IT; the counselor's rules e-mail is still unanswered; IT has hands-on setup to do. Two small errors in the PDFs (diagram says « liste autorisée »; presentation says the list arrives « la veille ») are corrected in the IT draft.
+- IT message updated (admin questions removed, the changes since the dossier added, a 30-minute setup meeting before 19 Dec requested). Kept outside the repo (path in `CLAUDE.local.md`); on hold until the administration answers.
+- GitHub: `main` protected (PR + green `check`, no force-push or deletion, admins included); `demo-final` tag frozen by a ruleset. CodeQL found already on (0 alerts). PR #16 merged.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- See `docs/decisions.md`, 2026-12-05.
+
+**Known issues / notes**
+- Reminder to the CPE if no answer from the administration by Thu 10 Dec.
+- Database access-rule tests (M1), Supabase security advisors (once tables exist) and Playwright (M2) are still to come.
+
+---
+
 ## 2026-12-04 · Session 23: Nadim's answers on the technical design
 
 **Who:** Nadim + Claude Code.
