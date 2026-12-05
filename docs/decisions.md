@@ -2,6 +2,12 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-05: pipeline safety
+- **`main` is protected on GitHub** (Nadim): changes go in only through a pull request whose CI (`check`) is green; no force-push, no deletion; the rule applies to admins too. No approval required, so one builder can still merge alone (the other reviews when he can).
+- **The `demo-final` tag is frozen by a GitHub ruleset** (Nadim): it can't be moved or deleted.
+- **No CodeRabbit** (Nadim): it would be a third AI reviewer next to Claude's agents and Codex, for little gain. CodeQL (GitHub's free code scanner, on since 2026-12-03) stays.
+- **The IT message waits for the administration's answer** to the 2 Dec e-mail and dossiers (Nadim); reminder to the CPE if no answer by 10 Dec.
+
 ## 2026-12-04: development database
 - **Development Supabase project `cio-dev` created** in Nadim's personal Supabase org, free plan, Frankfurt, fake data only (Nadim). His `goalzone` project paused to stay within the free plan's two active projects.
 
