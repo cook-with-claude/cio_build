@@ -1,6 +1,6 @@
 # Technical design: the live V1
 
-_Status: **DRAFT, 2026-12-03 (session 22).** Nadim's answers on the doc conflicts are applied (section 18). Waiting for Codex checkpoint #1 and Nadim's approval of the remaining choices (section 17). Nothing in here is built yet, and no Supabase project or Netlify site exists. When Nadim approves a choice in section 17, mark it there with the date._
+_Status: **APPROVED** (Nadim, 2026-12-04; merged in PR #14). Codex checkpoint #1 done and handled (`docs/reviews/2026-12-03-architecture.md`). Every choice in section 17 is answered. Updated 2026-12-05 (session 25): stale lines fixed, in-app browsers (4.1), monitoring (12), outage plan (12). Only the development Supabase project (`cio-dev`) exists; nothing in here is built yet._
 
 ## 0. In plain words
 
@@ -72,7 +72,11 @@ There is no server of our own to run or update. The browser talks only to Netlif
 3. Only Google sign-in is switched on. E-mail/password, magic links and anonymous sign-in are off, written in `supabase/config.toml` (versioned, not clicked in a dashboard; secrets in it are read from environment variables). Sign-in uses the PKCE flow, and production allows only exact redirect addresses (no wildcards).
 4. **Nobody can change their account's address.** Changing the e-mail would skip the hook. Block it with a trigger on `auth.users`, and test it (to check at M1: how Supabase behaves when e-mail sign-in is off).
 5. **Sessions:** `supabase-js` keeps the session in the browser (short-lived access token, refreshed automatically). By default a session never ends, which is risky on shared school computers or her laptop during walk-ins. **[PROPOSAL]** an inactivity sign-out (which plan offers it: to check), and a « Se déconnecter » control. That is a new screen element, so Nadim approves where it goes.
-6. **The development project** lets in only a short list of testers' addresses, so real people's names don't end up in the test database.
+6. **Apps' built-in browsers (approved by Nadim, 2026-12-05, built at M2).** Google refuses to sign anyone in inside an app's own built-in browser (a "webview": Instagram, possibly the Pronote, Moodle or WhatsApp apps), and shows "Error 403: disallowed_useragent". The launch puts the link in exactly those places.
+   - Before starting sign-in, the app checks whether it runs in such a browser. If so, it shows a short French screen instead of the button: how to open the page in Safari or Chrome (e.g. the « … » menu → « Ouvrir dans le navigateur »), plus a « Copier le lien » button. Wording and look: Nadim approves at M2 (rule 8).
+   - Detection can't be perfect, so the sign-in error page links to the same help.
+   - Tested on real phones at the pilot: the link opened from the Pronote, Moodle, WhatsApp and Instagram apps, on iPhone and Android.
+7. **The development project** lets in only a short list of testers' addresses, so real people's names don't end up in the test database.
    - Even a builder's own CPF account copies a real name and address into it (Codex #1). **Ask IT for 2–3 fictitious test accounts** on the CPF domain (e.g. « Élève Test 1 »); until then, only the builders' own accounts, with their agreement.
    - The development project's e-mail sender delivers **only to that same list** (anything else is dropped and logged as a count), and it can never connect the real counselor's calendar (its own Google OAuth client, test accounts only).
 
@@ -181,7 +185,8 @@ public.timetables (
 
 | Table | Holds | Filled by |
 |---|---|---|
-| `private.config` (one row) | counselor e-mail, allowed domain, maintainers' e-mails for alerts, sender address | runbook SQL, per environment |
+| `private.config` (one row) | allowed domain, maintainers' e-mails for alerts, sender address | runbook SQL, per environment |
+| `private.counselors` | the counselor accounts: each address and, once it has signed in, its user id (4.3) | runbook SQL, per environment |
 | `private.school_years`, `private.days_off` | the official calendar. A year is only loaded if it has a first day, a last day and its Toussaint break (the generator refuses otherwise) | generated from `src/data/schoolCalendar.js` |
 | `private.topics` | topic list per level, in order | generated from `src/lib/topics.js` |
 | `private.slot_starts` | valid start times for each slot length (bell grid, lunch excluded) | generated from `daySlotTimes()` in `src/lib/rules.js` (not `dayRows()`, which also has a lunch row with a start time) |
@@ -258,7 +263,7 @@ Each function follows the same order: who is calling → lock the rows it will t
 | Topic from the student's level list | (level, topic) exists in `private.topics` | `book_slot` |
 | « Autre »: 1–25 characters, nothing else free | table check constraints | `bookings` |
 | Only CPF accounts | "Before User Created" hook + profile required | Auth hook |
-| One counselor account | `is_counselor()` against the single configured address | `private.config` |
+| Only the counselor accounts do counselor actions | `is_counselor()`: the caller's user id is in the short list (4.3) | `private.counselors` |
 | Students see only « Disponible » slots and their own booking | `list_bookable_slots` + row-level security | section 6 |
 | Late cancellation: a reason from the fixed list; the slot closes; she is told at once | `cancel_my_booking` | |
 | Cancelling always possible until the session starts | `cancel_my_booking` refuses only once the session has started | |
@@ -464,7 +469,16 @@ Nothing secret in the repo. `.env.example` lists names only.
 
 **Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`).
 
-**Monitoring (M5, [PROPOSAL]):** a tiny health endpoint reports how old the last tick is and whether e-mails are failing; a scheduled GitHub Actions workflow calls it every 30 minutes and fails loudly, and GitHub e-mails the maintainers. Caveat: GitHub switches off scheduled workflows in a public repo after 60 days without activity, so the handover (M8) must plan for it.
+**Monitoring (M5; approach approved by Nadim, 2026-12-05): a "dead man's switch".** Like a night watchman who must ring in every few minutes: if the rings stop, the alarm goes off.
+- Each healthy tick (9) pings an outside monitoring service over HTTPS, at most every few minutes, but **only when it is healthy**: the last steps succeeded and no outbox row is `failed`. If the pings stop (database paused or down, tick broken, e-mails failing), the service e-mails the maintainers by itself.
+- The ping carries **no data at all**: just a secret address per environment, kept in Vault. No name, id or count.
+- Which service: chosen at M5 (a free tier, on a CPF-owned account, no bank card; it's a new service, so Nadim confirms the exact one then). The development project gets its own check, or none.
+- **Not** a GitHub scheduled workflow (the earlier idea): GitHub switches those off in a public repo after 60 days without activity, and they can run late.
+- Who receives the alerts after June 2027 is part of the handover (M8).
+
+**When something breaks (M5; approved by Nadim, 2026-12-05).** The app never blocks walk-ins (`v1-scope.md`), so the worst case is "back to the old way", not chaos.
+- **A maintenance switch:** one setting in the database (changed by a runbook SQL line, no redeploy, so no Netlify credits) makes the app show a calm French message instead of the booking screens, e.g. that bookings are paused and students can go to the office. Students' existing bookings stay valid. Exact wording and look: Nadim approves at M5.
+- **A one-page outage plan** in `docs/runbook.md`: who gets the alarm, how to check what broke, how to switch maintenance on and off, how to tell the counselor (one short message, no work for her), and how to come back.
 
 ---
 
@@ -541,7 +555,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 - **URLs:** no name, address or student id in any URL (reads rely on row-level security; actions are POSTs).
 - **Backups:** Supabase's daily backups keep deleted rows for a few days (7 on Pro) after the year-end deletion.
 - **Dashboard:** who may open the production dashboard is question Q8 (recommended: CPF IT only; the builders work on the development project).
-- **Outside the app:** the Gmail option keeps copies in the sending mailbox's Sent folder unless IT sets a deletion rule (section 10). Calendar events carry the student's name (decided); the year-end job deletes them ([PROPOSAL], section 11), and they go in a separate, private « Rendez-vous CIO » calendar ([PROPOSAL], section 11).
+- **Outside the app:** the Gmail option keeps copies in the sending mailbox's Sent folder unless IT sets a deletion rule (section 10). Calendar events carry the student's name (decided); they go in her work calendar as private events, so others see only « Occupé » (choice 21); the year-end job deletes them ([PROPOSAL], section 11).
 
 ---
 
@@ -561,6 +575,8 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
     - the yearly calendar update becomes: edit the file → generate → migration → `db push` → deploy. That needs one documented command.
 11. **Docker on a Windows ARM PC** may not run the local database → use the development project.
 12. **Supabase Auth keeping more than rule 2's list** (section 15).
+13. **Sign-in failing inside apps' built-in browsers** (Instagram, possibly Pronote and Moodle) → the « open in your browser » screen (4.1), tested from each app at the pilot.
+14. **Node.js 22 reaches end of life on 30 April 2027** → the build is pinned to Node 24 everywhere (`.nvmrc` for CI and Netlify, `engines` in `package.json` for Vercel; 2026-12-05).
 
 ---
 
@@ -613,13 +629,13 @@ The draft listed these without picking a side. Nadim's answers are applied in th
 - **Q5. Names in calendar events.** **Decided:** yes, the event shows the student's name. [PROPOSAL] the year-end job deletes the events the app wrote (section 11).
 - **Q6. Data location, subdomain, sender address, account owner.** Still in the STATUS blockers.
 - **Q7. Message previews.** **Decided:** removed; e-mails are automatic.
-- **Q8. DECIDED (Nadim, 2026-12-04): CPF IT only;** the builders work on the development project with fake data. Who may open the production dashboard (and so see real bookings). **Still OPEN:** Nadim is checking.
+- **Q8. DECIDED (Nadim, 2026-12-04): CPF IT only;** the builders work on the development project with fake data. Who may open the production dashboard (and so see real bookings).
 - **Q9. Netlify credits.** **Decided:** stay on Netlify, publish the live app only on purpose; all testing on Vercel previews.
 
 **New questions from Codex checkpoint #1** (OPEN; my recommendation after each):
-- **Q10. DECIDED (Nadim, 2026-12-04): from the end of the session.** When can a student book again on the day of their session?** Today a session at 08:00 still blocks booking until midnight. Recommended: **from the end of the session**, so a student can book a follow-up as they leave. Server and booking card use the same moment.
+- **Q10. DECIDED (Nadim, 2026-12-04): from the end of the session.** When can a student book again on the day of their session? Today a session at 08:00 still blocks booking until midnight. Recommended: **from the end of the session**, so a student can book a follow-up as they leave. Server and booking card use the same moment.
 - **Q11. DECIDED (Nadim, 2026-12-04): as recommended.** A missing class should not happen; this is only a safety net. What do students see before they can book? Première and Seconde before Toussaint already see the slots (decided, `v1-scope.md`). Recommended: an account with **no known class sees the slots too**, with the « classe inconnue » message instead of the booking button; a student who **already holds a booking** keeps seeing the slots, as in the demo, with their own booking on top.
-- **Q12. DECIDED (Nadim, 2026-12-04): cancelled automatically, kind e-mail to each student, one line to her.** Also covers sudden school closures (security, strikes): the same path runs when a closure day is added. A day becomes a holiday after bookings were confirmed** (a lunar holiday moves). Recommended: when the calendar update goes in, those bookings are **cancelled automatically, with a kind e-mail** to each student and one line to her (zero work for her), and no reminder goes out. The alternative is that she decides each one herself.
+- **Q12. DECIDED (Nadim, 2026-12-04): cancelled automatically, kind e-mail to each student, one line to her.** Also covers sudden school closures (security, strikes): the same path runs when a closure day is added. A day becomes a holiday after bookings were confirmed (a lunar holiday moves). Recommended: when the calendar update goes in, those bookings are **cancelled automatically, with a kind e-mail** to each student and one line to her (zero work for her), and no reminder goes out. The alternative is that she decides each one herself.
 - **Q13. DECIDED (Nadim, 2026-12-04): booking stays open, maintainers alerted after 30 minutes.** The 10-minute question goes to her when Calendar work starts (M4b), not in the rules e-mail already sent. Her calendar stops syncing. Recommended: booking stays open (as now) and the maintainers are alerted after 30 minutes without a successful sync. To confirm with her: is a meeting she adds less than 10 minutes before a student books acceptable?
 
 ---
@@ -628,7 +644,7 @@ The draft listed these without picking a side. Nadim's answers are applied in th
 
 - **Demo freeze checked (2026-12-03):** Vercel deploys from `main` are off (`vercel.json`); merges #12 and #13 created no deployment. https://cio-cpf.vercel.app was serving the build of `7c5e9db` (merge of PR #8): same app code and same runtime libraries as `demo-final`, but 134 build-tool packages at other versions (PR #8's dev-dependency fixes). On Nadim's order ("freeze the demo URL on `demo-final`"), the production URL now points to the build of the `demo-final` commit itself (`4e4e5f4`, Vercel deployment `dpl_FirsoTak…`). To undo: promote the previous deployment again in Vercel.
 - **Build order after approval (M1):** set up `supabase/` + CLI + the CI database job → reference-data generator → tables + row-level security + tests (**Codex #2**) → time functions with the new cutoff and same-week rules, in JS and SQL, with the shared examples (STATUS task 4, **Codex #4**) → `book_slot` / `cancel_my_booking` + race test → sign-in, hook and counselor role (**Codex #3**) → counselor functions. Then M2 (student screens on real data).
-- **Not done, on purpose:** no Supabase project, no Netlify site, no new library (Nadim: "Don't create any Supabase project yet").
+- **Not done yet:** no Netlify site, no new library. The development Supabase project `cio-dev` was created on Nadim's order (2026-12-04); production waits for the data-location answer.
 
 **Review log (2026-12-03, before Codex).** `code-reviewer` and `security-privacy-auditor` reviewed the draft.
 

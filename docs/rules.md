@@ -1,5 +1,5 @@
 # Hard rules
-_Last updated: 2026-12-03. Change or bend these only on Nadim's direct order (no need to re-ask); on your own initiative, propose as [PROPOSAL]._
+_Last updated: 2026-12-05. Change or bend these only on Nadim's direct order (no need to re-ask); on your own initiative, propose as [PROPOSAL]._
 
 1. **Golden rule.** The app must add zero work or friction for the counselor or the administration. Her side must take seconds, not minutes. If a feature adds work for her, say so before building it.
 2. **Privacy: the users are minors.**
@@ -26,4 +26,4 @@ _Last updated: 2026-12-03. Change or bend these only on Nadim's direct order (no
    - "CIO" is the name of the office. In the interface, call her « la conseillère d'orientation ».
    - Frame the problem around the booking method, never as the counselor's fault.
 8. **Look and feel.** The live app keeps the demo's UI/UX on phone and laptop exactly as it is at the git tag `demo-final`, minus the demo-only controls. Change it only when Nadim proposes it or the school asks (e.g. a logo). New screens (sign-in, loading, errors, e-mails) follow the same design. _(Decided by Nadim, 2026-11-15.)_
-9. **The server is the referee.** Every booking rule (cutoff, horizon, no same-day, holidays, one upcoming booking, the Terminale rule, the topic list per level, « Autre » max 25 characters, one counselor account) is enforced by the database or server, not only by the screens. A modified request from a browser must never get around a rule. _(Added 2026-12-02; promised in the dossier technique.)_
+9. **The server is the referee.** Every booking rule (cutoff, horizon, no same-day, holidays, one upcoming booking, the Terminale rule, the topic list per level, « Autre » max 25 characters, only the counselor accounts do counselor actions) is enforced by the database or server, not only by the screens. A modified request from a browser must never get around a rule. _(Added 2026-12-02; promised in the dossier technique.)_

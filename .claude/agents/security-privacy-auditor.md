@@ -14,7 +14,7 @@ You audit the CIO booking app for security and privacy. The users are **minors**
 - The change or plan you were given, plus database migrations (`supabase/`), API/server code, environment handling, and anything that sends e-mails.
 
 ## Check
-1. **Access:** row-level security is on for every table. A student can read and change only their own data. Only the one counselor account can do counselor actions. No table or view leaks other students' names to students. Test with two fake students where you can.
+1. **Access:** row-level security is on for every table. A student can read and change only their own data. Only the counselor accounts (the short list in `private.counselors`) can do counselor actions. No table or view leaks other students' names to students. Test with two fake students where you can.
 2. **Sign-in:** only CPF Google Workspace accounts get in, checked by the server (not only a hint in the sign-in screen). What happens to a CPF account that isn't a student? Sessions expire sensibly.
 3. **Rules on the server (rule 9):** cutoff, horizon, same-day, holidays, one upcoming booking, level rule, topic list, 25-character « Autre ». Can a hand-made request get around one?
 4. **Secrets:** nothing secret in the code, git history, the built site (`dist/`), or logs. The Supabase service key is only used server-side. `.env*` is gitignored.

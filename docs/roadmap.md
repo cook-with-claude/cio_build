@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-02. Milestones are in order; each ends with a check you can see. The detail of what to build is in `docs/v1-scope.md`._
+_Last updated: 2026-12-05. Milestones are in order; each ends with a check you can see. The detail of what to build is in `docs/v1-scope.md`._
 
 **North star:** any CPF lycée student books a session with the counselor from their phone in a few taps, she gets zero extra work, and the school owns a tool that runs by itself after June 2027.
 
@@ -9,19 +9,33 @@ _Last updated: 2026-12-02. Milestones are in order; each ends with a check you c
 | # | Milestone | Done when |
 |---|---|---|
 | M0 | **Foundations** | Demo URL frozen on `demo-final`; `docs/architecture.md` approved by Nadim; CI green; development Supabase project and Netlify site exist (CPF-owned once IT says which address) |
-| M1 | **Sign-in and data** | A CPF Google account signs in, anything else is refused by the server; one counselor account; tables with row-level security; every rule in `docs/rules.md` enforced by the database, with tests (a student can't read another student's data, can't book past the cutoff, can't hold two bookings…), including a **race test**: many students booking the same slot at the same instant, exactly one wins |
-| M2 | **Student side on real data** | The student screens run on the database and look and behave like `demo-final` on phone and laptop; demo-only controls gone; first end-to-end browser tests (`npm run e2e`) run in CI on every pull request |
+| M1 | **Sign-in and data** | A CPF Google account signs in, anything else is refused by the server; the counselor accounts (a short list); tables with row-level security; every rule in `docs/rules.md` enforced by the database, with tests (a student can't read another student's data, can't book past the cutoff, can't hold two bookings…), including a **race test**: many students booking the same slot at the same instant, exactly one wins |
+| M2 | **Student side on real data** | The student screens run on the database and look and behave like `demo-final` on phone and laptop; demo-only controls gone; the « open in Safari or Chrome » screen for apps' built-in browsers; first end-to-end browser tests (`npm run e2e`) run in CI on every pull request |
 | M3 | **Counselor side on real data** | She opens/closes slots, protects time, cancels/moves, sees requests and the « Liste définitive », on her laptop, matching `demo-final` |
 | M4 | **Messages and scheduled jobs** | E-mails sent and received for: confirmation, cancel/move, 7:00 reminder, auto-decline at the cutoff, Liste définitive at 15:05, late cancellation; year-end deletion job in place |
 | M4b | **Google Calendar (V1, needs IT)** | Her busy times close slots; each booking appears in her calendar. Only once CPF IT marks the app « Interne ». Not needed for the pilot |
-| M5 | **Hardening** (`/ship-check` passes) | Misuse tests, loading and error states, a light load check on the development database (a whole class opening the app at once, about 100 students), no big load-testing setup, security and privacy audit, backups decided, monitoring, production database in the approved region |
-| M6 | **Pilot (January 2027)** | The counselor uses it for real with a small group of students; feedback written down and the blocking items fixed |
+| M5 | **Hardening** (`/ship-check` passes) | Misuse tests, loading and error states, a light load check on the development database (a whole class opening the app at once, about 100 students), no big load-testing setup, security and privacy audit, backups decided, the "app stopped" alarm (dead man's switch), the maintenance switch and the outage plan, production database in the approved region |
+| M6 | **Pilot (January 2027)** | The counselor uses it for real with a small group of students; the link tested from the Pronote, Moodle, WhatsApp and Instagram apps on iPhone and Android; feedback written down and the blocking items fixed |
 | M7 | **Launch** | Live on the CPF subdomain; link and short description in Pronote, Moodle and/or the CPF website; students told |
-| M8 | **Handover (by June 2027)** | Guide for the counselor, technical docs, accounts and access transferred or maintenance agreed with the school |
+| M8 | **Handover (by June 2027)** | Guide for the counselor, technical docs, accounts and access transferred or maintenance agreed with the school: including the GitHub organization and the Vercel team (today the builders' own), the monitoring alerts, and Node's next upgrade (Node 24 is supported until April 2028) |
 
 **Codex checkpoints** (`docs/codex-review.md`): the design (M0), database and access rules (M1), sign-in and roles (M1), any booking/time-logic change (M1 and whenever it changes), e-mails and scheduled jobs (M4), Google Calendar (M4b), before the pilot (M6), before the launch (M7).
 
 **If January gets tight:** the pilot may start with M1–M3, the confirmation e-mail and the minimum of M5. **Never cut:** the security and privacy checks of M5 before any real student signs in.
+
+## Minimum pilot (written 2026-12-05, to decide calmly now rather than in a rush in January)
+_Working date: **Mon 4 Jan 2027**, the first day back, until the real date is known (Nadim doesn't know it yet). Move everything below when it is._
+
+**In the minimum pilot:**
+- M1 complete (sign-in, the counselor accounts, tables and access rules, every booking rule on the server, race test), with Codex checkpoints #2, #3 and #4.
+- M2 and M3 (both sides on real data, matching `demo-final`), including the « open in your browser » screen.
+- E-mails: at least the booking confirmation. The rest of M4 if ready.
+- From M5, never cut: the security and privacy audit, misuse tests, the alarm, the maintenance switch and the outage plan, a backup restored once, the production database in the approved region. Then Codex checkpoint #7.
+- A small group of students (one or two Terminale classes), told that the office still takes walk-ins.
+
+**Can wait until after the pilot:** Google Calendar (M4b), the 7:00 reminder and the « Liste définitive » e-mail if not ready (she still sees the list in the app), the timetable import.
+
+**What only the school can unblock** (the pilot can't start without them): where the data may be stored (then the production database), where class and level come from, which CPF address owns the accounts, and the subdomain. Christmas break is 19 Dec → 3 Jan: answers that come after about 15 Dec push the pilot into mid-January or later.
 
 ## Parked (not scheduled: bring each back at the milestone shown)
 - **Promotion at launch (M7):** QR code on the counselor's desk (« réserver un RDV en ligne »); posters outside the CCC, on the DDP 2nd-floor wall and outside her office; NFC sticker on her desk; NFC cards for her, Nadim and Khaled. _(Nadim, 2026-11-24)_
