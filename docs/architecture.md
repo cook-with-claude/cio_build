@@ -93,7 +93,7 @@ There is no server of our own to run or update. The browser talks only to Netlif
 - **A short list of counselor accounts (Nadim, 2026-12-04):** her own CPF account plus the CIO office's shared addresses (three in all; the real addresses are only in `CLAUDE.local.md`, never in the repo). They all act as the one counselor: same slots, same settings, same lists. `private.counselors` holds each address and, once it has signed in, its **user id**. `private.is_counselor()` compares the caller's user id (`auth.uid()`) with it, not the e-mail in the sign-in token.
 - It is set **once per environment by one SQL line** from a runbook (`docs/runbook.md`, written at M1), run after her first sign-in. It looks up the user id from the address (lowercase), once per address. It can't be a migration, because a real address can't go in the public repo. A new counselor means running that line again for her address and removing the old one.
 - **To ask IT:** which of the addresses are real sign-in accounts (an alias or a group can't sign in, which is harmless), and **who else can open the shared CIO mailboxes**. Anyone who can sign in as one of them sees every booking, so a mailbox shared with other staff would need the school's OK (rule 2).
-- Every counselor function starts by checking `is_counselor()` (true for any of the listed accounts). The counselor account can't book: it isn't a student.
+- Every counselor function starts by checking `is_counselor()` (true for any of the listed accounts). The counselor accounts can't book: they aren't students.
 - **Who can see real data in the dashboard is a decision for the school (Q8).** Nadim and Khaled are students; with dashboard access to production they could read classmates' bookings and late-cancellation reasons. Recommended: CPF IT owns the production project, and the builders work on the development project only. If the school accepts builder access, record it in `docs/decisions.md`, and remove it at handover.
 
 ---
@@ -185,7 +185,7 @@ public.timetables (
 
 | Table | Holds | Filled by |
 |---|---|---|
-| `private.config` (one row) | allowed domain, maintainers' e-mails for alerts, sender address | runbook SQL, per environment |
+| `private.config` (one row) | allowed domain, maintainers' e-mails for alerts, sender address, the maintenance flag (12) | runbook SQL, per environment |
 | `private.counselors` | the counselor accounts: each address and, once it has signed in, its user id (4.3) | runbook SQL, per environment |
 | `private.school_years`, `private.days_off` | the official calendar. A year is only loaded if it has a first day, a last day and its Toussaint break (the generator refuses otherwise) | generated from `src/data/schoolCalendar.js` |
 | `private.topics` | topic list per level, in order | generated from `src/lib/topics.js` |
@@ -297,7 +297,7 @@ private.within_horizon(d date, today date, weeks int) :=
 - The worked examples in `docs/v1-scope.md` (Booking rules) become test cases for both sides. Its "Week after" column was corrected for the horizon on 2026-12-03.
 
 ### 7.4 Error codes (the app maps each to one French sentence)
-`not_signed_in`, `no_profile`, `not_a_student`, `class_unknown`, `slot_not_available` (taken, closed by her, never open, in the past, or in one of her busy times), `day_closed`, `same_week_closed`, `too_far`, `not_school_day`, `one_booking_limit`, `terminale_only`, `topic_invalid`, `other_text_invalid`, `booking_not_found` (doesn't exist, or isn't yours: same answer), `session_started`, `reason_required`, `not_counselor`, `cell_has_booking`, `bad_slot_time`, `request_expired`, `too_many_bookings`. "Open and free" is checked first, so a protected, taken or unknown slot all give the same `slot_not_available` and reveal nothing.
+`not_signed_in`, `no_profile`, `not_a_student`, `class_unknown`, `slot_not_available` (taken, closed by her, never open, in the past, or in one of her busy times), `day_closed`, `same_week_closed`, `too_far`, `not_school_day`, `one_booking_limit`, `terminale_only`, `topic_invalid`, `other_text_invalid`, `booking_not_found` (doesn't exist, or isn't yours: same answer), `session_started`, `reason_required`, `not_counselor`, `cell_has_booking`, `bad_slot_time`, `request_expired`, `too_many_bookings`, `maintenance`. "Open and free" is checked first, so a protected, taken or unknown slot all give the same `slot_not_available` and reveal nothing.
 
 ### 7.5 Two students, double taps, two tabs
 - **Same slot, two students at the same instant:** the unique index lets exactly one commit. The other gets `slot_not_available` (« Ce créneau vient d'être réservé, choisissez-en un autre »). This is the race test of M1.
@@ -418,7 +418,7 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
   - **Privacy:** events carry the student's name, and her work calendar may be shared with colleagues. Each event is created as **private** (Google's « Privé » visibility), so anyone she shares with sees only « Occupé », never the name. IT checks this with an ordinary school account before the pilot.
   - **The app only ever changes events it created** (it knows them by the id it chose, below). It never edits or deletes her own events.
 - **Scopes:** the smallest that allow this: "your availability" (`calendar.freebusy`) to read, and a scope that lets the app create events in her work calendar (likely `calendar.events.owned`; to check at M4b). Writing into her main calendar needs a **broader permission** than the separate-calendar plan did: Google will say the app can change events in her calendar. The code still only touches events it created (tested).
-- **If access breaks** (revoked, expired): booking keeps working, slots just stop being closed by her calendar; maintainers get an alert, and Réglages shows a short note. Booking stays open and maintainers are alerted after 30 minutes without a successful sync (Q13, decided).
+- **If access breaks** (revoked, expired): booking keeps working, slots just stop being closed by her calendar; Réglages shows a short note, booking stays open, and the maintainers are alerted after 30 minutes without a successful sync, through the alarm (section 12) (Q13, decided).
 - **The event shows the student's name** (decided 2026-12-03).
   - Those events sit in her calendar, outside the app, so they would outlive the year-end deletion promised in rule 2.
   - **[PROPOSAL]** the year-end job also deletes the events the app wrote, through `private.calendar_cleanup` so the ids survive the deletion (section 9). It never touches her own events.
@@ -446,7 +446,9 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 | Google OAuth client secret | Supabase Auth settings + Edge secret | never |
 | Her calendar token (M4b) | Vault | never |
 | Tick → `send-emails` shared secret | Vault + Edge secret | never |
-| Counselor address, allowed domain, maintainers | `private.config` (runbook SQL) | no |
+| Counselor accounts | `private.counselors` (runbook SQL) | no |
+| Allowed domain, maintainers, sender | `private.config` (runbook SQL) | no |
+| Monitoring ping address | Vault (runbook) | no |
 
 Nothing secret in the repo. `.env.example` lists names only.
 
@@ -470,15 +472,25 @@ Nothing secret in the repo. `.env.example` lists names only.
 **Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`).
 
 **Monitoring (M5; approach approved by Nadim, 2026-12-05): a "dead man's switch".** Like a night watchman who must ring in every few minutes: if the rings stop, the alarm goes off.
-- Each healthy tick (9) pings an outside monitoring service over HTTPS, at most every few minutes, but **only when it is healthy**: the last steps succeeded and no outbox row is `failed`. If the pings stop (database paused or down, tick broken, e-mails failing), the service e-mails the maintainers by itself.
+- Each tick (section 9) pings an outside monitoring service over HTTPS, at most every few minutes, but **only when everything is healthy**. If the pings stop, the service e-mails the maintainers by itself. That is the **one alarm channel**: it doesn't rely on our own e-mails, which may be what broke. "Healthy" means none of these:
+  - a tick step failed;
+  - an outbox row is `failed` (5 failed tries, section 10);
+  - e-mail volume much higher than usual (section 9);
+  - by 1 June, no next school year listed (section 9);
+  - her calendar connected but not synced for 30 minutes (M4b, section 11).
+  - A database paused or down, or a tick that stops running, stops the pings by itself.
+  - Wherever this document says "the maintainers are alerted", it means this alarm.
 - The ping carries **no data at all**: just a secret address per environment, kept in Vault. No name, id or count.
 - Which service: chosen at M5 (a free tier, on a CPF-owned account, no bank card; it's a new service, so Nadim confirms the exact one then). The development project gets its own check, or none.
 - **Not** a GitHub scheduled workflow (the earlier idea): GitHub switches those off in a public repo after 60 days without activity, and they can run late.
 - Who receives the alerts after June 2027 is part of the handover (M8).
 
 **When something breaks (M5; approved by Nadim, 2026-12-05).** The app never blocks walk-ins (`v1-scope.md`), so the worst case is "back to the old way", not chaos.
-- **A maintenance switch:** one setting in the database (changed by a runbook SQL line, no redeploy, so no Netlify credits) makes the app show a calm French message instead of the booking screens, e.g. that bookings are paused and students can go to the office. Students' existing bookings stay valid. Exact wording and look: Nadim approves at M5.
-- **A one-page outage plan** in `docs/runbook.md`: who gets the alarm, how to check what broke, how to switch maintenance on and off, how to tell the counselor (one short message, no work for her), and how to come back.
+- **A maintenance switch:** one flag in the database (`private.config`, changed by a runbook SQL line, no redeploy, so no Netlify credits) makes the app show a calm French message instead of the booking screens, e.g. that bookings are paused and students can go to the office. Exact wording and look: Nadim approves at M5.
+  - **The server enforces it too (rule 9):** while it is on, `book_slot` and `move_booking` refuse with a new error code `maintenance`, so an open tab or a hand-made request can't book. Cancelling stays possible (rule 4), and the tick keeps sending lists and e-mails.
+  - The screens read it through one small function, `public.app_status()`, callable even before sign-in. It returns only this on/off value.
+  - Students' existing bookings stay valid.
+- **A one-page outage plan** in `docs/runbook.md`: who gets the alarm, how to check what broke, how to switch maintenance on and off, how to tell the counselor (one short message, no work for her), how to clear a `failed` outbox row once its cause is fixed (retry it or drop it, so the alarm stops), and how to come back.
 
 ---
 
