@@ -1,13 +1,13 @@
 # Hard rules
-_Last updated: 2026-12-05. Change or bend these only on Nadim's direct order (no need to re-ask); on your own initiative, propose as [PROPOSAL]._
+_Last updated: 2026-12-08. Change or bend these only on Nadim's direct order (no need to re-ask); on your own initiative, propose as [PROPOSAL]._
 
 1. **Golden rule.** The app must add zero work or friction for the counselor or the administration. Her side must take seconds, not minutes. If a feature adds work for her, say so before building it.
 2. **Privacy: the users are minors.**
    - Store the minimum: name, class, level (Terminale / Première / Seconde; where name, class and level come from is OPEN since there is no student list, see `v1-scope.md`), school email, bookings, and the booking's topic. When a student cancels after the cutoff, also the reason they picked from a fixed list (« Malade », « Contrôle ou examen », « Conflit avec un cours », « Autre »). Never free text. _(Decided by Nadim, 2026-10-24/26.)_
-   - **The one exception to « never free text »:** when the topic is « Autre », the student adds a few words of their own, **25 characters at most**. Nothing else is free text. _(Decided by Nadim, 2026-11-05.)_
+   - **The exceptions to « never free text »:** when the topic is « Autre », the student adds a few words of their own, **25 characters at most** _(decided by Nadim, 2026-11-05)_; and when the counselor records a meeting she gave in person (« Ajouter un rendez-vous »), she may type the student's name, **40 characters at most**, optional, with an optional topic from the fixed list _(decided by Nadim, 2026-12-08)_. Nothing else is free text.
    - The student's timetable, read from the PDF they export with Pronote's own button: only which periods they have class or not, per week (Q1/Q2). No subjects, teachers or rooms. It is used only to show which slots fit their free time, and may be stored with their account so they don't import it again each time. _(Approved by the school and Nadim, 2026-10-30.)_
    - Never store session notes.
-   - **Retention:** bookings, topics, late-cancellation reasons and timetables are deleted at the end of the school year, by themselves (promised in the dossier technique, 2026-12-02).
+   - **Retention:** bookings (the meetings she recorded in person included, with their typed name), topics, late-cancellation reasons and timetables are deleted at the end of the school year, by themselves (promised in the dossier technique, 2026-12-02).
    - **Location:** where the data is stored must follow the Lebanese/European rule the administration mentioned (OPEN, 2026-12-02). Create a database project or choose a region only on Nadim's order.
    - Nothing about a student in logs, URLs, error reports or analytics. No tracking or advertising tools.
    - Students only see the slots they can book (« Disponible ») and their own booking. They never see her activities, her protected time, or who else booked. Only the counselor sees who booked. _(Reworded 2026-10-28, Nadim: the student view changed in session 2.)_
@@ -26,4 +26,4 @@ _Last updated: 2026-12-05. Change or bend these only on Nadim's direct order (no
    - "CIO" is the name of the office. In the interface, call her « la conseillère d'orientation ».
    - Frame the problem around the booking method, never as the counselor's fault.
 8. **Look and feel.** The live app keeps the demo's UI/UX on phone and laptop exactly as it is at the git tag `demo-final`, minus the demo-only controls. Change it only when Nadim proposes it or the school asks (e.g. a logo). New screens (sign-in, loading, errors, e-mails) follow the same design. _(Decided by Nadim, 2026-11-15.)_
-9. **The server is the referee.** Every booking rule (cutoff, horizon, no same-day, holidays, one upcoming booking, the Terminale rule, the topic list per level, « Autre » max 25 characters, only the counselor accounts do counselor actions) is enforced by the database or server, not only by the screens. A modified request from a browser must never get around a rule. _(Added 2026-12-02; promised in the dossier technique.)_
+9. **The server is the referee.** Every booking rule (cutoff, horizon, no same-day, holidays, one upcoming booking, the Terminale rule, the topic list per level, « Autre » max 25 characters, a typed name max 40 characters, only the counselor accounts do counselor actions) is enforced by the database or server, not only by the screens. A modified request from a browser must never get around a rule. _(Added 2026-12-02; promised in the dossier technique.)_

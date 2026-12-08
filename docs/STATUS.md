@@ -1,6 +1,6 @@
 # Status: read this first
 
-_Last updated: 2026-12-08 (session 27). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-08 (session 28). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
 - **Phase 2: building the real V1.** **M0 done** (2026-12-08; the Netlify site moved to M5). Current milestone: **M1, Sign-in and data** (`docs/roadmap.md`).
@@ -14,6 +14,7 @@ _Last updated: 2026-12-08 (session 27). Rewrite this page at the end of every se
 - **None of the real app is built yet**: the dev database is empty; no sign-in, no e-mails. No Netlify site (now an M5 item). 179 unit tests on the demo code: all pass on Nadim's PC; 1 (the real Pronote PDF sample, kept only on Nadim's PC) is skipped elsewhere, e.g. Khaled's PC and CI.
 - **Khaled's review merged** (PR #19) and **Nadim's decisions on it recorded** (session 27, `docs/decisions.md` 2026-12-08): « Déplacer » out of the pilot (not finished: it moves blindly); approval mode **in** the pilot (decided later the same day); new « Annuler les rendez-vous de la journée » + one-line closure command; her e-mails to one address; her addresses stored before her first sign-in; bookings read through server functions; pilot e-mails and success measures. **The pilot is open to every CPF account** (Nadim, 2026-12-08), so it waits on IT's class answer, or on option c for the pilot only.
 - **Codex reviewed those decisions** (extra review asked by Nadim, `docs/reviews/2026-12-08-architecture-decisions.md`): 6 blocking + 6 should-fix, all real, all fixed in `docs/architecture.md` (session 27, PR #21). Then Nadim made her « Liste définitive » e-mail required in the pilot (rule 4) and confirmed Codex's two questions. Mostly: whole-day cancellations made safe against a booking at the same moment, retries, a closure in the 5 minutes before her list, the year-end run, her notification address limited to her accounts.
+- **« Ajouter un rendez-vous » added to V1 and the pilot** (Nadim, session 28): when she gives a student a time in person, she records it (name optional), and nobody can book it online. Walk-ins stay possible after the launch too. Written into the scope, rule 2 and the design; built in M1 (server) and M3 (screen, look approved by Nadim first).
 - **Local lint is blocked on Nadim's PC** by Windows Smart App Control (it blocks oxlint's native file). CI runs lint on every push; nothing to change unless Nadim wants to run it locally.
 
 ## Next tasks, in order
