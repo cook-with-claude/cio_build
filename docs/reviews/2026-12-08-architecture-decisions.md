@@ -55,6 +55,8 @@ Each finding was checked against `docs/architecture.md` as merged in PR #20 and 
 - **07:00 closure vs the mail worker: confirmed.** → Cancellations delete queued reminders in the same transaction; the worker re-reads the booking just before sending; if a reminder already left, the « annulé » e-mail follows (10).
 - **Calendar sync success: confirmed** (M4b). → One sync at a time (a lease), older results never replace newer ones, both calendars replaced together, "last success" on commit; `calendar-sync` also writes the booking events (9, step 6).
 
-**Questions about intent** (recommendations applied; Nadim confirms)
+**Nadim's answers (2026-12-08):** the « Liste définitive » e-mail is required in the pilot (rule 4 kept); both answers below confirmed.
+
+**Questions about intent**
 - **Ill at noon:** sessions already started are never cancelled, a past date is refused (`day_past`), and the clock is read after the locks. This follows the existing rule that cancelling is possible "until the session starts". The follow-up case can't arise: there are no same-day bookings.
 - **Holiday import with no bookings:** no e-mail to her; a line only when bookings were cancelled or a list she already got is out of date. Her button doesn't make the day a holiday: she can reopen it.

@@ -21,7 +21,7 @@ _Last updated: 2026-12-08. Milestones are in order; each ends with a check you c
 
 **Codex checkpoints** (`docs/codex-review.md`): the design (M0), database and access rules (M1), sign-in and roles (M1), any booking/time-logic change (M1 and whenever it changes), e-mails and scheduled jobs (M4), Google Calendar (M4b), before the pilot (M6), before the launch (M7).
 
-**If January gets tight:** the pilot may start with M1–M3, the pilot's e-mails (confirmation, « annulé », late-cancellation notice to her; see below) and the minimum of M5. **Never cut:** the security and privacy checks of M5 before any real student signs in.
+**If January gets tight:** the pilot may start with M1–M3, the pilot's e-mails (confirmation, « annulé », late-cancellation notice and « Liste définitive » to her; see below) and the minimum of M5. **Never cut:** the security and privacy checks of M5 before any real student signs in.
 
 ## Minimum pilot (written 2026-12-05, to decide calmly now rather than in a rush in January)
 _Working date: **Mon 4 Jan 2027**, the first day back, until the real date is known (Nadim doesn't know it yet). Move everything below when it is._
@@ -29,7 +29,7 @@ _Working date: **Mon 4 Jan 2027**, the first day back, until the real date is kn
 **In the minimum pilot:**
 - M1 complete (sign-in, the counselor accounts, tables and access rules, every booking rule on the server, race test), with Codex checkpoints #2, #3 and #4.
 - M2 and M3 (both sides on real data, matching `demo-final`), including the « open in your browser » screen.
-- E-mails (Nadim, 2026-12-08): the booking confirmation, « annulé » by her (one booking or the whole day, and closures), and the late-cancellation notice to her. The 7:00 reminder and the « Liste définitive » e-mail if ready.
+- E-mails (Nadim, 2026-12-08): the booking confirmation, « annulé » by her (one booking or the whole day, and closures), the late-cancellation notice to her, and her « Liste définitive » (rule 4). The 7:00 reminder if ready.
 - « Annuler les rendez-vous de la journée » for her, and the runbook line for a sudden closure (Nadim, 2026-12-08).
 - From M5, never cut: the security and privacy audit, misuse tests, the alarm, the maintenance switch and the outage plan, a backup restored once, the production database in the approved region. Then Codex checkpoint #7.
 - A small group of students (one or two Terminale classes), told that the office still takes walk-ins. **Who can sign in during the pilot is OPEN** (Nadim, 2026-12-08, to decide with Khaled): every CPF account (Nadim's preference) or a temporary list of volunteers.
@@ -37,7 +37,7 @@ _Working date: **Mon 4 Jan 2027**, the first day back, until the real date is kn
 
 **Not in the pilot (Nadim, 2026-12-08):** moving a booking (« Déplacer »; not finished: a move must first learn whether the new time suits the student, see `v1-scope.md`), and approval mode unless she wants it in January.
 
-**Can wait until after the pilot:** Google Calendar (M4b), the 7:00 reminder and the « Liste définitive » e-mail if not ready (she still sees the list in the app), the timetable import.
+**Can wait until after the pilot:** Google Calendar (M4b), the 7:00 reminder if not ready, the timetable import.
 
 **How we'll know the pilot worked (Nadim, 2026-12-08),** gathered by counting bookings and talking to people, with no new tracking (rule 2):
 1. how many bookings were made online;

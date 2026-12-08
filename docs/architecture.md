@@ -410,7 +410,7 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 | Student | request sent; request accepted, refused, or declined automatically | at once / at the cutoff | with approval mode (after the pilot unless she wants it) |
 | Student | moved by her | at once | no: moving is not in the pilot |
 | Student | reminder | 07:00 on the day | if ready |
-| Counselor | « Liste définitive » for day D | D − 2 at cutoff + 5 min | if ready (she still sees the list in the app) |
+| Counselor | « Liste définitive » for day D | D − 2 at cutoff + 5 min | **yes** (Nadim, 2026-12-08, rule 4) |
 
 Her e-mails go to **one** address, `counselor_notify_email` (4.3), not to every counselor account.
 
@@ -635,7 +635,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 4. **Students with access to classmates' data:** the builders, if they get the production dashboard (Q8).
 5. **E-mail flooding:** a script booking and cancelling in a loop could use up the daily sending quota, and her « Liste définitive » would then not go out. → booking limit per student, caps per recipient, her e-mails first.
 6. **The two copies of the rules (JS and SQL) drifting apart** → shared examples in CI.
-7. **E-mail service not chosen in time** → M4 blocked, and the pilot with it: the pilot needs at least the confirmation, « annulé » and late-cancellation e-mails (Nadim, 2026-12-08).
+7. **E-mail service not chosen in time** → M4 blocked, and the pilot with it: the pilot needs the confirmation, « annulé », late-cancellation and « Liste définitive » e-mails (Nadim, 2026-12-08).
 8. **IT slow to mark the app « Interne »** → no Calendar in the pilot (already accepted in the roadmap), and lock 1 of sign-in missing (locks 2 and 3 still hold).
 9. **Lebanon changing summer time at short notice** (as in 2023) → time-zone data lags, and times could be off by one hour for a few days. Low probability; watch for it.
 10. **Handover in June 2027:**
@@ -744,7 +744,7 @@ Also applied from both reviews:
 
 **Khaled's review (2026-12-08, `docs/reviews/2026-12-08-architecture-khaled.md`) and Nadim's decisions on it (same day, `docs/decisions.md`).** Applied in this document: her e-mails go to one address (4.3); counselor addresses stored before her first sign-in (4.3); bookings read only through `my_bookings()` / `counselor_bookings()` (6); `cancel_day` and `private.cancel_day` for sick days, sudden closures and Q12 (8, 9); `calendar-sync` started by the tick (9, step 6); approval mode switched off keeps waiting requests (8); "used" defined for the year-end deletion (9); the pilot's e-mails (10); moving and approval mode out of the pilot (8); new tests (14) and risks (16). Still open: pilot access (16.2). These change the schema, so Codex checkpoint #2 reviews them with the first tables.
 
-**Codex's review of those decisions (2026-12-08, `docs/reviews/2026-12-08-architecture-decisions.md`).** 6 blocking issues and 6 "should fix", all checked and all fixed in this document: whole-day actions take the settings lock exclusively and run in a set order (7.5, 8); `cancel_day` retries recorded; closures recorded once, with a line to her only when something changed (9); lists follow `days_closed` (9); expired requests settled before a day is cancelled (8); `class_year` for the year-end run and for booking (5, 9); the notification address must be a counselor address (5); retries return the booking as it is now (7.5); the counselor role for existing accounts and `my_role()` (4.3); pilot exclusions enforced by the server (8); days off read from the server by both screens (6, 9); reminders removed on cancellation (10); one calendar sync at a time (9). Its two questions are answered by the existing rules (sessions already started are never cancelled) or recommended (no e-mail to her when nothing changed); Nadim confirms.
+**Codex's review of those decisions (2026-12-08, `docs/reviews/2026-12-08-architecture-decisions.md`).** 6 blocking issues and 6 "should fix", all checked and all fixed in this document: whole-day actions take the settings lock exclusively and run in a set order (7.5, 8); `cancel_day` retries recorded; closures recorded once, with a line to her only when something changed (9); lists follow `days_closed` (9); expired requests settled before a day is cancelled (8); `class_year` for the year-end run and for booking (5, 9); the notification address must be a counselor address (5); retries return the booking as it is now (7.5); the counselor role for existing accounts and `my_role()` (4.3); pilot exclusions enforced by the server (8); days off read from the server by both screens (6, 9); reminders removed on cancellation (10); one calendar sync at a time (9). Its two questions: sessions already started are never cancelled, and no e-mail to her when a closure changes nothing (both confirmed by Nadim, 2026-12-08). The « Liste définitive » e-mail is now required in the pilot (Nadim, 2026-12-08), as rule 4 says.
 
 **Codex checkpoint #1 (2026-12-03, `docs/reviews/2026-12-03-architecture.md`).** 8 blocking issues and 9 "should fix", all checked against the design and the code and all handled in the design (my notes on each are at the end of the review file). Its 4 questions became Q10–Q13. New choices 20 and 21.
 
