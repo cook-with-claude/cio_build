@@ -4,6 +4,32 @@
 
 ---
 
+## 2026-12-08 · Session 26: review
+
+**Who:** Khaled + Claude Code (branch `khaledsandbox`; no app code changed)
+
+**Goal:** Khaled's first session: get to know the project, then review the technical design, the V1 scope as an MVP for the pilot, and M0.
+
+**Done**
+- Repo cloned on Khaled's PC; Node 24.14.1 checked; `npm test` 178 pass + 1 skipped (179), lint exits 0, build OK.
+- New review: `docs/reviews/2026-12-08-architecture-khaled.md`, in 4 parts:
+  1. design gaps left after Codex #1: no recipient for her e-mails among her 3 accounts; no fast path for sudden closures; direct reads still show raw `pending`; her first sign-in shows the student screen; nothing starts `calendar-sync`; approval mode switched off with requests waiting. Plus stale lines (Q10, Q12) and risks (Gmail token revoked on password change, year-end "not used" undefined, `cio-dev` missing from the handover list);
+  2. the V1 scope as a pilot MVP: all "at once" e-mails in the pilot; approval mode and moving could wait; a « cancel the day » action (sick day, closures, Q12); walk-ins; pilot success criteria; the Terminale-only rule can't apply in January;
+  3. M0 checked: demo freeze verified (a fresh build of `demo-final` gives the same file names as the live demo), CI green, `main` rules, Netlify site missing (blocked on IT);
+  4. pilot access (open to all CPF accounts vs a pilot list) and 13 real-world race / double-booking scenarios, 6 of them not yet in the design's tests.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- None. Everything in the review is a finding or a [PROPOSAL] for Nadim.
+- Noted from Khaled: the pilot is a small group of Terminale students (already the roadmap's plan).
+
+**Known issues / notes**
+- Khaled needs: `CLAUDE.local.md` (privately, not through GitHub), an invite to `cio-dev` (Supabase) and to the Vercel team (previews are behind a Vercel login).
+- To decide before the first M1 tables: review items 1, 3, 4 (they change the schema, Codex #2), and pilot access (item 9).
+- [PROPOSAL] close M0 and move "Netlify site" to M5; ignore `.claude/**` in `.oxlintrc.json`; add `.env.example` at M1.
+- Khaled's PC is x64: Docker Desktop and the local Supabase stack should run there (unlike risk 11 for the Surface ARM). Neither is installed yet.
+
+---
+
 ## 2026-12-05 · Session 25: quality audit
 
 **Who:** Nadim + Claude Code
