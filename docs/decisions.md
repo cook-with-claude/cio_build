@@ -5,6 +5,8 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 ## 2026-12-08: the pilot (session 27, later)
 - **Approval mode is in the pilot** (Nadim; replaces "not in the pilot unless she wants it"). Its e-mails (request sent, accepted, refused, declined automatically) are pilot e-mails too.
 - **The pilot is open to every CPF account,** as for the launch (Nadim; closes Khaled's review item 9, no pilot list).
+- **Fallback for the class: option c, for the pilot only, and only with IT's permission** (Nadim). If IT hasn't said by mid-December where the class comes from, students pick their class once (`architecture.md` 4.2), but only if IT agrees; it is replaced by IT's source before the launch. The question goes in the IT message.
+- **She is told when requests are waiting: at most one e-mail a day, only when some are waiting** (Nadim; answers the open question on approval mode). The time of day and the wording are shown to Nadim at M4.
 
 ## 2026-12-08: Nadim's answers to Khaled's review (session 27, `docs/reviews/2026-12-08-architecture-khaled.md`)
 - **Moving a booking (« Déplacer ») is not in the pilot and is marked not finished** (Nadim). She can't see when the student is free, so today a move is blind. Before it is built, decide how a move checks the new time suits the student, using what the pilot shows. In the pilot she can only cancel. It comes back before the launch.

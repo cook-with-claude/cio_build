@@ -408,6 +408,7 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 | Student | cancelled by her (one booking, or her whole day with `cancel_day`), or by a closure (plus one line to her, Q12) | at once | **yes** |
 | Counselor | late cancellation, with the reason | at once | **yes** |
 | Student | request sent; request accepted, refused, or declined automatically | at once / at the cutoff | **yes**, with approval mode (Nadim, 2026-12-08) |
+| Counselor | requests waiting for her answer (at most one a day, only when some wait) | once a day, time set at M4 | **yes** (Nadim, 2026-12-08) |
 | Student | moved by her | at once | no: moving is not in the pilot |
 | Student | reminder | 07:00 on the day | if ready |
 | Counselor | « Liste définitive » for day D | D − 2 at cutoff + 5 min | **yes** (Nadim, 2026-12-08, rule 4) |
@@ -629,7 +630,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 ## 16. Risks, biggest first
 
 1. **Data location unanswered.** If it means "in Lebanon", Supabase's cloud is ruled out and the January pilot is at risk. Ask now.
-2. **Class and level source unanswered.** Without a level, nobody can book. The only fallback without IT, option c (the student picks their class), bends rule 9 (section 4.2), so Nadim must accept it explicitly. For a January pilot it is less risky: the Terminale-only rule ended with the Toussaint break on 1 Nov 2026, so the level only picks the topic list until next September (Khaled's review item 13). **The pilot is open to every CPF account** (Nadim, 2026-12-08), as for the launch, so it needs IT's answer, or option c accepted for the pilot only.
+2. **Class and level source unanswered.** Without a level, nobody can book. The only fallback without IT, option c (the student picks their class), bends rule 9 (section 4.2), so Nadim must accept it explicitly. For a January pilot it is less risky: the Terminale-only rule ended with the Toussaint break on 1 Nov 2026, so the level only picks the topic list until next September (Khaled's review item 13). **The pilot is open to every CPF account** (Nadim, 2026-12-08), as for the launch, so it needs IT's answer. **Fallback (Nadim, 2026-12-08):** option c for the pilot only, and only with IT's permission; replaced by IT's source before the launch.
 3. **Free tiers stopping the app:** Supabase pausing after quiet weeks (no jobs, no year-end deletion); Netlify running out of credits, by accident or by someone downloading the site in a loop. → Pro for the production database; publish only on purpose (decided); usage alerts.
 4. **Students with access to classmates' data:** the builders, if they get the production dashboard (Q8).
 5. **E-mail flooding:** a script booking and cancelling in a loop could use up the daily sending quota, and her « Liste définitive » would then not go out. → booking limit per student, caps per recipient, her e-mails first.
