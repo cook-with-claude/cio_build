@@ -16,7 +16,7 @@ Second read of `docs/architecture.md` (approved 2026-12-04, updated 2026-12-05) 
 
 4. **The counselor's first sign-in shows her the student screen.** The profile trigger (§4.2) creates a `profiles` row for every CPF account, including hers (level empty). She only becomes the counselor once a builder runs the runbook line after that first sign-in (§4.3). So on pilot day 1 she sees « classe inconnue », or the class picker under option c, until someone runs SQL. That's friction for her (rule 1) and a call to a builder. Suggested fix: the runbook stores the addresses **before** she signs in, and the profile trigger fills in `private.counselors.user_id` when the new account's address matches exactly (lowercase). This is as safe as the after-the-fact lookup: the domain is checked twice and address changes are blocked (§4.1.4). Counselor rows also never get a class or level, and the app picks the role before showing any student screen.
 
-5. **Nothing runs the calendar sync every minute.** §11 says `calendar-sync` runs every minute, and §9 describes the calendar cleanup. But §9's tick steps (1–5) never call `calendar-sync` or the cleanup worker. Add them as tick steps, or as their own `pg_cron` job, and say which. This matters at M4b, not before.
+5. **Nothing runs the calendar sync every minute.** §11 says `calendar-sync` runs every minute, and §9 describes the calendar cleanup. But §9's tick steps (1–5) never call `calendar-sync` or the cleanup worker. Add them as tick steps, or as their own `pg_cron` job, and say which. This matters at M4b, not before. In plain words: the calendar sync is written down, but no start command ever runs it. Edge Functions only run when something calls them, and the every-minute tick is the only thing that calls anything.
 
 6. **Switching approval mode off with requests waiting: not specified.** `update_settings` (§8) doesn't say what happens to `pending` requests when she switches approval mode off. The demo keeps them pending (`useDemoStore.js:161`, `updateSettings` merges the settings and nothing else). Suggested: keep the demo's behaviour (she can still answer them, otherwise the cutoff declines them). Write it down and test it.
 
@@ -96,3 +96,46 @@ Read against `docs/v1-scope.md`, the "Minimum pilot" in `docs/roadmap.md` and to
 - **`.env.example` doesn't exist yet.** `CLAUDE.md` says to commit only that file. It's needed at M1, when the Supabase URL and key come in.
 - **Bundle size:** the main JS file is 533 kB (Vite warns above 500 kB). The PDF reader is already split out (444 kB + a 1.27 MB worker), so it only loads for the timetable import. Worth a look at M2/M5 for phones on school Wi-Fi and Netlify bandwidth credits; not an M0 issue.
 - **Access for Khaled:** an invite to `cio-dev` (Supabase) and to the Vercel team, so he can open previews and work on the dev database.
+
+---
+
+# Part 4: the pilot's access, and real-world double-booking scenarios
+
+## 9. Pilot access: open to all CPF accounts, or a pilot list? [PROPOSAL]
+
+The pilot is a small group of Terminale students (Khaled, 2026-12-08; matches `roadmap.md`, "one or two Terminale classes").
+
+| | A. Open to all CPF accounts (current V1 plan) | B. Pilot list (only the pilot students) |
+|---|---|---|
+| Who gets in | any CPF account that finds the link (links spread on WhatsApp) | only listed addresses; everyone else is refused at sign-in |
+| Staff accounts | can get in unless IT answers Q1 | kept out |
+| Class and level | **still waiting on IT**: without a level nobody can book (§4.2), so the pilot is stuck on Q1 | come from the list: **Q1 no longer blocks the pilot** |
+| Work for the school | none | one list of about 25–50 addresses + classes, once |
+| Privacy | only those who sign in | a few dozen addresses and classes stored before use; private table, filled by runbook SQL, never in the repo, deleted after the pilot |
+| Rules | as decided | goes against "no named student list" (2026-12-02), which was about a yearly V1 list |
+
+**What changes in the code:** a `private.pilot_list (email, class_name, level)` table; a pilot-mode flag in `private.config` that makes the sign-in hook refuse unlisted addresses; `private.assign_class` reads from the list while the flag is on. At launch: flag off, list deleted, class from IT's answer.
+
+**Recommendation: B.** The server keeps the pilot small, it unblocks the pilot from IT's class answer, and it's temporary. Needs Nadim's order (it changes a decided item) and the school's OK to send the list (the technical file said "no list": add a line to the IT message).
+
+## 10. Real-world double-booking and race scenarios to test
+
+The design already prevents double bookings (§7.5: a unique index on active bookings per slot, row locks in one fixed order, the clock read after the locks, a request id per tap, the M1 race test). This list turns that into concrete scenarios from school life, so **each becomes a named test** in M1 (database) or M2/M3 (screens). ✅ = already in the design's tests (§14), 🆕 = not listed there yet.
+
+| # | What happens at CPF | Expected result | Safeguard | Test |
+|---|---|---|---|---|
+| R1 | A slot opens and a whole WhatsApp group taps it within the same second | exactly one booking; the others get « Ce créneau vient d'être réservé » | unique index | ✅ race test, ~20 students |
+| R2 | A student double-taps « Réserver » on slow school Wi-Fi | one booking, one e-mail | profile lock + `request_id` | ✅ |
+| R3 | Same student, phone and laptop, books two different slots at once | one booking; the other gets `one_booking_limit` | profile lock | ✅ (5 at once) |
+| R4 | The reply is lost; the app retries after the student has already cancelled | no new booking: the retry gets the first answer | `request_id` checked first | ✅ |
+| R5 | She closes a slot at the moment a student books it | either the booking wins (the slot stays, with the booking) or the close wins (the student gets `slot_not_available`), never a booking on a closed slot | both lock the slot row | ✅ |
+| R6 | She moves a booking into a slot while another student books that slot | exactly one of them gets it | unique index + slot locks by id | ✅ |
+| R7 | A student books at 14:59:59 and waits on a lock until 15:00:01 | refused (deadline passed) | clock read after the locks | ✅ |
+| R8 | 🆕 Two counselor accounts (her own + a shared CIO address, e.g. her and a colleague at two desks) act on the same booking at once: one cancels, the other moves or accepts | one action wins; the other sees the new state; at most one e-mail per real change | booking row lock; "already in that state" returns success with nothing written | 🆕 add: two counselor sessions, same booking |
+| R9 | 🆕 She accepts a request at 15:00:00 exactly while the tick auto-declines it | one result only, and it's consistent with the cutoff: after the deadline she can't accept; the student gets one e-mail, not « acceptée » and « refusée » | booking lock + `effective_status()` | 🆕 add: `answer_request` vs tick at the cutoff |
+| R10 | 🆕 A student cancels while she cancels the same booking | one cancellation, one e-mail (not two contradictory ones) | booking lock | 🆕 add |
+| R11 | 🆕 « Copier la semaine précédente » clicked twice quickly (or on two accounts) while a student books one of the copied slots | slots copied once; the student's booking survives an « Annuler » of the copy | `batch_id` + `undo_copy` skips booked slots | 🆕 partly (retry is tested, two accounts + booking isn't) |
+| R12 | 🆕 She changes the slot length while a student is booking that week | the week keeps its length; the booking stays valid | settings lock (shared vs exclusive) | 🆕 add |
+| R13 | A walk-in student gets a slot in person at the same moment someone books it online | the database can't know about the walk-in: whoever is first in the app wins | **human step**: she closes the slot in the app before confirming in person (M4b: her calendar does it) | n/a: say it at the pilot briefing (item 11) |
+
+**R8 matters most:** the "several counselor accounts" decision (2026-12-04) means two real people may act at the same moment, which the demo never had. The design's locks already handle it. It just needs its own test.
