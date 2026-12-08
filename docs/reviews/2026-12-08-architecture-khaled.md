@@ -43,3 +43,31 @@ Second read of `docs/architecture.md` (approved 2026-12-04, updated 2026-12-05) 
 - Every Codex #1 finding is reflected in the design (owner check on cancel, clock read after the locks, `days_closed`, school year required, retry ids, move checks, at-least-once outbox, calendar cleanup queue).
 - Lock order (§7.5) is consistent across `book_slot`, `set_cell`, `move_booking` and `update_settings` as described.
 - The build order in §19 matches the roadmap's M1 and the Codex checkpoints #2, #4 and #3.
+
+---
+
+# Part 2: the V1 scope as an MVP for the January pilot
+
+Read against `docs/v1-scope.md`, the "Minimum pilot" in `docs/roadmap.md` and today's date (8 Dec: about 9 school days before the Christmas break, nothing of the real app built yet). Everything here is a [PROPOSAL] for Nadim unless it says otherwise.
+
+## 6. The minimum pilot: what to add, what could wait
+
+7. **All the "at once" e-mails should be in the pilot, not only the confirmation.** The roadmap's minimum pilot keeps "at least the booking confirmation". But if she cancels or moves a booking and no e-mail goes out, the student turns up for a session that no longer exists. And if a student cancels late and she isn't told, she waits for nobody. Once one e-mail works (outbox → `send-emails` → provider), the others are only more texts, already written in `messages.js`. Suggested pilot minimum: confirmation, cancelled by her, moved by her, and the late-cancellation notice to her. Only the timed ones (the 7:00 reminder and the « Liste définitive » e-mail) can wait.
+
+8. **Approval mode could wait until after the pilot, unless she plans to use it.** It's VISION and off by default, yet it adds a lot: `pending` and `refused` statuses, `effective_status()` in every read and check, auto-decline at the cutoff in the tick, a requests card, 3 more e-mails, and the open questions in items 3 and 6 above. Ask her whether she'd switch it on in January. If not, leave it out of the pilot and add it later. The schema can keep the status values, so nothing has to be redone.
+
+9. **Moving a booking could also wait until after the pilot.** `move_booking` is the most involved counselor function (§8: source and target checks, one-upcoming on the result, a reminder reset, an e-mail naming both times). During a small pilot, "cancel with a kind e-mail, and the student books again" covers the same need. Moving is promised in `vision.md`, so it would come back before launch, not be dropped.
+
+## 7. Gaps in the scope
+
+10. **A sick day means cancelling bookings one by one.** « Fermer la journée » (`close_day`, demo `closeDay`) removes only free slots: bookings stay. If she is ill with 6 bookings, she cancels 6 times (rule 1), and the morning she's ill is exactly when she has no time for it. [PROPOSAL] one action, « Annuler les rendez-vous de la journée », that cancels a day's bookings with the kind e-mail to each student. It's the same server path as Q12 and the sudden closures in item 2, so one function `cancel_day(date)` would serve all three (her button, the runbook line, a holiday added later).
+
+11. **Walk-ins.** The app never blocks walk-ins (decided), but when she gives a student a slot in person, nothing in V1 records it. Until Google Calendar is connected (M4b, not in the pilot), she has to close or protect that time in the app herself, or a student may book it online. That's one click, probably fine, but it's work the scope doesn't mention. Tell her during the pilot briefing.
+
+12. **The pilot has no success criteria.** M6 says "feedback written down and the blocking items fixed", but not what "it worked" means. The administration will ask. [PROPOSAL] decide before January, for example: the number of bookings made online; zero double bookings and zero rule breaks; how many minutes a week her side takes (rule 1: seconds, not minutes); whether she'd keep it; 3–5 students' feedback. All of that can be gathered by talking to people and counting bookings, with no new tracking (rule 2).
+
+## 8. Facts that change the decisions still open
+
+13. **The Terminale-only rule doesn't apply during a January pilot.** This year's Toussaint break ended on 1 Nov 2026 (`schoolCalendar.js`). From now until next September, every level can book, so during the pilot the level only picks the topic list. That makes option c (§4.2, the student picks their class once) much less risky **for the pilot**: the worst case is a Seconde student seeing Terminale topics, and she sees name and class at the session anyway. The real risk under option c is staff accounts booking, and that doesn't depend on the season. If IT hasn't answered Q1 by mid-December, Nadim could accept option c **for the pilot only**, with a written plan to replace it before September. That way, the class question doesn't hold up the pilot.
+
+14. **The pilot date depends on the school, not on the build.** Real student data needs the production database, and that needs the data-location answer, a CPF-owned account and (choice 12) Supabase Pro paid by the school. As `roadmap.md` already says, answers after about 15 Dec push the pilot to mid-January or later. Worth saying plainly to the administration when the IT message goes out: each week of delay on those answers is a week off the pilot.
