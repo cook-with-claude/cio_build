@@ -2,6 +2,10 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-08: the pilot (session 27, later)
+- **Approval mode is in the pilot** (Nadim; replaces "not in the pilot unless she wants it"). Its e-mails (request sent, accepted, refused, declined automatically) are pilot e-mails too.
+- **The pilot is open to every CPF account,** as for the launch (Nadim; closes Khaled's review item 9, no pilot list).
+
 ## 2026-12-08: Nadim's answers to Khaled's review (session 27, `docs/reviews/2026-12-08-architecture-khaled.md`)
 - **Moving a booking (« Déplacer ») is not in the pilot and is marked not finished** (Nadim). She can't see when the student is free, so today a move is blind. Before it is built, decide how a move checks the new time suits the student, using what the pilot shows. In the pilot she can only cancel. It comes back before the launch.
 - **The timetable import stays optional** (Nadim, after weighing making it compulsory so moves could be checked).

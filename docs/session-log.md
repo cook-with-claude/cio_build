@@ -31,7 +31,8 @@
 **Later the same session: Codex review of these decisions** (asked by Nadim; branch `docs/codex-decisions-fixes`)
 - Review saved: `docs/reviews/2026-12-08-architecture-decisions.md`, with Claude Code's notes on each finding.
 - All 12 findings checked against the design and the demo code (`useDemoStore.js` `cutoffSummary`, `CounselorView.jsx` toast and holiday check, `WeekView.jsx` day-off label): all real, none disputed. All fixed in `docs/architecture.md` (4.3, 5, 6, 7.4, 7.5, 8, 9, 10, 14, 16, 19); roadmap M4 row aligned.
-- Nadim: the « Liste définitive » e-mail is required in the pilot (rule 4 kept, no exception); Codex's two questions confirmed as applied. Recorded in `docs/decisions.md`.
+- Nadim: the « Liste définitive » e-mail is required in the pilot (rule 4 kept, no exception); Codex's two questions confirmed as applied. Recorded in `docs/decisions.md`. PR #21 merged.
+- Then Nadim: **approval mode is in the pilot**, and **the pilot is open to every CPF account** (branch `docs/pilot-approval-access`). `CLAUDE.local.md` sent to Khaled. The Supabase invite can't be sent from Claude Code's tools: Nadim does it in the dashboard.
 
 ---
 
