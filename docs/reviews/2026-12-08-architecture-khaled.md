@@ -71,3 +71,28 @@ Read against `docs/v1-scope.md`, the "Minimum pilot" in `docs/roadmap.md` and to
 13. **The Terminale-only rule doesn't apply during a January pilot.** This year's Toussaint break ended on 1 Nov 2026 (`schoolCalendar.js`). From now until next September, every level can book, so during the pilot the level only picks the topic list. That makes option c (§4.2, the student picks their class once) much less risky **for the pilot**: the worst case is a Seconde student seeing Terminale topics, and she sees name and class at the session anyway. The real risk under option c is staff accounts booking, and that doesn't depend on the season. If IT hasn't answered Q1 by mid-December, Nadim could accept option c **for the pilot only**, with a written plan to replace it before September. That way, the class question doesn't hold up the pilot.
 
 14. **The pilot date depends on the school, not on the build.** Real student data needs the production database, and that needs the data-location answer, a CPF-owned account and (choice 12) Supabase Pro paid by the school. As `roadmap.md` already says, answers after about 15 Dec push the pilot to mid-January or later. Worth saying plainly to the administration when the IT message goes out: each week of delay on those answers is a week off the pilot.
+
+---
+
+# Part 3: M0 (Foundations) checked against its "done when"
+
+| M0 item (`docs/roadmap.md`) | Result | Evidence |
+|---|---|---|
+| Demo URL frozen on `demo-final` | ✅ | `demo-final` → `4e4e5f4`; https://cio-cpf.vercel.app answers 200 and serves `index-DwUQ5Ebg.js` / `index-CGHOA27V.css`, the **same file names** as a fresh build of the tag (content-hashed, so same code); `vercel.json` turns off deploys from `main`; the tag is frozen by the « Freeze demo-final tag » ruleset |
+| `docs/architecture.md` approved by Nadim | ✅ | status line + `decisions.md` 2026-12-04. Open items from parts 1–2 of this review |
+| CI green | ✅ | last 5 runs on `main` all `success` (CI + CodeQL, 5 Dec). Locally on Node 24.14.1: 178 tests pass + 1 skipped, lint exits 0, build OK |
+| `main` protected | ✅ (partly checked) | ruleset « Protect main »: no deletion, no force-push; required status check `check` for everyone. The pull-request requirement sits in settings only admins can read (Khaled has push, not admin), so not checked here |
+| Development Supabase project exists | ❓ not checkable | `cio-dev` is in Nadim's personal Supabase org; Khaled has no access yet |
+| Netlify site exists | ❌ | none yet (STATUS); blocked on which CPF address owns the accounts |
+
+**Verdict:** M0 is done except the Netlify site, and that one is waiting on the school, not on us.
+
+**[PROPOSAL] close M0 now and move "Netlify site" to the production setup (M5).** The Netlify site is only for production. All testing goes on Vercel previews (decided 2026-12-03), so nothing in M1–M4 needs it. Leaving it in M0 keeps M0 open for weeks for no reason. It's a roadmap change, so Nadim decides.
+
+**Before the first M1 tables are written,** decide items 1, 3 and 4 of part 1 (the counselor's e-mail address, reads through `effective_status()`, the counselor's first sign-in). They change the schema, and the schema is Codex checkpoint #2.
+
+**Small things found along the way**
+- **Lint noise:** `oxlint` also scans the vendored design-skill scripts in `.claude/skills/` (about 100 warnings, from one 13,000-line file), which buries the 4 real warnings in `src/`. Fix: add `"ignorePatterns": [".claude/**"]` to `.oxlintrc.json`.
+- **`.env.example` doesn't exist yet.** `CLAUDE.md` says to commit only that file. It's needed at M1, when the Supabase URL and key come in.
+- **Bundle size:** the main JS file is 533 kB (Vite warns above 500 kB). The PDF reader is already split out (444 kB + a 1.27 MB worker), so it only loads for the timetable import. Worth a look at M2/M5 for phones on school Wi-Fi and Netlify bandwidth credits; not an M0 issue.
+- **Access for Khaled:** an invite to `cio-dev` (Supabase) and to the Vercel team, so he can open previews and work on the dev database.
