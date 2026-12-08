@@ -7,6 +7,7 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 - **The student's name is typed by her, optional, short text** (Nadim): not linked to an account, so no e-mail or reminder. Without a name it shows « Rendez-vous en personne ».
 - **Topic optional, from the fixed list** (Nadim).
 - **`docs/rules.md` rule 2 lists the typed name**, deleted at year end with the bookings (Nadim).
+- **Details confirmed** (Nadim, after PR #23): the name is at most 40 characters; « Autre » isn't in her topic list; she may put a meeting on her protected time; the student rules (cutoff, same-week, horizon, Terminale only, one booking, approval mode) don't apply to her.
 
 ## 2026-12-08: the pilot (session 27, later)
 - **Approval mode is in the pilot** (Nadim; replaces "not in the pilot unless she wants it"). Its e-mails (request sent, accepted, refused, declined automatically) are pilot e-mails too.
@@ -21,13 +22,13 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 - **Bookings are read only through server functions that apply the effective status** (`my_bookings()`, `counselor_bookings()`), never straight from the table (Nadim, item 3).
 - **Her addresses are stored before her first sign-in,** so she lands on the counselor screen the first time (Nadim, item 4).
 - **Pilot e-mails:** confirmation, « annulé » by her, late-cancellation notice to her; the 7:00 reminder if ready (Nadim, item 7). The « Liste définitive » e-mail too (see below).
-- **Approval mode is not in the pilot, unless she wants it in January** (Nadim, item 8). The schema keeps its statuses. Switching it off leaves waiting requests as they are (item 6).
+- ~~**Approval mode is not in the pilot, unless she wants it in January**~~ (Nadim, item 8; **replaced later the same day: approval mode is in the pilot**, see above). The schema keeps its statuses. Switching it off leaves waiting requests as they are (item 6).
 - **« Annuler les rendez-vous de la journée » is added to V1 and the pilot** (Nadim, item 10): one action cancels a day's bookings with the kind e-mail. The same server function handles sudden closures from one runbook line, with no publish, and Q12 (item 2). Its look is approved by Nadim before it is built.
 - **Pilot success measures** written in `docs/roadmap.md` (Nadim, item 12).
 - **M0 is done; the Netlify site moves to M5** (Nadim).
 - **Accepted from the review:** `calendar-sync` is started by the tick (item 5, M4b); "used" defined for the year-end deletion; the Gmail password risk and `cio-dev` on the handover list; the new race tests R8–R12; walk-ins mentioned at the pilot briefing; `.claude/` ignored by the linter; `.env.example` at M1 (Nadim).
 - **After Codex's review of these decisions** (`docs/reviews/2026-12-08-architecture-decisions.md`, all 12 findings fixed; Nadim): her **« Liste définitive » e-mail is required in the pilot**, as rule 4 says (replaces "if ready"); when she cancels her day, **sessions already started are never cancelled**; a closure or new holiday that cancels nothing **sends her no e-mail**.
-- **Still OPEN: who can sign in during the pilot** (item 9). Nadim prefers to open it to every CPF account, as for the launch, and will decide with Khaled.
+- ~~**Still OPEN: who can sign in during the pilot**~~ (item 9). **Decided later the same day: open to every CPF account**, see above.
 
 ## 2026-12-05: quality audit (session 25)
 - **Built-in app browsers:** students who open the link inside an app where Google refuses sign-in (Instagram, possibly Pronote, Moodle) see a short screen telling them how to open it in Safari or Chrome (Nadim). Built at M2; wording and look approved by Nadim then.

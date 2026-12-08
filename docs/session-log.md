@@ -21,7 +21,7 @@
 - « Ajouter un rendez-vous » in V1 and in the pilot; name typed by her, optional; topic optional from the list; rule 2 updated.
 
 **Known issues / notes**
-- Claude's details, to confirm with Nadim: name at most 40 characters; « Autre » left out of her topic list (no extra free text); allowed on protected time; allowed past the cutoff and beyond the horizon.
+- Claude's details, **confirmed by Nadim** after PR #23 (merged): name at most 40 characters; « Autre » left out of her topic list (no extra free text); allowed on protected time; allowed past the cutoff and beyond the horizon.
 - Codex checkpoints #2 and #4 cover this with the first tables. The screen's look is shown to Nadim before M3 builds it.
 
 ---
