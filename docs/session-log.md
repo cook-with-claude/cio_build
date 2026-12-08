@@ -4,6 +4,32 @@
 
 ---
 
+## 2026-12-08 · Session 27: decisions on Khaled's review
+
+**Who:** Nadim + Claude Code (branch `docs/khaled-review-decisions`; docs and the lint config only, no app code)
+
+**Plan:** merge Khaled's review (PR #19), walk Nadim through each item with a recommendation, then write his decisions into the design, the scope, the roadmap and STATUS. Rules involved: 1 (no extra work for her: first sign-in, sick day), 2 (timetable stays the student's), 8 (the new button's look), 9 (effective status read on the server). Check: `npm test`, CI green on the pull request.
+
+**Done**
+- Khaled's review merged (PR #19, CI green).
+- Nadim's decisions recorded (`docs/decisions.md`, 2026-12-08) and applied in `docs/architecture.md` (4.3, 5, 6, 7.2, 8, 9, 10, 14, 16, 19), `docs/v1-scope.md`, `docs/roadmap.md` (M0 closed, Netlify site → M5, pilot e-mails, success measures, briefing on walk-ins, `cio-dev` on the handover list) and `docs/STATUS.md`.
+- `.oxlintrc.json` ignores `.claude/**` (the design-skill scripts).
+- The counselor's notification address added to `CLAUDE.local.md` only.
+- `npm test`: 179 pass on Nadim's PC.
+
+**Decisions** (Nadim's, also in `docs/decisions.md`)
+- « Déplacer » out of the pilot and marked not finished: she moves blindly, since she can't see when the student is free. In the pilot she can only cancel.
+- Timetable import stays optional (making it compulsory was weighed and dropped: it doesn't let her see it, it blocks shy students on phones, it can't be checked, and it changes what the school approved).
+- All of Claude's recommendations on Khaled's review accepted, except pilot access (item 9), which stays OPEN: Nadim prefers every CPF account and will talk to Khaled first.
+
+**Known issues / notes**
+- Khaled's "179 → 178 + 1 skipped" is machine-dependent: the skipped test needs the private Pronote sample PDF, which only Nadim's PC has.
+- Local `npm run lint` fails on Nadim's PC: Windows Smart App Control blocks oxlint's native file. CI runs lint.
+- No new Codex checkpoint for this docs change: the schema changes (her notification address, counselor rows before sign-in, booking reads, `cancel_day`) go to Codex #2 with the first tables, and `cancel_day`'s booking logic to Codex #4.
+- Her notification address is one of the shared CIO mailboxes: the e-mails carry students' names and late-cancellation reasons, so IT's answer on who else opens that mailbox matters (already in the IT draft).
+
+---
+
 ## 2026-12-08 · Session 26: review
 
 **Who:** Khaled + Claude Code (branch `khaledsandbox`; no app code changed)

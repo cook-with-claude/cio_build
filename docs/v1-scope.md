@@ -1,5 +1,5 @@
 # V1 scope: the live app
-_Last updated: 2026-12-05. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
+_Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
 
 **Labels**
 - **DECIDED**: agreed by Nadim. Build it.
@@ -18,12 +18,15 @@ _Last updated: 2026-12-05. Was the scope of the clickable demo until 2026-11-20;
 - **DECIDED (2026-12-05, Nadim):** when the page is opened inside an app's built-in browser (Instagram, Pronote, Moodle…), where Google refuses sign-in, students see a short screen telling them how to open it in Safari or Chrome. Built at M2; wording and look approved by Nadim.
 - **DECIDED (2026-12-05, Nadim):** no separate privacy notice page in the app.
 - **OPEN (to ask IT):** where each student's **name, class and level** come from without a list, and how to keep CPF accounts that are not students (teachers, staff) from booking. Blocks: the topic list and the Terminale rule depend on the level.
+- **OPEN (Nadim, 2026-12-08, to decide with Khaled): who can use the app during the pilot.** Either open to every CPF account, as for the launch (Nadim's preference), or a temporary pilot list of volunteers (Khaled's review item 9), which would bend the « no named student list » decision for the pilot only.
+- **DECIDED (2026-12-08, Nadim):** the counselor's addresses are stored before her first sign-in, so she lands on her own screen the first time; and her e-mails go to **one** address of her accounts (the real one only in `CLAUDE.local.md`), not to all of them.
 - **DECIDED:** the demo-only controls are not in the live app: the Élève/Conseillère switch, the demo date, the « Niveau de l'élève (démo) » selector, and the « Vos messages » panel. The role comes from who signs in.
 - **DECIDED (2026-12-03, Nadim):** the message previews go too (« Aperçu du rappel » on both sides, « Voir le message » after her actions): the e-mails are sent automatically.
 
 ## Messages (e-mails)
 - **DECIDED (2026-11-05):** students get their messages by **e-mail**; the app keeps no copy of them (rule 2). This covers: booking confirmation, cancel/move by the counselor, the 7:00 reminder, the automatic decline at the cutoff.
 - The counselor's « Liste définitive » (15:05) and late-cancellation notices reach her by e-mail too.
+- **DECIDED (2026-12-08, Nadim): e-mails in the January pilot:** the booking confirmation, « annulé » by her (one booking or her whole day), and the late-cancellation notice to her. The 7:00 reminder and the « Liste définitive » e-mail join if ready (she still sees the list in the app). The « déplacé » and approval-mode e-mails come with those features.
 - **OPEN:** which e-mail service sends them. It must be free (or school-paid), sent from a CPF-owned account, and not end up in spam. Ask Nadim before choosing (rule 5).
 
 ## Google Calendar (the counselor's)
@@ -56,7 +59,9 @@ _Last updated: 2026-12-05. Was the scope of the clickable demo until 2026-11-20;
 2. **VISION:** block time for her own work ("temps protégé") in one click, with no reason required. Students can never book it.
 3. **VISION:** see her bookings: student name, class, and topic. **DECIDED (2026-11-05):** with « Autre », she also sees the student's few words.
 4. **VISION:** cancel or move a booking. The student gets an automatic, courteous message (by e-mail).
-5. **VISION:** approval mode (on/off switch). When on, bookings become requests that she accepts or refuses. Off by default. **DECIDED (2026-10-24/26):** when the cutoff passes, any request still pending for that day is declined automatically. The student gets a polite message worded around the timing, not as her refusal (« n'a pas pu être validée à temps : les réservations pour ce jour sont maintenant closes »), which invites them to choose another slot. _(Reworded 2026-10-26, Nadim.)_
+   - **DECIDED (2026-12-08, Nadim): moving (« Déplacer ») is not in the pilot and is not finished.** She can't see when the student is free (their timetable is theirs only, and many won't import one), so a move today is blind and may cause a no-show. Before it is built, decide how a move learns or checks that the new time suits the student, using what the pilot shows. In the pilot she cancels, with the kind e-mail, and the student books again. It comes back before the launch (it is promised in `vision.md`).
+   - **DECIDED (2026-12-08, Nadim): « Annuler les rendez-vous de la journée ».** One action cancels every booking of a day, each student getting the kind e-mail (the morning she is ill: one action, not six). The same server work cancels bookings when the school closes suddenly or a holiday moves (Q12), from one runbook line, with no publish. In the pilot. It is a new screen element: Nadim approves its look before it is built.
+5. **VISION:** approval mode (on/off switch). When on, bookings become requests that she accepts or refuses. Off by default. **DECIDED (2026-12-08, Nadim): not in the pilot, unless she wants it in January** (ask her). Switching it off leaves waiting requests as they are: she can still answer them, otherwise the cutoff declines them. **OPEN for when it is built:** is she e-mailed when a request arrives? (Today: no.) **DECIDED (2026-10-24/26):** when the cutoff passes, any request still pending for that day is declined automatically. The student gets a polite message worded around the timing, not as her refusal (« n'a pas pu être validée à temps : les réservations pour ce jour sont maintenant closes »), which invites them to choose another slot. _(Reworded 2026-10-26, Nadim.)_
 6. **VISION:** cutoff. **DECIDED (2026-12-02, Nadim):** a day's bookings close at an hour she chooses (setting « Heure limite de réservation », default 15:00), **exactly 2 calendar days before**, even when that day is a weekend or a holiday: Monday → Saturday, Tuesday → Sunday, Wednesday → Monday, Thursday → Tuesday, Friday → Wednesday. Students can book during weekends and breaks. _(Decided by Nadim, 2026-12-02; was "moved back to the last school day", 2026-11-05.)_
 7. **DECIDED (2026-10-24/26):** slot length stays a setting (« Durée d'un créneau »), default 30 min. **Updated 2026-10-30 (Nadim, bell grid; confirmed by her 2026-11-03):** 15/20/25/30/45 min, default 25 min, shown « (par défaut) ».
    - Slots are generated inside each bookable window separately. Leftover time at the end of a window, when the length doesn't divide it evenly, is not a slot.
@@ -78,7 +83,7 @@ _Last updated: 2026-12-05. Was the scope of the clickable demo until 2026-11-20;
 4. **VISION:** cancel their own booking before the cutoff. **DECIDED (2026-10-24/26), late cancellation:** after the cutoff and until the session starts, the student can still cancel, but must pick a reason from a dropdown with no free text: « Malade », « Contrôle ou examen », « Conflit avec un cours », « Autre ». The slot is not reopened; it becomes closed (her free time). The counselor is notified immediately with the reason.
 5. **VISION:** confirmation and a reminder. The goal is to reduce no-shows, which the counselor herself named as a problem. Sent by e-mail. **DECIDED (2026-10-24/26):** the reminder is sent on the morning of the session at 7:00.
 6. **VISION:** the app never blocks walk-ins. Coming to the office in person stays possible.
-7. **DECIDED (2026-11-03, Nadim), « Bêta »:** timetable matching. The student imports the PDF from Pronote's own export button (or fills the grid by hand), checks it, and slots that fit their free time get a « Compatible » mark, with a « Seulement les créneaux compatibles » switch. The PDF is read in the browser, never uploaded; only class / no class per period is kept (see `rules.md`, rule 2). Approved by the school 2026-10-30.
+7. **DECIDED (2026-11-03, Nadim), « Bêta »:** timetable matching. **Stays optional** (Nadim, 2026-12-08, after weighing making it compulsory so that moves could be checked). The student imports the PDF from Pronote's own export button (or fills the grid by hand), checks it, and slots that fit their free time get a « Compatible » mark, with a « Seulement les créneaux compatibles » switch. The PDF is read in the browser, never uploaded; only class / no class per period is kept (see `rules.md`, rule 2). Approved by the school 2026-10-30.
 
 ## Booking rules
 - **DECIDED:** no same-day bookings.
