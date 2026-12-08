@@ -278,7 +278,7 @@ Each function follows the same order: who is calling → lock the rows it will t
 | Students see only « Disponible » slots and their own booking | `list_bookable_slots` + row-level security | section 6 |
 | Late cancellation: a reason from the fixed list; the slot closes; she is told at once | `cancel_my_booking` | |
 | Cancelling always possible until the session starts | `cancel_my_booking` refuses only once the session has started | |
-| Approval mode: requests; auto-decline at the cutoff (**after the pilot** unless she wants it in January, Nadim 2026-12-08; the schema keeps the `pending` / `refused` values from the start, so nothing is redone) | `book_slot`; tick step 1. **A pending request on a locked day counts as refused everywhere,** even before the tick has written it: one function, `private.effective_status(booking)`, is used by every read and every check. `answer_request` refuses it, `cancel_my_booking` returns `request_expired` (no late-cancellation reason, no notice to her), the one-booking check ignores it, reads show it declined | |
+| Approval mode: requests; auto-decline at the cutoff (**in the pilot**: Nadim, 2026-12-08) | `book_slot`; tick step 1. **A pending request on a locked day counts as refused everywhere,** even before the tick has written it: one function, `private.effective_status(booking)`, is used by every read and every check. `answer_request` refuses it, `cancel_my_booking` returns `request_expired` (no late-cancellation reason, no notice to her), the one-booking check ignores it, reads show it declined | |
 | Her busy times in Google Calendar close slots (M4b) | open slots overlapping `private.busy_blocks` are not bookable | `list_bookable_slots`, `book_slot` |
 
 ### 7.3 The time functions, with the new rules (STATUS task 4)
@@ -334,8 +334,8 @@ Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function w
 - `close_day`: removes only free open slots (bookings and protected time stay).
 - `copy_previous_week`: copies last week's slots into empty cells, from today on, school days only, same length; tags them with one `copy_batch`. `undo_copy` removes that batch except slots booked in the meantime.
 - `update_settings`: only the allowed values. A new slot length applies by itself to weeks with no slots yet. A new cutoff hour first closes the days already due under the old hour (7.3). **Switching approval mode off leaves waiting requests as they are** (Nadim, 2026-12-08, Khaled's review item 6, same as the demo's `updateSettings`): she can still answer them, otherwise the cutoff declines them. Tested.
-- `answer_request` (approval mode, **after the pilot** unless she wants it in January): only a pending request whose day isn't locked yet → confirmed or refused, plus the e-mail.
-- **What the pilot leaves out is left out on the server too** (Codex 2026-12-08): while approval mode isn't built, `update_settings` refuses `approval_mode = true` (otherwise a direct call could create requests nobody can answer), and `answer_request` and `move_booking` don't exist yet. The pilot's screens drop every mention of moving, e.g. the demo's toast after « Fermer la journée » (« Cliquez dessus pour l'annuler ou le déplacer », `CounselorView.jsx`) becomes « pour l'annuler ».
+- `answer_request` (approval mode, **in the pilot**: Nadim, 2026-12-08): only a pending request whose day isn't locked yet → confirmed or refused, plus the e-mail.
+- **What the pilot leaves out is left out on the server too** (Codex 2026-12-08): `move_booking` doesn't exist yet. (Approval mode is in the pilot, so `update_settings` accepts it and `answer_request` is built: Nadim, 2026-12-08.) The pilot's screens drop every mention of moving, e.g. the demo's toast after « Fermer la journée » (« Cliquez dessus pour l'annuler ou le déplacer », `CounselorView.jsx`) becomes « pour l'annuler ».
 - `cancel_booking`: status cancelled, `cancelled_by = counselor`, optionally closes the slot, plus the e-mail.
 - `cancel_day(date, request_id)` (**new, Nadim 2026-12-08**, Khaled's review items 2 and 10; in the pilot). For the morning she is ill: one action instead of cancelling six bookings one by one. In this order, in one transaction (made safe by Codex, 2026-12-08):
   1. take the settings lock **exclusively** (7.5); a `request_id` already in `private.day_cancellations` → success, nothing written (checked first, so a late retry isn't refused); then read the clock; a day before today → `day_past`;
@@ -407,7 +407,8 @@ Her « Liste définitive » card in the app is computed live from `bookings` (as
 | Student | booking confirmed | at once | **yes** |
 | Student | cancelled by her (one booking, or her whole day with `cancel_day`), or by a closure (plus one line to her, Q12) | at once | **yes** |
 | Counselor | late cancellation, with the reason | at once | **yes** |
-| Student | request sent; request accepted, refused, or declined automatically | at once / at the cutoff | with approval mode (after the pilot unless she wants it) |
+| Student | request sent; request accepted, refused, or declined automatically | at once / at the cutoff | **yes**, with approval mode (Nadim, 2026-12-08) |
+| Counselor | requests waiting for her answer (at most one a day, only when some wait) | once a day, time set at M4 | **yes** (Nadim, 2026-12-08) |
 | Student | moved by her | at once | no: moving is not in the pilot |
 | Student | reminder | 07:00 on the day | if ready |
 | Counselor | « Liste définitive » for day D | D − 2 at cutoff + 5 min | **yes** (Nadim, 2026-12-08, rule 4) |
@@ -593,7 +594,6 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
   - the notification address can't name an address outside `private.counselors`, and that counselor row can't be removed while it is the notification address;
   - `book_slot` retried after the booking was cancelled → returns « annulé », not « confirmé »; her list card with the tick stopped shows the expired request as declined;
   - an existing account linked by the runbook; `my_role()` for each kind of account; `assign_class` never touches a counselor;
-  - `update_settings` refusing approval mode while it isn't built;
   - both week views showing a runbook closure from `list_days_off` with the bundled calendar unchanged, then the generator re-run → the closure stays;
   - a reminder queued, claimed, and already sent when a closure comes in at 07:00;
   - (M4b) two calendar syncs finishing out of order; one calendar failing; a sync that starts but never commits.
@@ -630,7 +630,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 ## 16. Risks, biggest first
 
 1. **Data location unanswered.** If it means "in Lebanon", Supabase's cloud is ruled out and the January pilot is at risk. Ask now.
-2. **Class and level source unanswered.** Without a level, nobody can book. The only fallback without IT, option c (the student picks their class), bends rule 9 (section 4.2), so Nadim must accept it explicitly. For a January pilot it is less risky: the Terminale-only rule ended with the Toussaint break on 1 Nov 2026, so the level only picks the topic list until next September (Khaled's review item 13). **Pilot access is OPEN** (Nadim, 2026-12-08, to decide with Khaled): open to every CPF account (Nadim's preference, as for the launch) or a temporary pilot list (review item 9).
+2. **Class and level source unanswered.** Without a level, nobody can book. The only fallback without IT, option c (the student picks their class), bends rule 9 (section 4.2), so Nadim must accept it explicitly. For a January pilot it is less risky: the Terminale-only rule ended with the Toussaint break on 1 Nov 2026, so the level only picks the topic list until next September (Khaled's review item 13). **The pilot is open to every CPF account** (Nadim, 2026-12-08), as for the launch, so it needs IT's answer. **Fallback (Nadim, 2026-12-08):** option c for the pilot only, and only with IT's permission; replaced by IT's source before the launch.
 3. **Free tiers stopping the app:** Supabase pausing after quiet weeks (no jobs, no year-end deletion); Netlify running out of credits, by accident or by someone downloading the site in a loop. → Pro for the production database; publish only on purpose (decided); usage alerts.
 4. **Students with access to classmates' data:** the builders, if they get the production dashboard (Q8).
 5. **E-mail flooding:** a script booking and cancelling in a loop could use up the daily sending quota, and her « Liste définitive » would then not go out. → booking limit per student, caps per recipient, her e-mails first.
