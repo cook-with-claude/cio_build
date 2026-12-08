@@ -1,9 +1,9 @@
 # Status: read this first
 
-_Last updated: 2026-12-05 (session 25). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-08 (session 27). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
-- **Phase 2: building the real V1.** Current milestone: **M0, Foundations** (`docs/roadmap.md`).
+- **Phase 2: building the real V1.** **M0 done** (2026-12-08; the Netlify site moved to M5). Current milestone: **M1, Sign-in and data** (`docs/roadmap.md`).
 - Demo frozen: https://cio-cpf.vercel.app serves the build of the `demo-final` commit itself (`4e4e5f4`, set 2026-12-03); Vercel deploys from `main` are off (`vercel.json`). Never delete that deployment in the Vercel dashboard.
 - Claude Code setup committed and merged (PR #7, CI green).
 - **`main` is protected** (2026-12-05): only through a pull request with green CI and up to date with `main`; no force-push. The `demo-final` tag is frozen by a ruleset. CodeQL scans weekly and on each push.
@@ -11,13 +11,15 @@ _Last updated: 2026-12-05 (session 25). Rewrite this page at the end of every se
 - **Use Node 24** (pinned 2026-12-05 in `.nvmrc`; CI, Netlify and Vercel use it): Khaled, check with `node -v`.
 - **Quality audit done** (session 25): new items approved for M2 (help screen for apps' built-in browsers) and M5 ("app stopped" alarm, maintenance switch, outage plan); Node 24 pinned; **minimum pilot** written in `docs/roadmap.md` (working date Mon 4 Jan 2027).
 - **Development Supabase project created** (Nadim's order, 2026-12-04): `cio-dev`, ref `mjouwweswljgunggnnjs`, Frankfurt (eu-central-1), free plan, in Nadim's personal Supabase org (his `goalzone` project paused to make room). **Fake data only, ever.** The production project will be separate, under a CPF account (IT question 1).
-- **None of the real app is built yet**: the dev database is empty; no sign-in, no e-mails. No Netlify site. 179 unit tests pass on the demo code.
+- **None of the real app is built yet**: the dev database is empty; no sign-in, no e-mails. No Netlify site (now an M5 item). 179 unit tests on the demo code: all pass on Nadim's PC; 1 (the real Pronote PDF sample, kept only on Nadim's PC) is skipped elsewhere, e.g. Khaled's PC and CI.
+- **Khaled's review merged** (PR #19) and **Nadim's decisions on it recorded** (session 27, `docs/decisions.md` 2026-12-08): « Déplacer » and approval mode out of the pilot (moving is not finished: it moves blindly); new « Annuler les rendez-vous de la journée » + one-line closure command; her e-mails to one address; her addresses stored before her first sign-in; bookings read through server functions; pilot e-mails and success measures. **Pilot access still OPEN** (Nadim and Khaled to decide).
+- **Local lint is blocked on Nadim's PC** by Windows Smart App Control (it blocks oxlint's native file). CI runs lint on every push; nothing to change unless Nadim wants to run it locally.
 
 ## Next tasks, in order
-0. **Nadim: read Khaled's review** (`docs/reviews/2026-12-08-architecture-khaled.md`, session 26) and decide items 1, 3, 4 (schema) and 9 (pilot access) before the first M1 tables.
-1. **IT message: on hold until the administration answers** the 2 Dec e-mail and dossiers (Nadim, 2026-12-05). Draft updated 2026-12-05 (kept outside the repo; path in `CLAUDE.local.md`); copy the CPE when sent. If no answer from the administration by **Thu 10 Dec**, a short reminder to the CPE.
+0. **Nadim:** send `CLAUDE.local.md` to Khaled privately; invite him to `cio-dev` (Supabase → Organization → Team) and to the Vercel team. **Decide pilot access with Khaled** (every CPF account vs a volunteer list) before the sign-in work of M1. **Ask her in person:** does she want approval mode in January? (Her notification address is already set.)
+1. **IT message: on hold until the administration answers** the 2 Dec e-mail and dossiers (Nadim, 2026-12-05). Draft updated 2026-12-05 (kept outside the repo; path in `CLAUDE.local.md`); copy the CPE when sent. If no answer from the administration by **Thu 10 Dec**, a short reminder to the CPE. When it goes out, say plainly that each week of delay on the answers is a week off the pilot; if the pilot uses a volunteer list, add a line about it; and tell IT that resetting the sending mailbox's password would stop the app's e-mails (Gmail option).
 2. ~~Prepare the questions for IT and the administration~~ (done; the draft covers the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; production dashboard for IT only (Q8, decided); which counselor addresses are real sign-in accounts and who else can open the shared CIO mailboxes; 2–3 fictitious test accounts on the CPF domain; checking that private booking events in her work calendar show only « Occupé » to others). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
-3. **M1 starts:** `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). The development project exists (`cio-dev`; it pauses after 7 quiet days, e.g. over Christmas: resume it in the Supabase dashboard).
+3. **M1 starts:** `.env.example`, `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). The development project exists (`cio-dev`; it pauses after 7 quiet days, e.g. over Christmas: resume it in the Supabase dashboard).
 
 ## Blockers: waiting on the school
 | Question | Who answers | What it blocks |

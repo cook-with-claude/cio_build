@@ -2,6 +2,20 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-08: Nadim's answers to Khaled's review (session 27, `docs/reviews/2026-12-08-architecture-khaled.md`)
+- **Moving a booking (« Déplacer ») is not in the pilot and is marked not finished** (Nadim). She can't see when the student is free, so today a move is blind. Before it is built, decide how a move checks the new time suits the student, using what the pilot shows. In the pilot she can only cancel. It comes back before the launch.
+- **The timetable import stays optional** (Nadim, after weighing making it compulsory so moves could be checked).
+- **Her e-mails go to one address** of her counselor accounts, stored as a setting by the runbook (Nadim, review item 1). The real address is in `CLAUDE.local.md` only.
+- **Bookings are read only through server functions that apply the effective status** (`my_bookings()`, `counselor_bookings()`), never straight from the table (Nadim, item 3).
+- **Her addresses are stored before her first sign-in,** so she lands on the counselor screen the first time (Nadim, item 4).
+- **Pilot e-mails:** confirmation, « annulé » by her, late-cancellation notice to her; the 7:00 reminder and the « Liste définitive » e-mail if ready (Nadim, item 7).
+- **Approval mode is not in the pilot, unless she wants it in January** (Nadim, item 8). The schema keeps its statuses. Switching it off leaves waiting requests as they are (item 6).
+- **« Annuler les rendez-vous de la journée » is added to V1 and the pilot** (Nadim, item 10): one action cancels a day's bookings with the kind e-mail. The same server function handles sudden closures from one runbook line, with no publish, and Q12 (item 2). Its look is approved by Nadim before it is built.
+- **Pilot success measures** written in `docs/roadmap.md` (Nadim, item 12).
+- **M0 is done; the Netlify site moves to M5** (Nadim).
+- **Accepted from the review:** `calendar-sync` is started by the tick (item 5, M4b); "used" defined for the year-end deletion; the Gmail password risk and `cio-dev` on the handover list; the new race tests R8–R12; walk-ins mentioned at the pilot briefing; `.claude/` ignored by the linter; `.env.example` at M1 (Nadim).
+- **Still OPEN: who can sign in during the pilot** (item 9). Nadim prefers to open it to every CPF account, as for the launch, and will decide with Khaled.
+
 ## 2026-12-05: quality audit (session 25)
 - **Built-in app browsers:** students who open the link inside an app where Google refuses sign-in (Instagram, possibly Pronote, Moodle) see a short screen telling them how to open it in Safari or Chrome (Nadim). Built at M2; wording and look approved by Nadim then.
 - **Alarm when the app stops working:** a "dead man's switch" on a free outside service (CPF account, no data in the pings), replacing the GitHub scheduled check idea (Nadim). Exact service picked at M5.
