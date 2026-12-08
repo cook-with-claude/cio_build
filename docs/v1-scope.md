@@ -26,7 +26,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 ## Messages (e-mails)
 - **DECIDED (2026-11-05):** students get their messages by **e-mail**; the app keeps no copy of them (rule 2). This covers: booking confirmation, cancel/move by the counselor, the 7:00 reminder, the automatic decline at the cutoff.
 - The counselor's « Liste définitive » (15:05) and late-cancellation notices reach her by e-mail too.
-- **DECIDED (2026-12-08, Nadim): e-mails in the January pilot:** the booking confirmation, « annulé » by her (one booking or her whole day), and the late-cancellation notice to her. The 7:00 reminder and the « Liste définitive » e-mail join if ready (she still sees the list in the app). The « déplacé » and approval-mode e-mails come with those features.
+- **DECIDED (2026-12-08, Nadim): e-mails in the January pilot:** the booking confirmation, « annulé » by her (one booking or her whole day), the late-cancellation notice to her, and her « Liste définitive » (rule 4; made required by Nadim the same day, after Codex's review). The 7:00 reminder joins if ready. The « déplacé » and approval-mode e-mails come with those features.
 - **OPEN:** which e-mail service sends them. It must be free (or school-paid), sent from a CPF-owned account, and not end up in spam. Ask Nadim before choosing (rule 5).
 
 ## Google Calendar (the counselor's)
