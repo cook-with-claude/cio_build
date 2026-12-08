@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-08 · Session 28: meetings given in person
+
+**Who:** Nadim + Claude Code (branch `docs/manual-booking`; docs only, no app code)
+
+**Plan:** Nadim asked whether the plan covers every double booking before M1 starts. The race cases R1–R12 are covered on paper (tests written in M1). The real gap is walk-ins (R13): they stay possible after the launch, and the plan only asked her to close the slot. Nadim's fix: she records the meeting in the app. Rules involved: 1 (as quick as closing the slot), 2 (a typed name of a minor), 8 (a new screen element, look approved first), 9 (the server keeps the time from online booking). Check: `npm test`, CI green on the pull request.
+
+**Done**
+- `docs/v1-scope.md`: counselor item 12, « Ajouter un rendez-vous »; student item 6 points to it.
+- `docs/rules.md` rule 2: the typed name is listed as the second free-text exception, and deleted at year end; rule 9 lists its length check.
+- `docs/architecture.md`: `source` and `in_person_name` on `bookings`, `topic` optional for in-person meetings, an index for their retries; `add_in_person_booking`; its rule in 7.2; in 7.5, the race with a student booking online and two counselor accounts creating a slot in the same empty cell (the no-overlap rule's refusal is caught, never a raw error, never undoing a copy); no reminder, no e-mail, shown in her list and calendar; tests in 14, including the no-overlap rule on its own; privacy table.
+- `docs/roadmap.md`: M3 and the minimum pilot include it; the pilot briefing now says to record walk-ins, and to close any other time she commits to outside the app until M4b.
+- `docs/decisions.md`: Nadim's four answers.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- « Ajouter un rendez-vous » in V1 and in the pilot; name typed by her, optional; topic optional from the list; rule 2 updated.
+
+**Known issues / notes**
+- Claude's details, to confirm with Nadim: name at most 40 characters; « Autre » left out of her topic list (no extra free text); allowed on protected time; allowed past the cutoff and beyond the horizon.
+- Codex checkpoints #2 and #4 cover this with the first tables. The screen's look is shown to Nadim before M3 builds it.
+
+---
+
 ## 2026-12-08 · Session 27: decisions on Khaled's review
 
 **Who:** Nadim + Claude Code (branch `docs/khaled-review-decisions`; docs and the lint config only, no app code)

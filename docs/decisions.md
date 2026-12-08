@@ -2,6 +2,12 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-08: meetings given in person (session 28)
+- **« Ajouter un rendez-vous » is in V1 and in the pilot** (Nadim). Walk-ins stay possible after the launch too, so when she gives a student a time face to face, she records it and nobody can book it online. Replaces "she closes the slot herself" (the pilot briefing, from Khaled's review item 11 / R13).
+- **The student's name is typed by her, optional, short text** (Nadim): not linked to an account, so no e-mail or reminder. Without a name it shows « Rendez-vous en personne ».
+- **Topic optional, from the fixed list** (Nadim).
+- **`docs/rules.md` rule 2 lists the typed name**, deleted at year end with the bookings (Nadim).
+
 ## 2026-12-08: the pilot (session 27, later)
 - **Approval mode is in the pilot** (Nadim; replaces "not in the pilot unless she wants it"). Its e-mails (request sent, accepted, refused, declined automatically) are pilot e-mails too.
 - **The pilot is open to every CPF account,** as for the launch (Nadim; closes Khaled's review item 9, no pilot list).
