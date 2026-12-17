@@ -2,6 +2,11 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-17: cloud build project (night shift)
+- **A claude.ai Project "CIO build" builds V1 at night** (Nadim): a scheduled task at 00:00 Beirut takes the next unblocked step, builds it test-first, runs the reviewer agents, gets CI green and opens a pull request; it never merges, stops at Codex checkpoints, and stops starting work after 06:30. Setup and exact texts: `docs/cloud-project.md`.
+- **The private chat project stays separate and is never connected to the repo** (Nadim), because it holds real names and the repo is public.
+- **Threads may read the development Supabase project but never write to it** (Nadim kept the Supabase connector on); database changes go only through migration files.
+
 ## 2026-12-17: pilot date
 - **The pilot targets the second half of January 2027** (Nadim; replaces the working date Mon 4 Jan 2027, the first day back). M1 hasn't started and the school's answers aren't in, so the Christmas break goes to M1 and M2. The real date is still set with the school.
 

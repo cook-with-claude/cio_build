@@ -19,6 +19,7 @@ A web app that lets students at Collège Protestant Français (CPF, Beirut) book
 | `docs/roadmap.md` | Milestones to pilot and launch, and the Parked ideas | Planning, choosing the next task |
 | `docs/decisions.md` | Dated decisions, newest first | When you need "why", or before reopening a choice |
 | `docs/definition-of-done.md` | What "finished" means, with evidence | Before saying anything is done |
+| `docs/cloud-project.md` | The cloud build project (night shift): how it works, its exact instructions and prompts | Changing the night shift, or checking what it was told |
 | `docs/codex-review.md` | The 8 Codex checkpoints, how to run them, the prompt | At each checkpoint; `docs/reviews/` holds the results |
 | `docs/session-log.md` | What each session did | Last entry at the start; add one at the end |
 | `PRODUCT.md` | Users, principles, brand (used by the design skills) | UI work |
@@ -79,6 +80,7 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 - `main` is the real app. Work on a branch per feature (`feat/…`, `fix/…`), open a pull request, merge only when CI is green and no Codex checkpoint is pending.
 - Push, merge, tag, deploy and apply migrations when Nadim asks. Never force-push `main`; never move or delete the `demo-final` tag.
 - Database changes go through migration files in the repo, never by hand in a dashboard.
+- **Night shift (2026-12-17):** a cloud build project opens pull requests overnight (`docs/cloud-project.md`). At the start of a session, check open night-shift PRs and never build locally the area one is working on.
 - **Where things run (Nadim, 2026-12-03):** testing and previews on **Vercel** (pull-request previews, fake data); the real live app on **Netlify**, published only when Nadim asks, never automatically on a merge. The demo URL stays frozen on `demo-final`.
 
 ## This repo is PUBLIC
