@@ -17,8 +17,9 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 - **DECIDED (2026-12-04, Nadim; replaces "exactly one account" of the dossier technique):** a short list of counselor accounts (her own CPF account and the CIO office's shared addresses) all act as the one counselor. No passwords stored. Which accounts is a setting, never written in the code.
 - **DECIDED (2026-12-05, Nadim):** when the page is opened inside an app's built-in browser (Instagram, Pronote, Moodle…), where Google refuses sign-in, students see a short screen telling them how to open it in Safari or Chrome. Built at M2; wording and look approved by Nadim.
 - **DECIDED (2026-12-05, Nadim):** no separate privacy notice page in the app.
-- **OPEN (to ask IT):** where each student's **name, class and level** come from without a list, and how to keep CPF accounts that are not students (teachers, staff) from booking. Blocks: the topic list and the Terminale rule depend on the level.
-- **DECIDED (2026-12-08, Nadim): the pilot is open to every CPF account,** as for the launch (no pilot list; Khaled's review item 9 proposed a list of volunteers). So the pilot needs the class source too (above). **Fallback (Nadim, 2026-12-08):** if IT hasn't answered by mid-December, students pick their class once (option c), **for the pilot only and only with IT's permission**; replaced by IT's source before the launch.
+- **Name:** from the Google account. **Class and level, pilot: DECIDED (IT, 2026-12-17):** CPF accounts sit in per-level organizational units (Terminale, Première, Seconde), updated before each school year, but IT will set up their use only in a later phase. Until then, **students pick their class once** from a fixed list (option c, `docs/architecture.md` 4.2), with IT's permission.
+- **OPEN (launch):** the class source for the launch (the units, if IT has set them up by then), and how to keep CPF accounts that are not students (teachers, staff) from booking: while students pick their class, a staff account could pick one too. Blocks: the topic list and the Terminale rule depend on the level.
+- **DECIDED (2026-12-08, Nadim): the pilot is open to every CPF account,** as for the launch (no pilot list; Khaled's review item 9 proposed a list of volunteers). So the pilot needs the class source too (above). **Fallback (Nadim, 2026-12-08):** students pick their class once (option c), **for the pilot only and only with IT's permission**; replaced by IT's source before the launch. _(IT gave that permission on 2026-12-17.)_
 - **DECIDED (2026-12-08, Nadim):** the counselor's addresses are stored before her first sign-in, so she lands on her own screen the first time; and her e-mails go to **one** address of her accounts (the real one only in `CLAUDE.local.md`), not to all of them.
 - **DECIDED:** the demo-only controls are not in the live app: the Élève/Conseillère switch, the demo date, the « Niveau de l'élève (démo) » selector, and the « Vos messages » panel. The role comes from who signs in.
 - **DECIDED (2026-12-03, Nadim):** the message previews go too (« Aperçu du rappel » on both sides, « Voir le message » after her actions): the e-mails are sent automatically.
@@ -27,19 +28,19 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 - **DECIDED (2026-11-05):** students get their messages by **e-mail**; the app keeps no copy of them (rule 2). This covers: booking confirmation, cancel/move by the counselor, the 7:00 reminder, the automatic decline at the cutoff.
 - The counselor's « Liste définitive » (15:05) and late-cancellation notices reach her by e-mail too.
 - **DECIDED (2026-12-08, Nadim): e-mails in the January pilot:** the booking confirmation, « annulé » by her (one booking or her whole day), the late-cancellation notice to her, and her « Liste définitive » (rule 4; made required by Nadim the same day, after Codex's review). The 7:00 reminder joins if ready. With approval mode in the pilot (decided the same day), the request e-mails too: request sent, accepted, refused, declined automatically. The « déplacé » e-mail comes with moving.
-- **OPEN:** which e-mail service sends them. It must be free (or school-paid), sent from a CPF-owned account, and not end up in spam. Ask Nadim before choosing (rule 5).
+- **DECIDED (IT, 2026-12-17):** e-mails are sent through the **Gmail API from a CPF mailbox** the school provides (`gmail.send` permission only; `docs/architecture.md` section 10). No extra cost (rule 5). The mailbox address lives in `CLAUDE.local.md` only.
 
 ## Google Calendar (the counselor's)
 - **DECIDED (2026-12-02, Nadim): both directions.** With her agreement, the app (1) **reads** her busy times to close them to booking, and (2) **writes** each booking into her calendar. _(Replaces "not in V1" of 2026-10-21 and "write only" of 2026-11-15.)_
 - She still opens her slots herself: her calendar is incomplete (she leaves empty hours for her own work), so it can only close times, never open them.
-- **Condition:** CPF IT marks the app « Interne » in the CPF Google Workspace. Without it, Google access expires every 7 days, and we told the administration we would not switch the feature on (dossier technique).
+- **Condition met (IT, 2026-12-17):** the app is « Interne » in the CPF Google Workspace, with `calendar.freebusy` (read her busy times) and `calendar.events.owned` (write events into calendars she owns). Without « Interne », Google access would expire every 7 days, and we told the administration we would not switch the feature on (dossier technique).
 - **DECIDED (2026-12-03, Nadim):** each event the app writes shows the student's name.
 - Built after the core booking works. Not required for the pilot.
 
 ## Data retention
 - **DECIDED (dossier technique, 2026-12-02):** bookings, topics, late-cancellation reasons and imported timetables are **deleted at the end of the school year**. Name, class and CPF address are kept for the school year. Deletion must happen by itself (rule 5: zero maintenance).
 - **DECIDED (2026-12-03, Nadim):** the end of the school year is the last day of the official calendar (`src/data/schoolCalendar.js`). The calendar of the next year (start, end, holidays, breaks) is added every year.
-- **DECIDED (2026-12-03, Nadim):** class and level must be right for each school year: a Seconde student is in Première the next September. How they are refreshed depends on where they come from (OPEN, see Sign-in and accounts).
+- **DECIDED (2026-12-03, Nadim):** class and level must be right for each school year: a Seconde student is in Première the next September. In the pilot the student picks their class (see Sign-in and accounts), so it is chosen again each year; with IT's units, IT's yearly update carries it.
 
 ## Hosting and accounts
 - **DECIDED (2026-12-02):** the site moves to **Netlify Free** (Vercel's free plan is for personal, non-commercial use). The demo stays at https://cio-cpf.vercel.app, frozen.
@@ -47,10 +48,10 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
   - the live app on Netlify is published **only on purpose**, when a new version is really needed, never automatically on each merge (each publish costs Netlify credits);
   - test versions go on **Vercel pull-request previews**, with fake data only;
   - the frozen demo URL is not touched.
-- **DECIDED (2026-12-02):** a **CPF subdomain** (agreed by CPF IT). The name is still open: the administration rejected « orientation ».
-- **DECIDED (2026-12-02):** database, sign-in and scheduled jobs on **Supabase**. Backups: ask the school to pay for Supabase Pro; fallback: Supabase on CPF servers. No home-built backup.
-- **OPEN:** the Lebanese/European data rule the administration mentioned (where the data may be stored). **Settle it before creating the production database**: a Supabase project's region can't be changed later without moving everything.
-- **OPEN:** which CPF address owns the accounts (Supabase, Netlify, Google Cloud, e-mail). All accounts belong to the CPF, with no bank card.
+- **DECIDED (2026-12-02):** a **CPF subdomain** (agreed by CPF IT). **Name DECIDED (IT, 2026-12-17): `rdv-beyrouth.cpf.edu.lb`**, generic so it stays valid if other services use the app later (« orientation » was rejected). IT creates it once given the Netlify site's `….netlify.app` name.
+- **DECIDED (2026-12-02):** database, sign-in and scheduled jobs on **Supabase**. Backups: ask the school to pay for Supabase Pro; fallback: Supabase on CPF servers. No home-built backup. _(2026-12-17: IT is in contact with Supabase about Pro; not decided. The pilot runs on the free plan.)_
+- **DECIDED (IT, 2026-12-17):** data on a **European, GDPR-compliant server**: the production Supabase project goes in **Frankfurt (eu-central-1)**, like `cio-dev`. (A Supabase project's region can't be changed later without moving everything.)
+- **DECIDED (IT, 2026-12-17):** **one CPF account owns every service** (Supabase, Netlify, Google Cloud); its address is in `CLAUDE.local.md` only. All accounts belong to the CPF, with no bank card. **OPEN:** who holds its password and how the builders get access (asked, no answer yet).
 - **DECIDED (2026-12-05, Nadim):** an alarm that e-mails the maintainers when the app stops working (a "dead man's switch", `docs/architecture.md` section 12), on a free outside service picked at M5 on a CPF account.
 - **DECIDED (2026-12-05, Nadim):** a maintenance switch (a calm message instead of the booking screens, changed without republishing) and a one-page outage plan in the runbook. Built at M5.
 
@@ -111,7 +112,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 - **DECIDED (2026-10-24/26):** automatic messages are signed « La conseillère d'orientation ». « le bureau du CIO » stays when referring to the office.
 - **DECIDED (2026-10-28):** one upcoming booking per student.
 - **DECIDED (2026-10-28):** booking horizon of 2 weeks ahead, i.e. up to today + 14 days (confirmed by Nadim, 2026-12-03).
-- **DECIDED (2026-11-05):** from the start of the school year until the end of the Toussaint break (from the school calendar), only Terminale students can book; then Première and Seconde too. Checked on the day the student books. Première and Seconde students still see the slots, with a kind message. Where the level comes from is **OPEN** (see Sign-in and accounts): there is no student list any more.
+- **DECIDED (2026-11-05):** from the start of the school year until the end of the Toussaint break (from the school calendar), only Terminale students can book; then Première and Seconde too. Checked on the day the student books. Première and Seconde students still see the slots, with a kind message. Where the level comes from: see Sign-in and accounts (picked by the student in the pilot; OPEN for the launch).
 - **DECIDED (2026-10-28):** school holidays and breaks come from the official CPF calendar, kept in `src/data/schoolCalendar.js` and updated every year. Nothing can be opened or booked on them; she can still close a slot that was set before.
 
 ## NOT in V1 (don't build, even partially)
