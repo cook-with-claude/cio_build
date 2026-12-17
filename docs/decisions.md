@@ -2,6 +2,18 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-17: IT's answers to the technical questions
+CPF IT answered our e-mail of the same day in writing (reply to all, administration copied); the follow-up points below were agreed the same day (reported by Nadim).
+- **The app is registered « Interne » in the CPF Google Workspace,** with only the permissions it needs: `openid`, `email`, `profile`, `calendar.freebusy`, plus **`calendar.events.owned`** (write bookings into her work calendar) and **`gmail.send`** (agreed in the follow-up). Unblocks the CPF-only sign-in, reading her busy times and writing events (M4b).
+- **E-mails go out from a CPF mailbox** provided by the school (Gmail API option, `docs/architecture.md` section 10). This settles the e-mail service question (rule 5: no extra cost). The mailbox address goes in `CLAUDE.local.md` only.
+- **Data stored on a European, GDPR-compliant server.** The production Supabase project will be in Frankfurt (eu-central-1), like `cio-dev`. Settles the region question.
+- **Class and level:** CPF accounts sit in per-level organizational units, updated before each school year, but IT will set up their use only in a later phase. **For the pilot, students pick their class once from a fixed list** (option c, `docs/architecture.md` 4.2), with IT's permission, as Nadim's fallback of 2026-12-08 required. Replaced by the units before the launch if IT has set them up.
+- **Subdomain: `rdv-beyrouth.cpf.edu.lb`** (IT's suggestion: generic, so it stays valid if other services use the app later). IT creates it once we send the `….netlify.app` name of the site. Replaces "name still open" (« orientation » was rejected).
+- **One CPF account owns every service** (Supabase, Netlify, Google Cloud). Its address is in `CLAUDE.local.md` only (public repo). **Still open:** who holds its password and how the builders get access.
+- **Supabase Pro (25 $/month):** not decided; IT is in contact with Supabase. The pilot runs on the free plan.
+- **After June 2027:** the builders keep maintaining the app; IT may take over once it is stable. This reopens Q8 (production dashboard for IT only): maintenance may need builder access. To settle with Nadim and the school.
+- **The Netlify site moves from M5 to M1** (Nadim): IT needs its `….netlify.app` name to create the subdomain, and production sign-in needs the address. Created without publishing, so no credits. `docs/v1-scope.md` and `docs/roadmap.md` updated to match (Nadim's order).
+
 ## 2026-12-17: cloud build project (night shift)
 - **A claude.ai Project "CIO build" builds V1 at night** (Nadim): a scheduled task at 00:00 Beirut takes the next unblocked step, builds it test-first, runs the reviewer agents, gets CI green and opens a pull request; it never merges, stops at Codex checkpoints, and stops starting work after 06:30. Setup and exact texts: `docs/cloud-project.md`.
 - **The private chat project stays separate and is never connected to the repo** (Nadim), because it holds real names and the repo is public.

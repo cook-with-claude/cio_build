@@ -1,6 +1,6 @@
 # Status: read this first
 
-_Last updated: 2026-12-08 (session 28). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-17 (IT's answers). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
 - **Phase 2: building the real V1.** **M0 done** (2026-12-08; the Netlify site moved to M5). Current milestone: **M1, Sign-in and data** (`docs/roadmap.md`).
@@ -18,21 +18,20 @@ _Last updated: 2026-12-08 (session 28). Rewrite this page at the end of every se
 - **Local lint is blocked on Nadim's PC** by Windows Smart App Control (it blocks oxlint's native file). CI runs lint on every push; nothing to change unless Nadim wants to run it locally.
 
 ## Next tasks, in order
-0. **Nadim:** invite Khaled to `cio-dev` (Supabase dashboard → Organization settings → Team → Invite, role Developer) and to the Vercel team (`CLAUDE.local.md` sent, 2026-12-08). **Add to the IT message:** if they can't say soon where the class comes from, may students pick their class themselves, for the pilot only? (Nadim's fallback, 2026-12-08: only with IT's permission.)
-1. **IT message: on hold until the administration answers** the 2 Dec e-mail and dossiers (Nadim, 2026-12-05). Draft updated 2026-12-05 (kept outside the repo; path in `CLAUDE.local.md`); copy the CPE when sent. If no answer from the administration by **Thu 10 Dec**, a short reminder to the CPE. When it goes out, say plainly that each week of delay on the answers is a week off the pilot; if the pilot uses a volunteer list, add a line about it; and tell IT that resetting the sending mailbox's password would stop the app's e-mails (Gmail option).
+0. **Nadim:** invite Khaled to `cio-dev` (Supabase dashboard → Organization settings → Team → Invite, role Developer) and to the Vercel team (`CLAUDE.local.md` sent, 2026-12-08).
+1. **IT answered (2026-12-17).** Follow-ups: get access to the CPF owner account; then create the Netlify site with it (no publish, so no credits) and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`); tell IT that resetting the sending mailbox's password stops the app's e-mails. `docs/v1-scope.md` and `docs/roadmap.md` updated (Nadim's order); the Netlify site is now an M1 item.
 2. ~~Prepare the questions for IT and the administration~~ (done; the draft covers the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; production dashboard for IT only (Q8, decided); which counselor addresses are real sign-in accounts and who else can open the shared CIO mailboxes; 2–3 fictitious test accounts on the CPF domain; checking that private booking events in her work calendar show only « Occupé » to others). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
 3. **M1 starts:** `.env.example`, `supabase/` folder, CLI and CI database tests, then tables and access rules (Codex #2), then the new cutoff + same-week rule in JS and SQL with shared examples (Codex #4; was task 4), then sign-in and roles (Codex #3). The development project exists (`cio-dev`; it pauses after 7 quiet days, e.g. over Christmas: resume it in the Supabase dashboard).
 
 ## Blockers: waiting on the school
+**IT answered on 2026-12-17** (`docs/decisions.md`): Europe (Frankfurt), « Interne » with the calendar-write and Gmail-send permissions, a CPF sending mailbox, students pick their class for the pilot, subdomain `rdv-beyrouth.cpf.edu.lb`, one CPF owner account. Still waiting:
+
 | Question | Who answers | What it blocks |
 |---|---|---|
-| The Lebanese/European data rule: where may the data be stored? | Administration / IT | Creating the **production** Supabase project (its region can't be changed later) |
-| Where do each student's name, class and level come from without a list? How do we keep staff accounts from booking? | IT (contact in `CLAUDE.local.md`) | Topic list per level, the Terminale rule, the counselor's view of who booked |
-| Which CPF address owns the accounts (Supabase, Netlify, Google Cloud, e-mail)? | IT | Creating the real accounts |
-| Subdomain name (« orientation » was rejected) | Administration | Final URL and the Google sign-in setup for production |
-| Mark the app « Interne » in the CPF Google Workspace | IT | Google sign-in lock, Google Calendar read + write, Gmail sending |
-| Will the school pay for Supabase Pro (backups, and no pausing)? If not, Supabase on CPF servers? | Administration | Backups and a reliable production database before launch |
-| After June 2027: we keep maintaining, or full handover? | Administration | Not blocking; shapes the handover docs |
+| Access to the CPF owner account (who holds the password; address in `CLAUDE.local.md`) | IT | Creating the production Supabase project, the Netlify site (IT needs its `….netlify.app` name to create the subdomain) and the Google Cloud project |
+| Will the school pay for Supabase Pro (backups, and no pausing)? IT is asking Supabase | Administration / IT | Backups before launch (the pilot runs on the free plan) |
+| A simplified version in January: small group for a week, then the whole lycée? | Administration | The pilot date |
+| Production dashboard access, now that the builders maintain the app after June 2027 (Q8) | Nadim + school | Not blocking before the pilot |
 | The rules e-mail (**sent by Nadim after the 2026-12-02 meeting, waiting for her reply**): weekend lists, same-week rule, Calendar read + write, cancelling, her feedback after trying the demo | The counselor | The time logic and the Calendar work |
 
 Building on a **development** database with fake data can start before these are answered.
