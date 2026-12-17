@@ -12,6 +12,7 @@ CPF IT answered our e-mail of the same day in writing (reply to all, administrat
 - **One CPF account owns every service** (Supabase, Netlify, Google Cloud). Its address is in `CLAUDE.local.md` only (public repo). **Still open:** who holds its password and how the builders get access.
 - **Supabase Pro (25 $/month):** not decided; IT is in contact with Supabase. The pilot runs on the free plan.
 - **After June 2027:** the builders keep maintaining the app; IT may take over once it is stable. This reopens Q8 (production dashboard for IT only): maintenance may need builder access. To settle with Nadim and the school.
+- **The Netlify site moves from M5 to M1** (Nadim): IT needs its `….netlify.app` name to create the subdomain, and production sign-in needs the address. Created without publishing, so no credits. `docs/v1-scope.md` and `docs/roadmap.md` updated to match (Nadim's order).
 
 ## 2026-12-17: cloud build project (night shift)
 - **A claude.ai Project "CIO build" builds V1 at night** (Nadim): a scheduled task at 00:00 Beirut takes the next unblocked step, builds it test-first, runs the reviewer agents, gets CI green and opens a pull request; it never merges, stops at Codex checkpoints, and stops starting work after 06:30. Setup and exact texts: `docs/cloud-project.md`.
