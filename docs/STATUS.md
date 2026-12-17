@@ -1,6 +1,6 @@
 # Status: read this first
 
-_Last updated: 2026-12-17 (IT's answers). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-18 (night shift: M1 database setup). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
 - **Phase 2: building the real V1.** **M0 done** (2026-12-08; the Netlify site moved to M5). Current milestone: **M1, Sign-in and data** (`docs/roadmap.md`).
