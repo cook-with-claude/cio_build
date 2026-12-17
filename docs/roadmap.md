@@ -24,7 +24,7 @@ _Last updated: 2026-12-08. Milestones are in order; each ends with a check you c
 **If January gets tight:** the pilot may start with M1–M3, the pilot's e-mails (confirmation, « annulé », late-cancellation notice and « Liste définitive » to her; see below) and the minimum of M5. **Never cut:** the security and privacy checks of M5 before any real student signs in.
 
 ## Minimum pilot (written 2026-12-05, to decide calmly now rather than in a rush in January)
-_Working date: **Mon 4 Jan 2027**, the first day back, until the real date is known (Nadim doesn't know it yet). Move everything below when it is._
+_Working target: **the second half of January 2027** (Nadim, 2026-12-17; replaces Mon 4 Jan, the first day back). The Christmas break goes to M1 and M2. The real date is set with the school; move everything below when it is._
 
 **In the minimum pilot:**
 - M1 complete (sign-in, the counselor accounts, tables and access rules, every booking rule on the server, race test), with Codex checkpoints #2, #3 and #4.

@@ -9,7 +9,7 @@ _Last updated: 2026-12-08 (session 28). Rewrite this page at the end of every se
 - **`main` is protected** (2026-12-05): only through a pull request with green CI and up to date with `main`; no force-push. The `demo-final` tag is frozen by a ruleset. CodeQL scans weekly and on each push.
 - **Technical design merged** (PR #14, 2026-12-04): `docs/architecture.md`. Codex checkpoint #1 done and handled; all choices and questions answered by Nadim.
 - **Use Node 24** (pinned 2026-12-05 in `.nvmrc`; CI, Netlify and Vercel use it): Khaled, check with `node -v`.
-- **Quality audit done** (session 25): new items approved for M2 (help screen for apps' built-in browsers) and M5 ("app stopped" alarm, maintenance switch, outage plan); Node 24 pinned; **minimum pilot** written in `docs/roadmap.md` (working date Mon 4 Jan 2027).
+- **Quality audit done** (session 25): new items approved for M2 (help screen for apps' built-in browsers) and M5 ("app stopped" alarm, maintenance switch, outage plan); Node 24 pinned; **minimum pilot** written in `docs/roadmap.md` (target moved to the second half of January 2027 by Nadim on 2026-12-17).
 - **Development Supabase project created** (Nadim's order, 2026-12-04): `cio-dev`, ref `mjouwweswljgunggnnjs`, Frankfurt (eu-central-1), free plan, in Nadim's personal Supabase org (his `goalzone` project paused to make room). **Fake data only, ever.** The production project will be separate, under a CPF account (IT question 1).
 - **None of the real app is built yet**: the dev database is empty; no sign-in, no e-mails. No Netlify site (now an M5 item). 179 unit tests on the demo code: all pass on Nadim's PC; 1 (the real Pronote PDF sample, kept only on Nadim's PC) is skipped elsewhere, e.g. Khaled's PC and CI.
 - **Khaled's review merged** (PR #19) and **Nadim's decisions on it recorded** (session 27, `docs/decisions.md` 2026-12-08): « Déplacer » out of the pilot (not finished: it moves blindly); approval mode **in** the pilot (decided later the same day); new « Annuler les rendez-vous de la journée » + one-line closure command; her e-mails to one address; her addresses stored before her first sign-in; bookings read through server functions; pilot e-mails and success measures. **The pilot is open to every CPF account** (Nadim, 2026-12-08), so it waits on IT's class answer, or on option c for the pilot only.
@@ -39,4 +39,4 @@ Building on a **development** database with fake data can start before these are
 
 ## Calendar
 - Christmas break: **19 Dec 2026 → 3 Jan 2027** (no school). About 12 school days before it.
-- Pilot: **January 2027**. Launch date: set by the school.
+- Pilot: **second half of January 2027** (Nadim, 2026-12-17). Launch date: set by the school.

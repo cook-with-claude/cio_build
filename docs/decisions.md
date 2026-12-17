@@ -2,6 +2,9 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-17: pilot date
+- **The pilot targets the second half of January 2027** (Nadim; replaces the working date Mon 4 Jan 2027, the first day back). M1 hasn't started and the school's answers aren't in, so the Christmas break goes to M1 and M2. The real date is still set with the school.
+
 ## 2026-12-08: meetings given in person (session 28)
 - **« Ajouter un rendez-vous » is in V1 and in the pilot** (Nadim). Walk-ins stay possible after the launch too, so when she gives a student a time face to face, she records it and nobody can book it online. Replaces "she closes the slot herself" (the pilot briefing, from Khaled's review item 11 / R13).
 - **The student's name is typed by her, optional, short text** (Nadim): not linked to an account, so no e-mail or reminder. Without a name it shows « Rendez-vous en personne ».
