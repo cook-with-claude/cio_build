@@ -22,7 +22,7 @@ Three Claudes work on the project. **The repo (`main`) is the single source of t
 - **A new answer, e-mail or decision goes to Claude Code first.** Once merged, the night shift and the chat both see it.
 - **When something matters in the chat** (a decision, a mail sent, an idea), ask it for a short summary for Claude Code and paste that into a local session. Ideas that wait go to the Parked list in `docs/roadmap.md`.
 - **The chat never writes to the repo.** Real names stay in its own instructions and in `CLAUDE.local.md`. Reading the public repo can't leak anything; only writing could.
-- After a merge that matters, refresh the repo in the chat project's knowledge if it doesn't update by itself.
+- **The chat's copy doesn't update by itself:** after a merge that matters (and before asking the chat about recent news), press **Sync now** in the chat project's knowledge. The night shift needs nothing: it reads GitHub directly.
 
 ## Setup (Nadim, once)
 1. claude.ai/customize/plugins: turn on superpowers, security-guidance, context7.
