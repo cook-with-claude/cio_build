@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-18 · Session 29 (night shift): database setup for M1
+
+**Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-flqhcd`)
+
+**Plan:** STATUS task 3, first step of M1 (`docs/architecture.md` "Build order": set up `supabase/` + CLI + the CI database job). Rules involved: 5 (free tools only), 6 (public repo: names only in `.env.example`, fake data only), 9 (the database tests that will prove every rule start here). No table, no migration, no sign-in yet. Check: `npm test`, `npm run lint`, `npm run build`, `npm run test:db` locally, then CI's new `database` job green.
+
+**Done**
+- Supabase CLI added as a dev tool, pinned at **3.7.0** (approved in the design, choice 14; it ships its own binary for Windows ARM, so it runs on Nadim's Surface).
+- `supabase/` folder: `config.jsonc` (local stack: e-mail sign-in off, anonymous off, Realtime and file storage off, local addresses on the Vite dev server), `migrations/` (empty), `seed.sql` (empty, fake data only), `tests/database/00_setup.test.sql`, a short `README.md`.
+- First database tests (pgTAP, 4): Postgres 17, the Asia/Beirut time zone, and two guards for every future table in `public`: row-level security on, and no direct read for signed-out visitors. Both guards checked to fail on a table made without them.
+- `.env.example` (names only), `npm run db:start / db:reset / test:db / db:stop`, CI job `database`.
+
+**Known issues / notes**
+- The CLI's version 3 writes `supabase/config.jsonc`, not `config.toml` as `docs/architecture.md` says. Same settings, new file format.
+- Google sign-in is not configured yet (sign-in step, Codex #3). Until then nobody can sign in to the local stack.
+- `cio-dev`'s Postgres version not checked (the connector refused the read): to confirm it is 17 before the first `db push`.
+
+---
+
 ## 2026-12-08 · Session 28: meetings given in person
 
 **Who:** Nadim + Claude Code (branch `docs/manual-booking`; docs only, no app code)

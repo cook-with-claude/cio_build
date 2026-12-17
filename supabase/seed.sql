@@ -1,0 +1,3 @@
+-- Fake data for the local and CI database only (loaded by `supabase db reset`).
+-- The repo is public: never put a real student, staff member, e-mail or class here.
+-- Use obviously fake names, e.g. « Élève Test 1 ». Empty until the tables exist.
