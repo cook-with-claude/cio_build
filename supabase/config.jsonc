@@ -12,7 +12,8 @@
     "port": 54321,
     // Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
     // endpoints. `public` and `graphql_public` schemas are included by default.
-    "schemas": ["public", "graphql_public"],
+    // Only public: the GraphQL endpoint is off, the app doesn't use it (docs/architecture.md 6).
+    "schemas": ["public"],
     // Extra schemas to add to the search_path of every request.
     "extra_search_path": ["public", "extensions"],
     // The maximum number of rows returned from a view, table, or stored procedure. Limits payload size
@@ -25,6 +26,9 @@
     // `postgres` are reachable through the Data API roles (`anon`, `authenticated`, `service_role`)
     // without explicit GRANTs, matching the cloud default. Set to `false` to require explicit GRANTs
     // instead. Left unset, a fresh project falls back to `true`.
+    // Left unset on purpose (true, like the hosted projects): a local setting that differs from
+    // cio-dev and production would hide a migration that forgets to revoke. Each migration revokes
+    // these rights itself, and the guards in tests/database/00_setup.test.sql fail if one doesn't.
     // "auto_expose_new_tables": true,
 
     "tls": {

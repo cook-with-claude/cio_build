@@ -1,11 +1,16 @@
 -- Setup checks for the local and CI database (M1, first step).
--- These run before any table exists. They stay useful afterwards:
--- check 3 becomes a guard on every table we add in `public`.
+-- Checks 1-2 describe the database itself. Checks 3-8 are guards: no table,
+-- view or function exists yet, and they fail as soon as a migration adds one
+-- in `public` (the schema the browser can reach) without the locks of
+-- docs/architecture.md section 6.
+-- Supabase gives browser roles access to every new object in `public` by
+-- default, so each migration must revoke it explicitly; these guards catch
+-- one that forgets.
 -- Run with: npm run test:db (needs Docker and a started database).
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(4);
+select plan(8);
 
 -- 1. Same Postgres major version as the one set in supabase/config.jsonc
 --    (db.major_version). A different version can hide behaviour changes.
@@ -16,15 +21,13 @@ select is(
 );
 
 -- 2. Every booking rule is computed in Beirut time
---    (clock_timestamp() at time zone 'Asia/Beirut', architecture section 7).
+--    (clock_timestamp() at time zone 'Asia/Beirut', architecture 7.1).
 select ok(
   exists (select 1 from pg_timezone_names where name = 'Asia/Beirut'),
   'the database knows the Asia/Beirut time zone'
 );
 
--- 3. Guard: every table reachable through the API (schema public) has
---    row-level security switched on. None exist yet; this fails as soon as
---    a migration adds a table in public and forgets to enable it.
+-- 3. Every table in public has row-level security switched on.
 select is_empty(
   $$ select c.relname
        from pg_class c
@@ -35,16 +38,74 @@ select is_empty(
   'every table in public has row-level security enabled'
 );
 
--- 4. Guard: nobody signed out (role anon) can read any table in public
---    directly. Reads go through functions and row-level security only.
+-- 4. A view runs with its owner's rights unless security_invoker is set, and
+--    then skips row-level security: one student could read others' rows.
 select is_empty(
   $$ select c.relname
        from pg_class c
        join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public'
-        and c.relkind in ('r', 'p', 'v', 'm')
-        and has_table_privilege('anon', c.oid, 'select') $$,
-  'the anon role cannot select from any table or view in public'
+        and c.relkind = 'v'
+        and not coalesce('security_invoker=true' = any (c.reloptions)
+                         or 'security_invoker=on' = any (c.reloptions), false) $$,
+  'every view in public runs with the caller''s rights (security_invoker)'
+);
+
+-- 5. Materialized views and foreign tables can't carry row-level security:
+--    none in public.
+select is_empty(
+  $$ select c.relname
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relkind in ('m', 'f') $$,
+  'no materialized view or foreign table in public'
+);
+
+-- 6. Signed-out visitors (role anon) get nothing: no right of any kind on any
+--    table or view in public, including a right on a single column.
+select is_empty(
+  $$ select c.relname
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and (has_table_privilege('anon', c.oid,
+               'select, insert, update, delete, truncate, references, trigger')
+             or has_any_column_privilege('anon', c.oid,
+               'select, insert, update, references')) $$,
+  'the anon role has no right on any table or view in public'
+);
+
+-- 7. Signed-in users never write a table directly: every change goes through
+--    a function that checks the rules (architecture section 6, "Writes").
+select is_empty(
+  $$ select c.relname
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and (has_table_privilege('authenticated', c.oid,
+               'insert, update, delete, truncate')
+             or has_any_column_privilege('authenticated', c.oid,
+               'insert, update')) $$,
+  'the authenticated role cannot write any table or view in public directly'
+);
+
+-- 8. Signed-out visitors can't run any function in public (functions are
+--    revoked from public and anon). Functions installed by an extension are
+--    left out: they aren't ours.
+select is_empty(
+  $$ select p.oid::regprocedure::text
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+        and has_function_privilege('anon', p.oid, 'execute')
+        and not exists (select 1 from pg_depend d
+                         where d.classid = 'pg_proc'::regclass
+                           and d.objid = p.oid
+                           and d.deptype = 'e') $$,
+  'the anon role cannot run any function in public'
 );
 
 select * from finish();
