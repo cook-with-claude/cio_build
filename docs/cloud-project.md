@@ -7,8 +7,22 @@ _Decided by Nadim on 2026-12-17. A claude.ai Project ("CIO build", coordinator +
 - **Night shift:** a scheduled task at 00:00 Beirut (cron `0 22 * * *` UTC in winter; `0 21 * * *` after Lebanon moves to summer time at the end of March) takes the next unblocked step from `docs/STATUS.md`, builds it, reviews it, gets CI green and reports. Deadline 06:30 Beirut so Nadim's morning usage stays free.
 - **Usage:** the night uses 5-hour windows nobody touches, but the weekly limit is shared with all other Claude use. Check Project settings > Usage.
 - **One area, one owner:** local sessions (Nadim, Khaled) never build what a night PR is working on, and the night never takes a step claimed in an open PR or in `docs/STATUS.md`.
-- **Separate from the chat project:** the private planning/e-mail project (with real names) is never connected to this repo; this project gets no uploaded files.
+- **Separate from the chat project:** the private planning/e-mail project (with real names) never writes to this repo; it reads it only (see "One source of truth" below). This project gets no uploaded files.
 - **What threads have:** the repo's `CLAUDE.md`, skills (`.claude/skills`) and agents (`.claude/agents`); plugins turned on at claude.ai/customize/plugins (superpowers, security-guidance, context7). Not: `CLAUDE.local.md`, the repo's hooks and permission rules, `.mcp.json`, LSP plugins.
+
+## One source of truth (Nadim, 2026-12-17)
+Three Claudes work on the project. **The repo (`main`) is the single source of truth**; nobody syncs them by hand.
+
+| Claude | Role | Learns news by |
+|---|---|---|
+| **Claude Code** (local, on Nadim's or Khaled's PC) | The only one that **records** decisions and news (`docs/decisions.md`, `docs/STATUS.md`, scope, roadmap), through a pull request | Nadim or Khaled tells it or pastes it |
+| **Night shift** (this project) | Builds | Reads `main` |
+| **Chat project** (claude.ai, phone; private, with real names) | Drafting desk: e-mails, quick ideas, thinking out loud | Reads the repo, read-only (GitHub added as project knowledge) |
+
+- **A new answer, e-mail or decision goes to Claude Code first.** Once merged, the night shift and the chat both see it.
+- **When something matters in the chat** (a decision, a mail sent, an idea), ask it for a short summary for Claude Code and paste that into a local session. Ideas that wait go to the Parked list in `docs/roadmap.md`.
+- **The chat never writes to the repo.** Real names stay in its own instructions and in `CLAUDE.local.md`. Reading the public repo can't leak anything; only writing could.
+- After a merge that matters, refresh the repo in the chat project's knowledge if it doesn't update by itself.
 
 ## Setup (Nadim, once)
 1. claude.ai/customize/plugins: turn on superpowers, security-guidance, context7.

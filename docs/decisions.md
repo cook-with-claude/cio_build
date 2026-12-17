@@ -2,6 +2,10 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-17: one source of truth for the three Claudes
+- **The repo is the single source of truth** (Nadim). Claude Code (local) is the only one that records decisions and news, through a pull request; the night shift and the chat project read `main`. Details: `docs/cloud-project.md`, "One source of truth".
+- **The chat project reads the repo, read-only** (Nadim; replaces "never connected to the repo" of the same day, below). The risk that rule guarded against was real names flowing *into* the public repo; reading from it carries none. The chat still never writes to the repo.
+
 ## 2026-12-17: IT's answers to the technical questions
 CPF IT answered our e-mail of the same day in writing (reply to all, administration copied); the follow-up points below were agreed the same day (reported by Nadim).
 - **The app is registered « Interne » in the CPF Google Workspace,** with only the permissions it needs: `openid`, `email`, `profile`, `calendar.freebusy`, plus **`calendar.events.owned`** (write bookings into her work calendar) and **`gmail.send`** (agreed in the follow-up). Unblocks the CPF-only sign-in, reading her busy times and writing events (M4b).
@@ -16,7 +20,7 @@ CPF IT answered our e-mail of the same day in writing (reply to all, administrat
 
 ## 2026-12-17: cloud build project (night shift)
 - **A claude.ai Project "CIO build" builds V1 at night** (Nadim): a scheduled task at 00:00 Beirut takes the next unblocked step, builds it test-first, runs the reviewer agents, gets CI green and opens a pull request; it never merges, stops at Codex checkpoints, and stops starting work after 06:30. Setup and exact texts: `docs/cloud-project.md`.
-- **The private chat project stays separate and is never connected to the repo** (Nadim), because it holds real names and the repo is public.
+- **The private chat project stays separate and is never connected to the repo** (Nadim), because it holds real names and the repo is public. _(Changed the same day: it reads the repo, read-only; see "one source of truth" above.)_
 - **Threads may read the development Supabase project but never write to it** (Nadim kept the Supabase connector on); database changes go only through migration files.
 
 ## 2026-12-17: pilot date
