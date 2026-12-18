@@ -734,7 +734,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 9. **Lebanon changing summer time at short notice** (as in 2023) → time-zone data lags, and times could be off by one hour for a few days. Low probability; watch for it.
 10. **Handover in June 2027:**
     - everything in migrations and `supabase/config.jsonc`, a runbook, no settings that exist only in a dashboard;
-    - the yearly calendar update becomes: edit the file → generate → migration → `db push` → deploy. That needs one documented command.
+    - the yearly calendar update becomes: edit the file → generate → migration → `db push` → deploy. The generate step is one command, `npm run gen:reference` (`supabase/README.md`).
 11. **Docker on a Windows ARM PC** may not run the local database → use the development project.
 12. **Supabase Auth keeping more than rule 2's list** (section 15).
 13. **Sign-in failing inside apps' built-in browsers** (Instagram, possibly Pronote and Moodle) → the « open in your browser » screen (4.1), tested from each app at the pilot.
