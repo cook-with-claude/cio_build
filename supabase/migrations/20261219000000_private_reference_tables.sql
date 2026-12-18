@@ -15,6 +15,12 @@ create schema private;
 -- Nobody but the owner (and the server functions it defines) may use it.
 revoke all on schema private from public, anon, authenticated;
 
+-- Postgres lets everyone run a new function by default, and that default can
+-- only be removed for the whole database, not for one schema. So every
+-- migration that adds a function in private must revoke it explicitly
+-- (revoke execute ... from public, anon, authenticated); the database test
+-- 11_reference_data fails on any private function a browser role can run.
+
 -- The official CPF school years (src/data/schoolCalendar.js).
 create table private.school_years (
   name          text primary key check (name ~ '^\d{4}-\d{4}$'),
@@ -35,7 +41,9 @@ create table private.days_off (
   label       text not null check (length(btrim(label)) between 1 and 80),
   source      text not null check (source in ('calendar', 'closure')),
   school_year text references private.school_years (name),
-  check (source <> 'calendar' or school_year is not null)
+  -- A calendar day names its school year; a closure never does, so removing
+  -- an old year from the calendar can't be blocked by a closure.
+  check ((source = 'calendar') = (school_year is not null))
 );
 
 -- The topics a student of each level can pick, in the order shown
@@ -63,11 +71,16 @@ create table private.slot_starts (
   check (period_start < period_end),
   check (start_time >= period_start),
   check (start_time + slot_minutes * interval '1 minute' <= period_end),
-  check (period_start >= time '07:45' and period_end <= time '15:00')
+  check (period_start >= time '07:45' and period_end <= time '15:00'),
+  -- Lunch (11:55-12:25) is never bookable (rule 4).
+  check (start_time + slot_minutes * interval '1 minute' <= time '11:55'
+         or start_time >= time '12:25')
 );
 
 -- Row-level security with no policy: even if a right were granted by mistake
--- later, a browser role would read no row. A second lock behind the schema.
+-- later, a browser role would read no row. A second lock behind the schema,
+-- against the browser roles only: service_role and the owner bypass it, so
+-- server code must not rely on it.
 alter table private.school_years enable row level security;
 alter table private.days_off enable row level security;
 alter table private.topics enable row level security;

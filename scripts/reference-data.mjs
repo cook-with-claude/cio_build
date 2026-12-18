@@ -61,6 +61,11 @@ const clock = (total) => `${String(Math.floor(total / 60)).padStart(2, '0')}:${S
 function checkLabel(label, max, what) {
   if (typeof label !== 'string' || !label.trim()) throw new Error(`${what}: the label is empty`)
   if (label.length > max) throw new Error(`${what}: the label is longer than ${max} characters`)
+  // No $ or \ (the generated test quotes labels inside $$ … $$), no invisible
+  // line or direction characters. None belongs in a French label.
+  if (/[$\\\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(label)) {
+    throw new Error(`${what}: the label contains $, \\ or an invisible character`)
+  }
   return label
 }
 
@@ -88,6 +93,10 @@ function buildYears(years) {
     const toussaint = (year.daysOff ?? []).filter((d) => d.toussaint)
     if (toussaint.length === 0) throw new Error(`School year ${name}: no Toussaint break (mark it toussaint: true)`)
     if (toussaint.length > 1) throw new Error(`School year ${name}: only one Toussaint break per year`)
+    const allSaints = `${firstDay.slice(0, 4)}-11-01`
+    if (!(toussaint[0].from <= allSaints && allSaints <= (toussaint[0].to ?? toussaint[0].from))) {
+      throw new Error(`School year ${name}: the Toussaint break must include ${allSaints}`)
+    }
 
     for (const off of year.daysOff) {
       const from = checkDate(off.from, `School year ${name}, day off`)
@@ -112,6 +121,7 @@ function buildYears(years) {
 
 function buildTopics(topics, topicsByLevel) {
   const labels = new Map(topics.map((t) => [t.id, t.label]))
+  if (labels.size !== topics.length) throw new Error('TOPICS lists the same topic id twice')
   const extra = Object.keys(topicsByLevel).filter((level) => !LEVELS.includes(level))
   if (extra.length) throw new Error(`Unknown level ${extra.join(', ')} (the database knows ${LEVELS.join(', ')})`)
   const rows = []
@@ -135,6 +145,7 @@ function buildTopics(topics, topicsByLevel) {
 function buildSlotStarts(slotLengths, windows, lunch, slotTimes) {
   const rows = []
   for (const length of slotLengths) {
+    if (!Number.isInteger(length) || length <= 0) throw new Error(`Slot length "${length}" is not a whole number of minutes`)
     const fromWindows = []
     for (const w of windows) {
       for (let t = minutes(w.start); t + length <= minutes(w.end); t += length) {
@@ -331,27 +342,41 @@ ${startsQ} $$,
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(11);
 
 ${checks('after the migrations')}
 
--- A sudden closure on a school day, one calendar day changed by hand and one
--- removed by hand; then the import runs again.
+-- A sudden closure on a school day; another on a calendar day off (as if
+-- the closure came first); one calendar day changed by hand; one level's
+-- topics in reverse order; a slot start changed and another removed. Then
+-- the import runs again.
 insert into private.days_off (day, label, source)
   values (date ${sqlString(closureDay)}, 'Fermeture exceptionnelle', 'closure');
-update private.days_off set label = 'Changé à la main' where day = date ${sqlString(changedDay)};
 delete from private.days_off where day = date ${sqlString(removedDay)};
+insert into private.days_off (day, label, source)
+  values (date ${sqlString(removedDay)}, 'Fermeture exceptionnelle', 'closure');
+update private.days_off set label = 'Changé à la main' where day = date ${sqlString(changedDay)};
+update private.topics set position = 100 - position where level = ${sqlString(topics[0].level)};
+update private.slot_starts set period_end = period_end + interval '5 minutes'
+ where slot_minutes = ${slotStarts[0].slotMinutes} and start_time = time ${sqlString(slotStarts[0].start)};
+delete from private.slot_starts
+ where slot_minutes = ${slotStarts.at(-1).slotMinutes} and start_time = time ${sqlString(slotStarts.at(-1).start)};
 
 ${renderSyncSql(data)}
 ${checks('after a second import')}
 select is(
   (select label || ' / ' || source from private.days_off where day = date ${sqlString(closureDay)}),
   'Fermeture exceptionnelle / closure',
-  'a second import keeps a closure'
+  'a second import keeps a closure on a school day'
+);
+select is(
+  (select label || ' / ' || source from private.days_off where day = date ${sqlString(removedDay)}),
+  'Fermeture exceptionnelle / closure',
+  'a second import keeps a closure on a date the calendar also lists'
 );
 select is(
   (select count(*)::int from private.days_off where source = 'closure'),
-  1,
+  2,
   'a second import adds or removes no closure'
 );
 

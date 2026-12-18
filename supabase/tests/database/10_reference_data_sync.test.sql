@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(11);
 
 select set_eq(
   $$ select name, first_day, last_day, toussaint_end from private.school_years $$,
@@ -185,12 +185,21 @@ select set_eq(
   'slot start times match the bell grid in rules.js (after the migrations)'
 );
 
--- A sudden closure on a school day, one calendar day changed by hand and one
--- removed by hand; then the import runs again.
+-- A sudden closure on a school day; another on a calendar day off (as if
+-- the closure came first); one calendar day changed by hand; one level's
+-- topics in reverse order; a slot start changed and another removed. Then
+-- the import runs again.
 insert into private.days_off (day, label, source)
   values (date '2026-09-14', 'Fermeture exceptionnelle', 'closure');
-update private.days_off set label = 'Changé à la main' where day = date '2026-10-24';
 delete from private.days_off where day = date '2027-06-15';
+insert into private.days_off (day, label, source)
+  values (date '2027-06-15', 'Fermeture exceptionnelle', 'closure');
+update private.days_off set label = 'Changé à la main' where day = date '2026-10-24';
+update private.topics set position = 100 - position where level = 'terminale';
+update private.slot_starts set period_end = period_end + interval '5 minutes'
+ where slot_minutes = 15 and start_time = time '07:45';
+delete from private.slot_starts
+ where slot_minutes = 45 and start_time = time '13:35';
 
 -- School years: add or update (stale years are removed after their days off).
 merge into private.school_years as t
@@ -572,11 +581,16 @@ select set_eq(
 select is(
   (select label || ' / ' || source from private.days_off where day = date '2026-09-14'),
   'Fermeture exceptionnelle / closure',
-  'a second import keeps a closure'
+  'a second import keeps a closure on a school day'
+);
+select is(
+  (select label || ' / ' || source from private.days_off where day = date '2027-06-15'),
+  'Fermeture exceptionnelle / closure',
+  'a second import keeps a closure on a date the calendar also lists'
 );
 select is(
   (select count(*)::int from private.days_off where source = 'closure'),
-  1,
+  2,
   'a second import adds or removes no closure'
 );
 

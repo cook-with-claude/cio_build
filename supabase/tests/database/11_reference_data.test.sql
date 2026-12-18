@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(27);
+select plan(33);
 
 -- --- The private schema is closed to the browser -----------------------------
 
@@ -28,6 +28,45 @@ select is_empty(
              or has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
              or has_any_column_privilege('authenticated', c.oid, 'select, insert, update, references')) $$,
   'browser roles have no right on any table in private'
+);
+
+select ok(
+  not has_schema_privilege('service_role', 'private', 'usage')
+  and not has_schema_privilege('authenticator', 'private', 'usage'),
+  'the API''s own roles (service_role, authenticator) cannot use the private schema either'
+);
+
+select is_empty(
+  $$ select p.oid::regprocedure::text
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private'
+        and (has_function_privilege('anon', p.oid, 'execute')
+             or has_function_privilege('authenticated', p.oid, 'execute')) $$,
+  'browser roles cannot run any function in private (each function migration must revoke it)'
+);
+
+select is_empty(
+  $$ select c.relname
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'private'
+        and c.relkind = 'S'
+        and (has_sequence_privilege('anon', c.oid, 'usage, select, update')
+             or has_sequence_privilege('authenticated', c.oid, 'usage, select, update')) $$,
+  'browser roles cannot use any sequence in private'
+);
+
+-- No default privilege hands new objects in private to the browser roles.
+select is_empty(
+  $$ select d.defaclobjtype, a.grantee, a.privilege_type
+       from pg_default_acl d
+       join pg_namespace n on n.oid = d.defaclnamespace
+       cross join lateral aclexplode(d.defaclacl) a
+      where n.nspname = 'private'
+        and (a.grantee = 0
+             or a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated', 'service_role', 'authenticator'))) $$,
+  'default privileges in private give nothing to public or the API roles'
 );
 
 select is_empty(
@@ -155,6 +194,12 @@ select throws_ok(
 );
 
 select throws_ok(
+  $$ insert into private.slot_starts values (15, '11:55', '11:55', '12:25') $$,
+  '23514', null,
+  'a slot at lunch is refused, even inside a made-up period'
+);
+
+select throws_ok(
   $$ insert into private.slot_starts values (10, '07:45', '07:45', '08:40') $$,
   '23514', null,
   'a slot length she cannot pick is refused'
@@ -176,6 +221,13 @@ select throws_ok(
   $$ insert into private.days_off (day, label, source) values ('2027-01-12', 'X', 'calendar') $$,
   '23514', null,
   'a calendar day off must name its school year'
+);
+
+select throws_ok(
+  $$ insert into private.days_off (day, label, source, school_year)
+     values ('2027-01-12', 'Fermeture', 'closure', '2026-2027') $$,
+  '23514', null,
+  'a closure names no school year (so an old year can always be removed)'
 );
 
 select throws_ok(

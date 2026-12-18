@@ -112,6 +112,27 @@ test('refuses two Toussaint breaks in one year', () => {
   assert.throws(() => buildReferenceData(input({ years: [two] })), /2030-2031.*one Toussaint/)
 })
 
+test('refuses a Toussaint break that does not include 1 November', () => {
+  const wrong = year({
+    daysOff: [{ from: '2030-12-21', to: '2031-01-05', label: 'Vacances de Noël', toussaint: true }],
+  })
+  assert.throws(() => buildReferenceData(input({ years: [wrong] })), /2030-2031.*2030-11-01/)
+})
+
+test('refuses a label with $, \\ or an invisible character', () => {
+  for (const label of ['Fête $$', 'a\\b', 'Noël\u2028', '\u202eNoël']) {
+    const bad = year({ daysOff: [...year().daysOff, { from: '2031-03-03', label }] })
+    assert.throws(() => buildReferenceData(input({ years: [bad] })), /2031-03-03.*invisible/)
+  }
+})
+
+test('refuses the same topic id twice in TOPICS, and a slot length that is not whole minutes', () => {
+  const topics = [...input().topics, { id: 'autre', label: 'Autre encore' }]
+  assert.throws(() => buildReferenceData(input({ topics })), /same topic id twice/)
+  assert.throws(() => buildReferenceData(input({ slotLengths: ['25'] })), /whole number/)
+  assert.throws(() => buildReferenceData(input({ slotLengths: [12.5] })), /whole number/)
+})
+
 test('refuses impossible or badly written dates', () => {
   assert.throws(() => buildReferenceData(input({ years: [year({ firstDay: '2030-02-30' })] })), /2030-02-30/)
   assert.throws(() => buildReferenceData(input({ years: [year({ lastDay: '27/06/2031' })] })), /27\/06\/2031/)
