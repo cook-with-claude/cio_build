@@ -69,7 +69,7 @@ There is no server of our own to run or update. The browser talks only to Netlif
    - **Database:** every function and policy also requires a row in `public.profiles`. The trigger that creates it **checks the domain again on its own** (so lock 3 still holds if the hook was never switched on in a project), and every role check repeats it.
    - Domain checks are an **exact match** on the part after the `@` (lowercase) and on Google's `hd` value, never "ends with".
    - A test signs in with a non-CPF Google account on the development project and must be refused.
-3. Only Google sign-in is switched on. E-mail/password, magic links and anonymous sign-in are off, written in `supabase/config.toml` (versioned, not clicked in a dashboard; secrets in it are read from environment variables). Sign-in uses the PKCE flow, and production allows only exact redirect addresses (no wildcards).
+3. Only Google sign-in is switched on. E-mail/password, magic links and anonymous sign-in are off, written in `supabase/config.jsonc` (versioned, not clicked in a dashboard; secrets in it are read from environment variables). Sign-in uses the PKCE flow, and production allows only exact redirect addresses (no wildcards).
 4. **Nobody can change their account's address.** Changing the e-mail would skip the hook. Block it with a trigger on `auth.users`, and test it (to check at M1: how Supabase behaves when e-mail sign-in is off).
 5. **Sessions:** `supabase-js` keeps the session in the browser (short-lived access token, refreshed automatically). By default a session never ends, which is risky on shared school computers or her laptop during walk-ins. **[PROPOSAL]** an inactivity sign-out (which plan offers it: to check), and a « Se déconnecter » control. That is a new screen element, so Nadim approves where it goes.
 6. **Apps' built-in browsers (approved by Nadim, 2026-12-05, built at M2).** Google refuses to sign anyone in inside an app's own built-in browser (a "webview": Instagram, possibly the Pronote, Moodle or WhatsApp apps), and shows "Error 403: disallowed_useragent". The launch puts the link in exactly those places.
@@ -513,7 +513,7 @@ Her e-mails go to **one** address, `counselor_notify_email` (4.3), not to every 
 | Development (cloud) | Supabase Free project | Vercel pull-request previews (decided 2026-12-03) | fake | trying features; what Nadim and Khaled click |
 | Production | Supabase project in the region the school approves (**blocked**) | Netlify site on the CPF subdomain | real | pilot and launch |
 
-- **Migrations** live in `supabase/migrations/` and go through the Supabase CLI. CI builds a fresh database from them on every push. They are applied to development or production with `supabase db push` only on Nadim's order (CLAUDE.md), never by hand in a dashboard. Auth settings live in `supabase/config.toml`.
+- **Migrations** live in `supabase/migrations/` and go through the Supabase CLI. CI builds a fresh database from them on every push. They are applied to development or production with `supabase db push --remote` only on Nadim's order (CLAUDE.md), never by hand in a dashboard. Auth settings live in `supabase/config.jsonc`.
 
 **Where each secret lives:**
 
@@ -703,7 +703,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 8. **IT slow to mark the app « Interne »** → no Calendar in the pilot (already accepted in the roadmap), and lock 1 of sign-in missing (locks 2 and 3 still hold).
 9. **Lebanon changing summer time at short notice** (as in 2023) → time-zone data lags, and times could be off by one hour for a few days. Low probability; watch for it.
 10. **Handover in June 2027:**
-    - everything in migrations and `config.toml`, a runbook, no settings that exist only in a dashboard;
+    - everything in migrations and `supabase/config.jsonc`, a runbook, no settings that exist only in a dashboard;
     - the yearly calendar update becomes: edit the file → generate → migration → `db push` → deploy. That needs one documented command.
 11. **Docker on a Windows ARM PC** may not run the local database → use the development project.
 12. **Supabase Auth keeping more than rule 2's list** (section 15).

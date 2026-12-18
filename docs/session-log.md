@@ -4,7 +4,7 @@
 
 ---
 
-## 2026-12-18 · Session 29: the proviseur's go, the counselor's answers
+## 2026-12-18 · Session 30: the proviseur's go, the counselor's answers
 
 **Who:** Nadim + Claude Code (branch `docs/counselor-answers-2026-12-18`; docs only, no app code)
 
@@ -12,7 +12,7 @@
 - Read the proviseur's go and the counselor's two e-mails (her answers to the rules e-mail). Recorded in `docs/decisions.md` and `docs/STATUS.md` (with a hold on the tables, time functions and approval logic until the design is updated).
 - Drafted Nadim's reply to the counselor (in the chat, not in the repo: it names her).
 
-**Impact on the design (to apply when Nadim says go)**
+**Impact on the design (applied later the same session)**
 - **Auto-accept at the cutoff** (biggest). `architecture.md`: `effective_status()` (a pending request on a locked day reads as confirmed, not refused), tick step 1 (accept + « confirmé » e-mail, `auto_declined` becomes `auto_accepted`), the one-booking check, `cancel_my_booking` (such a booking now needs the late-cancellation reason), `answer_request` / refusing afterwards (simplest: reuse her « Annuler » with a kind e-mail), her « Liste définitive » card, the e-mail list (10), tests R9 and section 14. `v1-scope.md` item 5, `rules.md` if it names the decline. Demo store: `cutoffSummary`. Codex #2 and #4.
 - **Cutoff 13:35** (confirmed by her the same day). Allowed values: add 13:35 (schema `cutoff_time` check, `SettingsSheet.jsx`), default 13:35, list at 13:40; « 15:00 / 15:05 » in `rules.md` rule 4, `v1-scope.md`, `CLAUDE.md`, `architecture.md` 7.3 and the 14:59/15:00/15:01 tests. Codex #4.
 - **7:45 closed by default, like protected time; she can open it.** « Ouvrir la journée » makes 7:45 protected instead of open; small rule in `rules.md`/`v1-scope.md` and `set_cell`/`open_day`.
@@ -22,6 +22,31 @@
 **Later the same session:** her follow-up answers (13:35; 7:45 protected by default; Calendar busy/free OK; longer appointments) and Nadim's design for longer appointments (next slot stays bookable; unanswered → 25 min). All applied to rules, scope, roadmap, `CLAUDE.md` and the design (`architecture.md`: `auto_accepted`, `long_reason` / `long_status` / `part_of`, `accept_long`, new tests). Then Nadim added honest friction: a link to one screen with a required reason (fixed list, « Autre » ≤ 30 characters, « N'écrivez rien de personnel »); rule 2 updated. `npm test`: 179/179. **Codex checkpoint #2 + #4 pending** on these changes.
 
 **Decisions:** see `docs/decisions.md`, 2026-12-18.
+- **Night shift (Nadim):** PR #33 merged. `npm install` works on Nadim's PC, but Smart App Control blocks `supabase.exe` (like oxlint): the database tests run in CI and the cloud only. [PROPOSAL] approved: `docs/cloud-project.md` step 7 asks for merge checks, not a second local review. Parked for M2: 2–3 independent night pull requests.
+
+---
+
+## 2026-12-18 · Session 29 (night shift): database setup for M1
+
+**Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-flqhcd`)
+
+**Plan:** STATUS task 3, first step of M1 (`docs/architecture.md` "Build order": set up `supabase/` + CLI + the CI database job). Rules involved: 5 (free tools only), 6 (public repo: names only in `.env.example`, fake data only), 9 (the database tests that will prove every rule start here). No table, no migration, no sign-in yet. Check: `npm test`, `npm run lint`, `npm run build`, `npm run test:db` locally, then CI's new `database` job green.
+
+**Done**
+- Supabase CLI added as a dev tool, pinned at **3.7.0** (approved in the design, choice 14; it ships its own binary for Windows ARM, so it runs on Nadim's Surface).
+- `supabase/` folder: `config.jsonc` (local stack: e-mail sign-in off, anonymous off, Realtime and file storage off, local addresses on the Vite dev server), `migrations/` (empty), `seed.sql` (empty, fake data only), `tests/database/00_setup.test.sql`, a short `README.md`.
+- First database tests (pgTAP, 8): Postgres 17, the Asia/Beirut time zone, and six guards on everything later added to `public` (what the browser can reach): row-level security on every table; views run with the caller's rights; no materialized views or foreign tables; signed-out visitors get no right at all (column rights included) and can't run any function; signed-in users never write a table directly. Each guard checked to fail on an object made without its lock, and to pass on a correctly locked one.
+- GraphQL endpoint off locally (`api.schemas` = public only; architecture 6). Checked on the running local stack: no sign-in method is on, an e-mail sign-up is refused (`email_provider_disabled`).
+- `.env.example` (names only), `npm run db:start / db:reset / test:db / db:stop`, CI job `database`.
+- `docs/architecture.md`: `config.toml` → `config.jsonc` (3 places), and `db push --remote` (CLI 3 pushes to the local database without it).
+- Reviews: `code-reviewer` and `security-privacy-auditor`, nothing blocking. Fixed: guards widened (column rights, writes, views, functions), `.gitkeep` in `migrations/`, README warnings on `--remote` and `config push`. Not taken: switching off Supabase's automatic access to new tables only locally (`auto_expose_new_tables`), because cio-dev and production keep it on; a local-only switch would hide a migration that forgets to revoke. Migrations revoke it themselves, and the guards check it.
+
+**Known issues / notes**
+- The CLI's version 3 writes `supabase/config.jsonc`, not `config.toml` as `docs/architecture.md` says. Same settings, new file format.
+- Google sign-in is not configured yet (sign-in step, Codex #3). Until then nobody can sign in to the local stack.
+- The new CI job `database` is not a required check yet: GitHub only requires `check`. Nadim can add it in the `main` ruleset.
+- Local telemetry: the CLI sends anonymous usage data from PCs unless `SUPABASE_TELEMETRY_DISABLED=1` is set (CI sets it).
+- `cio-dev`'s Postgres version not checked (the connector refused the read): to confirm it is 17 before the first `db push`.
 
 ---
 

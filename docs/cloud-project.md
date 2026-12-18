@@ -31,7 +31,7 @@ Three Claudes work on the project. **The repo (`main`) is the single source of t
 4. Project settings > General: coordinator Sonnet 5.5; threads Opus 5.5, high effort. Keep "Continue threads automatically when usage limits reset" on.
 5. Paste the project instructions below.
 6. In the project conversation, ask for the scheduled task (message below).
-7. Each morning: read the report, check Usage after the first nights, have the PR reviewed in a local session before merging.
+7. Each morning: read the report, check Usage after the first nights, then **merge checks** in a local session before merging (Nadim, 2026-12-18; replaces "have the PR reviewed": the thread already ran the reviewer agents, and Codex is the second opinion at checkpoints): CI green, no clash with other open pull requests, still fits the latest decisions, and anything only Nadim's PC can show (e.g. `npm install` after a new dependency).
 
 ## Project instructions
 ```text
