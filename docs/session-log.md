@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-18 · Session 29 (night shift): database setup for M1
+
+**Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-flqhcd`)
+
+**Plan:** STATUS task 3, first step of M1 (`docs/architecture.md` "Build order": set up `supabase/` + CLI + the CI database job). Rules involved: 5 (free tools only), 6 (public repo: names only in `.env.example`, fake data only), 9 (the database tests that will prove every rule start here). No table, no migration, no sign-in yet. Check: `npm test`, `npm run lint`, `npm run build`, `npm run test:db` locally, then CI's new `database` job green.
+
+**Done**
+- Supabase CLI added as a dev tool, pinned at **3.7.0** (approved in the design, choice 14; it ships its own binary for Windows ARM, so it runs on Nadim's Surface).
+- `supabase/` folder: `config.jsonc` (local stack: e-mail sign-in off, anonymous off, Realtime and file storage off, local addresses on the Vite dev server), `migrations/` (empty), `seed.sql` (empty, fake data only), `tests/database/00_setup.test.sql`, a short `README.md`.
+- First database tests (pgTAP, 8): Postgres 17, the Asia/Beirut time zone, and six guards on everything later added to `public` (what the browser can reach): row-level security on every table; views run with the caller's rights; no materialized views or foreign tables; signed-out visitors get no right at all (column rights included) and can't run any function; signed-in users never write a table directly. Each guard checked to fail on an object made without its lock, and to pass on a correctly locked one.
+- GraphQL endpoint off locally (`api.schemas` = public only; architecture 6). Checked on the running local stack: no sign-in method is on, an e-mail sign-up is refused (`email_provider_disabled`).
+- `.env.example` (names only), `npm run db:start / db:reset / test:db / db:stop`, CI job `database`.
+- `docs/architecture.md`: `config.toml` → `config.jsonc` (3 places), and `db push --remote` (CLI 3 pushes to the local database without it).
+- Reviews: `code-reviewer` and `security-privacy-auditor`, nothing blocking. Fixed: guards widened (column rights, writes, views, functions), `.gitkeep` in `migrations/`, README warnings on `--remote` and `config push`. Not taken: switching off Supabase's automatic access to new tables only locally (`auto_expose_new_tables`), because cio-dev and production keep it on; a local-only switch would hide a migration that forgets to revoke. Migrations revoke it themselves, and the guards check it.
+
+**Known issues / notes**
+- The CLI's version 3 writes `supabase/config.jsonc`, not `config.toml` as `docs/architecture.md` says. Same settings, new file format.
+- Google sign-in is not configured yet (sign-in step, Codex #3). Until then nobody can sign in to the local stack.
+- The new CI job `database` is not a required check yet: GitHub only requires `check`. Nadim can add it in the `main` ruleset.
+- Local telemetry: the CLI sends anonymous usage data from PCs unless `SUPABASE_TELEMETRY_DISABLED=1` is set (CI sets it).
+- `cio-dev`'s Postgres version not checked (the connector refused the read): to confirm it is 17 before the first `db push`.
+
+---
+
 ## 2026-12-08 · Session 28: meetings given in person
 
 **Who:** Nadim + Claude Code (branch `docs/manual-booking`; docs only, no app code)
