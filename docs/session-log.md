@@ -19,6 +19,8 @@
 - **Title « RDV au CIO ».** `index.html` and the app header (M2).
 - **Roadmap:** no new milestone. All of it fits M1 (design + server) and M2/M3 (screens), before the pilot. Calendar (M4b): she agreed to busy/free only, no design change. **Longer sessions (new):** a student asks for up to two slots in a row, no extra e-mail for her; design to choose with Nadim.
 
+**Later the same session:** her follow-up answers (13:35; 7:45 protected by default; Calendar busy/free OK; longer appointments) and Nadim's design for longer appointments (next slot stays bookable; unanswered → 25 min). All applied to rules, scope, roadmap, `CLAUDE.md` and the design (`architecture.md`: `auto_accepted`, `want_long` / `long_status` / `part_of`, `accept_long`, new tests). `npm test`: 179/179. **Codex checkpoint #2 + #4 pending** on these changes.
+
 **Decisions:** see `docs/decisions.md`, 2026-12-18.
 
 ---

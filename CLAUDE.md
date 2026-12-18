@@ -41,7 +41,7 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 1. **Golden rule:** zero added work or friction for the counselor or the administration.
 2. **Privacy:** the users are minors. Store only the listed minimum; never session notes; students see only « Disponible » slots and their own booking; data deleted at year end.
 3. **Pronote/Moodle:** no API, scraping or integration. A link only. The student's own exported PDF is fine.
-4. **Time:** Asia/Beirut; school bell grid 7:45–15:00; lunch 11:55–12:25 never bookable; cutoff exactly 2 calendar days before at the cutoff hour (her setting, 15:00 by default; weekends and holidays included); this week's days only bookable before that same hour; horizon today + 14 days; cancelling always possible; official CPF calendar.
+4. **Time:** Asia/Beirut; school bell grid 7:45–15:00; lunch 11:55–12:25 never bookable; cutoff exactly 2 calendar days before at the cutoff hour (her setting, 13:35 by default, the counselor 2026-12-18; weekends and holidays included); this week's days only bookable before that same hour; horizon today + 14 days; cancelling always possible; official CPF calendar.
 5. **No personal costs:** CPF-owned accounts, free tiers unless the school pays. Spend money only on Nadim's order; otherwise [PROPOSAL].
 6. **Public repo:** no secrets, no real student or staff data, mock data included.
 7. **Wording:** French interface, polite, « vous » to the counselor; "CIO" is the office, she is « la conseillère d'orientation »; never frame the problem as her fault.
@@ -90,5 +90,5 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 ## Glossary
 - **CIO**: the counselor's office (« le bureau du CIO »). **CPE**: head of vie scolaire. **Proviseur / censeure**: the school's head and deputy head.
 - **EDT**: emploi du temps (timetable). **Q1/Q2**: the two alternating week types in Pronote.
-- **Créneau**: a bookable slot. **Temps protégé**: time she blocks for her own work. **Liste définitive**: her summary e-mail at cutoff + 5 min. **Heure limite**: the cutoff (15:00 by default).
+- **Créneau**: a bookable slot. **Temps protégé**: time she blocks for her own work. **Liste définitive**: her summary e-mail at cutoff + 5 min. **Heure limite**: the cutoff (13:35 by default).
 - **Toussaint break**: until its end, only Terminale students can book.

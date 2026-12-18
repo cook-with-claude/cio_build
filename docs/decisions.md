@@ -3,7 +3,7 @@
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
 ## 2026-12-18: the proviseur's go, and the counselor's answers to the rules e-mail
-Three e-mails on 2026-12-17/18, right after IT's answers (reported by Nadim). Everything below is accepted by Nadim ("record everything"). **Not yet applied** to `docs/rules.md`, `docs/v1-scope.md`, `docs/architecture.md` or the demo code: Nadim decides when (impact list in the session log, session 29). Until then, **this entry wins** wherever those files disagree.
+Three e-mails on 2026-12-17/18, right after IT's answers (reported by Nadim). Everything below is accepted by Nadim ("record everything"), and applied the same day to `docs/rules.md`, `docs/v1-scope.md`, `docs/architecture.md`, `docs/roadmap.md` and `CLAUDE.md` (Nadim's order). Not yet in the demo code (M1–M3). Codex checkpoints #2 and #4 review the design changes before the first tables.
 - **The proviseur gives his formal agreement to start as soon as possible** (reply to all). Replaces the agreement in principle of 2026-12-02.
 - **Approval mode: on, and an unanswered request is accepted at the cutoff** (the counselor; she may be too busy to answer, and the student shouldn't lose the slot). **She can still refuse it afterwards.** Replaces "declined automatically at the cutoff" (2026-10-24/26) and its « n'a pas pu être validée à temps » message. Approval mode stays in the pilot (2026-12-08). How "refuse afterwards" works (until when, which e-mail) is to be designed; it is a design change for Codex checkpoints #2 and #4.
 - **Weekend lists: yes,** holidays included (the counselor: she uses them to plan her week). Closes the "to confirm" item of 2026-12-02. No change.
@@ -13,7 +13,11 @@ Three e-mails on 2026-12-17/18, right after IT's answers (reported by Nadim). Ev
 - **App title: « RDV au CIO »** (the counselor). Small screen change (rule 8), approved by Nadim.
 - **Booking only 2–3 weeks ahead:** already the rule (today + 14 days). No change; tell her.
 - **The 7:45 slot is closed by default, like protected time, and she can still open it** (the counselor: time to arrive, settle in and launch the day's urgent work).
-- **Longer sessions: a student can ask for a longer appointment, at most two slots in a row (50 min with 25-min slots)** (the counselor, option a: hold the next slot for the same student). **Without more e-mails for her.** How it works (who asks, when, what she does) is to be designed; new V1 scope.
+- **Longer appointments: a student can ask for two slots in a row (50 min with 25-min slots), never more** (the counselor). **No new e-mail for her** (the counselor): the request shows in the app and counts in her existing « requests waiting » e-mail. New V1 scope (Nadim). Details (Nadim):
+  - only when the next slot is open and free and between the same two bells;
+  - **the next slot stays bookable by other students** until she grants the longer time; if another student books it first, the request becomes a normal 25-min one;
+  - she answers « 50 min », « 25 min » or « Refuser »;
+  - **unanswered at the cutoff → accepted at 25 min** (option a: she gives 50 minutes only to students she chose).
 
 ## 2026-12-17: one source of truth for the three Claudes
 - **The repo is the single source of truth** (Nadim). Claude Code (local) is the only one that records decisions and news, through a pull request; the night shift and the chat project read `main`. Details: `docs/cloud-project.md`, "One source of truth".
