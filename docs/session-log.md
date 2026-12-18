@@ -14,10 +14,10 @@
 
 **Impact on the design (to apply when Nadim says go)**
 - **Auto-accept at the cutoff** (biggest). `architecture.md`: `effective_status()` (a pending request on a locked day reads as confirmed, not refused), tick step 1 (accept + « confirmé » e-mail, `auto_declined` becomes `auto_accepted`), the one-booking check, `cancel_my_booking` (such a booking now needs the late-cancellation reason), `answer_request` / refusing afterwards (simplest: reuse her « Annuler » with a kind e-mail), her « Liste définitive » card, the e-mail list (10), tests R9 and section 14. `v1-scope.md` item 5, `rules.md` if it names the decline. Demo store: `cutoffSummary`. Codex #2 and #4.
-- **Cutoff 13:30.** Allowed values: add half hours (schema `cutoff_time` check, `SettingsSheet.jsx`), default 13:30; « 15:00 / 15:05 » in `rules.md` rule 4, `v1-scope.md`, `CLAUDE.md`, `architecture.md` 7.3 and the 14:59/15:00/15:01 tests. Codex #4.
-- **First slot closed.** « Ouvrir la journée » and the week copy skip 7:45; small rule in `rules.md`/`v1-scope.md` and `set_cell`/`open_day`.
+- **Cutoff 13:35** (confirmed by her the same day). Allowed values: add 13:35 (schema `cutoff_time` check, `SettingsSheet.jsx`), default 13:35, list at 13:40; « 15:00 / 15:05 » in `rules.md` rule 4, `v1-scope.md`, `CLAUDE.md`, `architecture.md` 7.3 and the 14:59/15:00/15:01 tests. Codex #4.
+- **7:45 closed by default, like protected time; she can open it.** « Ouvrir la journée » makes 7:45 protected instead of open; small rule in `rules.md`/`v1-scope.md` and `set_cell`/`open_day`.
 - **Title « RDV au CIO ».** `index.html` and the app header (M2).
-- **Roadmap:** no new milestone. All of it fits M1 (design + server) and M2/M3 (screens), before the pilot. Calendar (M4b) and longer sessions wait for her answers.
+- **Roadmap:** no new milestone. All of it fits M1 (design + server) and M2/M3 (screens), before the pilot. Calendar (M4b): she agreed to busy/free only, no design change. **Longer sessions (new):** a student asks for up to two slots in a row, no extra e-mail for her; design to choose with Nadim.
 
 **Decisions:** see `docs/decisions.md`, 2026-12-18.
 
