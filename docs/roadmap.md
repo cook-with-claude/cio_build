@@ -54,7 +54,8 @@ _Working target: **the second half of January 2027** (Nadim, 2026-12-17; replace
 - **Promo video at launch (M7):** short SaaS-style video of how it's used and its benefits, for the CPF Instagram and website. _(Nadim, 2026-11-11)_
 - **Counselor analytics** (after launch), planned with Bklit UI.
 - **Counselor announcements** (after launch).
-- **Double sessions:** how a student could get a longer session without an approval step that adds work for her. _(Open since 2026-11-02)_
+- ~~**Double sessions**~~: decided 2026-12-18 as the longer appointment (`docs/v1-scope.md`, Student side, item 8).
+- **Night shift, more than one step a night (M2):** in M1 every step builds on the previous one, so one pull request a night is right. In M2 the screens are independent: let the night build up to 2–3 small pull requests, each on its own area, none stacked on an unmerged one, stopping at any Codex checkpoint. Change the night shift prompt in `docs/cloud-project.md` and in claude.ai together. _(Nadim, 2026-12-18)_
 - **Full counselor system** (long term, after booking is live and used): per-student session notes in the app, then AI that tracks each student's target universities, deadlines and requirements and reminds her. ⚠️ This conflicts with rule 2 (never store session notes) and with what we promised the administration (« aucune note d'entretien »). It needs a new, written approval from the school and a privacy review first. _(Idea from a startup founder, Nadim 2026-11-28)_
 - **[PROPOSAL] Poppins font** (used on the CPF website). Breaks rule 8 unless Nadim approves.
 - **End-to-end tests** (`npm run e2e` with Playwright as a dev tool): approved in principle by Nadim (2026-12-03), now scheduled in M2. Show him the exact package and version before installing.
