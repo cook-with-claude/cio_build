@@ -4,6 +4,19 @@
 
 ---
 
+## 2026-12-19 · Session 31 (night shift): reference data in the database
+
+**Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-4646ha`)
+
+**Plan:** STATUS task 3, second step of M1 (`docs/architecture.md` "Build order": the reference-data generator). The database gets its own copy of the official calendar, the topic lists and the bell grid, generated from the same JS files the app uses (`schoolCalendar.js`, `topics.js`, `rules.js`), so the two can never disagree (architecture 5 "Private tables" and 14 "Reference data in sync"). Rules involved: 4 (bell grid 7:45–15:00, lunch 11:55–12:25 never bookable, official CPF calendar), 6 (public repo: the calendar is the one public exception; no names), 9 (later functions read these tables instead of trusting the browser).
+- **Changes:** a hand-written migration creates the `private` schema (never reachable from the browser) and four tables: `school_years`, `days_off` (source `calendar` or `closure`), `topics`, `slot_starts` (each start time with its bell period). A generator script (`npm run gen:reference`) writes a migration that fills them, plus a database test that checks the database matches the JS. Re-running it only touches `calendar` rows, so a sudden closure stays.
+- **Not changed:** no screen, no `public` table, no booking rule, no change to `rules.js`, `dates.js`, `topics.js` or `schoolCalendar.js` logic.
+- **Risks:** migrations are permanent once applied to a hosted project; nothing is applied to `cio-dev` (Nadim does that later). Until `private.cancel_day` exists, a calendar update can't cancel bookings on a new holiday: the generated migration refuses to run once a bookings table exists, so the generator must be updated first.
+- **Proof:** JS tests (validation refusals, the generated files are up to date, CI fails otherwise), generated pgTAP sync test, hand-written pgTAP tests on the grid (11:55 and anything crossing a bell or lunch absent, for all five lengths), the private schema closed to browser roles, constraints refusing bad rows, a closure surviving a re-run. Nothing for Nadim to click: no screen changes.
+- **Codex:** these private tables are part of the database schema, so Codex checkpoint #2 reviews them with the main tables (next step). Not a checkpoint on its own.
+
+---
+
 ## 2026-12-18 · Session 30: the proviseur's go, the counselor's answers
 
 **Who:** Nadim + Claude Code (branch `docs/counselor-answers-2026-12-18`; docs only, no app code)
