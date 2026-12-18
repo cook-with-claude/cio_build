@@ -23,6 +23,7 @@
 
 **Decisions:** see `docs/decisions.md`, 2026-12-18.
 - **Night shift (Nadim):** PR #33 merged. `npm install` works on Nadim's PC, but Smart App Control blocks `supabase.exe` (like oxlint): the database tests run in CI and the cloud only. [PROPOSAL] approved: `docs/cloud-project.md` step 7 asks for merge checks, not a second local review. Parked for M2: 2–3 independent night pull requests.
+- **Codex review back** (`docs/reviews/2026-12-18-counselor-answers.md`): 6 blocking + 9 should-fix, all verified and real, none disputed. Fixed in the design: one booking per appointment + `slot_holds` (replaces the `part_of` row), whole-appointment end time and cancelling, a day lock, one shared settlement `private.settle_day`, `accept_long` rules and retries, reason constraints, bell periods, calendar update, tests; stale 15:00 instructions in the definition of done and the 3 reviewer agents. Nadim answered Codex's 4 questions (approval on by default; 25-min weeks only; « Refuser » = extra time only; student e-mail + reminder state the length).
 
 ---
 

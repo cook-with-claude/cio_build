@@ -22,7 +22,7 @@ Why this exists: the person writing the code (Claude) is also the one testing it
 - [ ] Double and triple taps on every button that changes data → exactly one result.
 - [ ] Tapping before the page has loaded; reloading in the middle of an action; back button; two tabs open.
 - [ ] Two students booking the same slot at the same moment → one gets it, the other a kind message.
-- [ ] Around the cutoff (14:59 / 15:00 / 15:01) and at midnight Beirut time.
+- [ ] Around the cutoff (13:34 / 13:35 / 13:36 with the default hour, and around another hour she can choose) and at midnight Beirut time.
 
 ## 5. Privacy and security
 - [ ] Student A can't read or change anything of student B's (tested, not assumed).

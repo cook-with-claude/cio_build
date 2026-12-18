@@ -18,6 +18,7 @@ Three e-mails on 2026-12-17/18, right after IT's answers (reported by Nadim). Ev
   - **the next slot stays bookable by other students** until she grants the longer time; if another student books it first, the request becomes a normal 25-min one;
   - she answers « 50 min », « 25 min » or « Refuser »;
   - **unanswered at the cutoff → accepted at 25 min** (option a: she gives 50 minutes only to students she chose);
+  - **after Codex's review (Nadim, same day):** approval mode is **on by default**; longer appointments only in **weeks of 25-min slots**; with approval mode off, « Refuser » on a confirmed booking declines **only the extra time**; the student gets a short « Votre rendez-vous passe à 50 minutes » e-mail, and the **7:00 reminder states the length**;
   - **friction, honestly** (Nadim): no checkbox, but a discreet link « Besoin d'un rendez-vous plus long ? » to one short screen saying she decides, and a **required reason from a fixed list** (« Plusieurs sujets à aborder », « Dossier de candidature à préparer », « Décision d'orientation importante », « Autre »); with « Autre », **30 characters at most**, under « N'écrivez rien de personnel ». She sees the reason. Rule 2 updated. (Nadim's first idea, a form nobody reads, was dropped: a student could write something serious that nobody sees, and a fake form loses students' trust.)
 
 ## 2026-12-17: one source of truth for the three Claudes
