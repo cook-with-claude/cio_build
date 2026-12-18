@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-12-18 · Session 30: the proviseur's go, the counselor's answers
+
+**Who:** Nadim + Claude Code (branch `docs/counselor-answers-2026-12-18`; docs only, no app code)
+
+**Done**
+- Read the proviseur's go and the counselor's two e-mails (her answers to the rules e-mail). Recorded in `docs/decisions.md` and `docs/STATUS.md` (with a hold on the tables, time functions and approval logic until the design is updated).
+- Drafted Nadim's reply to the counselor (in the chat, not in the repo: it names her).
+
+**Impact on the design (applied later the same session)**
+- **Auto-accept at the cutoff** (biggest). `architecture.md`: `effective_status()` (a pending request on a locked day reads as confirmed, not refused), tick step 1 (accept + « confirmé » e-mail, `auto_declined` becomes `auto_accepted`), the one-booking check, `cancel_my_booking` (such a booking now needs the late-cancellation reason), `answer_request` / refusing afterwards (simplest: reuse her « Annuler » with a kind e-mail), her « Liste définitive » card, the e-mail list (10), tests R9 and section 14. `v1-scope.md` item 5, `rules.md` if it names the decline. Demo store: `cutoffSummary`. Codex #2 and #4.
+- **Cutoff 13:35** (confirmed by her the same day). Allowed values: add 13:35 (schema `cutoff_time` check, `SettingsSheet.jsx`), default 13:35, list at 13:40; « 15:00 / 15:05 » in `rules.md` rule 4, `v1-scope.md`, `CLAUDE.md`, `architecture.md` 7.3 and the 14:59/15:00/15:01 tests. Codex #4.
+- **7:45 closed by default, like protected time; she can open it.** « Ouvrir la journée » makes 7:45 protected instead of open; small rule in `rules.md`/`v1-scope.md` and `set_cell`/`open_day`.
+- **Title « RDV au CIO ».** `index.html` and the app header (M2).
+- **Roadmap:** no new milestone. All of it fits M1 (design + server) and M2/M3 (screens), before the pilot. Calendar (M4b): she agreed to busy/free only, no design change. **Longer sessions (new):** a student asks for up to two slots in a row, no extra e-mail for her; design to choose with Nadim.
+
+**Later the same session:** her follow-up answers (13:35; 7:45 protected by default; Calendar busy/free OK; longer appointments) and Nadim's design for longer appointments (next slot stays bookable; unanswered → 25 min). All applied to rules, scope, roadmap, `CLAUDE.md` and the design (`architecture.md`: `auto_accepted`, `long_reason` / `long_status` / `part_of`, `accept_long`, new tests). Then Nadim added honest friction: a link to one screen with a required reason (fixed list, « Autre » ≤ 30 characters, « N'écrivez rien de personnel »); rule 2 updated. `npm test`: 179/179. **Codex checkpoint #2 + #4 pending** on these changes.
+
+**Decisions:** see `docs/decisions.md`, 2026-12-18.
+- **Night shift (Nadim):** PR #33 merged. `npm install` works on Nadim's PC, but Smart App Control blocks `supabase.exe` (like oxlint): the database tests run in CI and the cloud only. [PROPOSAL] approved: `docs/cloud-project.md` step 7 asks for merge checks, not a second local review. Parked for M2: 2–3 independent night pull requests.
+- **Codex review back** (`docs/reviews/2026-12-18-counselor-answers.md`): 6 blocking + 9 should-fix, all verified and real, none disputed. Fixed in the design: one booking per appointment + `slot_holds` (replaces the `part_of` row), whole-appointment end time and cancelling, a day lock, one shared settlement `private.settle_day`, `accept_long` rules and retries, reason constraints, bell periods, calendar update, tests; stale 15:00 instructions in the definition of done and the 3 reviewer agents. Nadim answered Codex's 4 questions (approval on by default; 25-min weeks only; « Refuser » = extra time only; student e-mail + reminder state the length).
+
+---
+
 ## 2026-12-18 · Session 29 (night shift): database setup for M1
 
 **Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-flqhcd`)
