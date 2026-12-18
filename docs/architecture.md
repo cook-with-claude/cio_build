@@ -164,6 +164,8 @@ public.bookings (
                                        -- replaces auto_declined)
   long_status      text check (long_status in ('requested','granted','dropped')),
                                        -- « rendez-vous plus long » (2026-12-18, section 8): null = not asked
+  long_reason      text check (long_reason in ('plusieurs_sujets','dossier','decision','autre')),
+  long_reason_other text,              -- only with « autre »: 1–30 characters, trimmed, no line breaks (rule 2)
   part_of          uuid references public.bookings on delete cascade,
                                        -- set only on the second half of a granted 50-min appointment: a row
                                        -- on the next slot, same student and status as its main row, so the
@@ -182,6 +184,11 @@ public.bookings (
          and topic_other = btrim(topic_other) and topic_other !~ '[[:cntrl:]]')),
          -- plus: no invisible formatting characters (Unicode "Cf"), checked in book_slot
   check (status not in ('pending','confirmed') or slot_id is not null),
+  check ((long_status is null) = (long_reason is null)),          -- a longer time always has its reason
+  check ((long_reason = 'autre') = (long_reason_other is not null)),
+  check (long_reason_other is null or (char_length(long_reason_other) between 1 and 30
+         and long_reason_other = btrim(long_reason_other) and long_reason_other !~ '[[:cntrl:]]')),
+         -- plus: no invisible formatting characters (Unicode "Cf"), checked in book_slot
   -- in-person meetings (section 8): no account, no request step, no student's own words
   check ((source = 'online') = (student_id is not null)),
   check (source = 'in_person' or topic is not null),
@@ -258,7 +265,7 @@ public.timetables (
 
 **Writes:** none directly. The tables grant no insert, update or delete to browser roles. Every change goes through one of these functions (`security definer`, `set search_path = ''`, callable only by signed-in users, revoked from `public` and `anon`):
 
-- **Student:** `book_slot(slot_id, topic, topic_other, want_long, request_id)`, `cancel_my_booking(booking_id, reason)`, `save_my_timetable(weeks)` (checks the shape and size, sets the current school year), `delete_my_timetable()`.
+- **Student:** `book_slot(slot_id, topic, topic_other, long_reason, long_reason_other, request_id)` (a `long_reason` = the student asks for a longer appointment), `cancel_my_booking(booking_id, reason)`, `save_my_timetable(weeks)` (checks the shape and size, sets the current school year), `delete_my_timetable()`.
 - **Counselor:** `set_cell(date, start, kind)` (kind = open, protected or none: the state she wants, not a toggle, see 8), `open_day(date)`, `close_day(date)`, `cancel_day(date, request_id)` (new, 2026-12-08, see 8), `copy_previous_week(week_start, batch_id)`, `undo_copy(batch_id)`, `update_settings(changes)`, `answer_request(booking_id, answer)` (answer = `accept`, `accept_long` or `refuse`; approval mode, **in the pilot**: Nadim, 2026-12-08; also answers a longer-time request when approval mode is off, 2026-12-18), `cancel_booking(booking_id, close_slot)`, `add_in_person_booking(date, start, name, topic, request_id)` (new, Nadim 2026-12-08, in the pilot, see 8), `move_booking(booking_id, to_slot_id)` (**not in the pilot; not finished**, see 8).
 - **Jobs:** `private.tick()`, run by the scheduler only.
 
@@ -303,7 +310,7 @@ Each function follows the same order: who is calling → lock the rows it will t
 | Late cancellation: a reason from the fixed list; the slot closes; she is told at once | `cancel_my_booking` | |
 | Cancelling always possible until the session starts | `cancel_my_booking` refuses only once the session has started | |
 | Approval mode: requests; **accepted automatically at the cutoff** (**in the pilot**: Nadim, 2026-12-08; accept instead of decline: the counselor, 2026-12-18) | `book_slot`; tick step 1. **A pending request on a locked day counts as confirmed everywhere** (normal length, `auto_accepted`), even before the tick has written it: one function, `private.effective_status(booking)`, is used by every read and every check. `answer_request` no longer applies to it (her refusal afterwards is `cancel_booking`), `cancel_my_booking` treats it as a confirmed booking past the cutoff (late-cancellation reason, notice to her), the one-booking check counts it, reads show it confirmed | |
-| Longer appointment: two slots in a row, between the same bells, only with her yes (2026-12-18) | `book_slot` accepts `want_long` only if the next slot (start = this end) is open, free and inside the same bell period; it **doesn't hold** that slot. `answer_request(…, 'accept_long')` locks the next slot, checks again that it is open and free, writes the `part_of` row on it and sets `granted`; else `long_not_available`. A student booking that next slot first sets the request's `long_status` to `dropped` in the same transaction. At the cutoff a `requested` time reads as `dropped` (effective status) | `book_slot`, `answer_request`, index |
+| Longer appointment: two slots in a row, between the same bells, only with her yes (2026-12-18) | `book_slot` accepts a longer-time request (a `long_reason` from the fixed list; « autre » with 1–30 characters, else `long_reason_invalid`) only if the next slot (start = this end) is open, free and inside the same bell period; it **doesn't hold** that slot. `answer_request(…, 'accept_long')` locks the next slot, checks again that it is open and free, writes the `part_of` row on it and sets `granted`; else `long_not_available`. A student booking that next slot first sets the request's `long_status` to `dropped` in the same transaction. At the cutoff a `requested` time reads as `dropped` (effective status) | `book_slot`, `answer_request`, index |
 | A time she gives in person is never booked online (Nadim, 2026-12-08; **in the pilot**) | `add_in_person_booking` writes a confirmed booking on that cell's slot (creating the slot if the cell was closed); the unique index then refuses any student; the slots' no-overlap rule refuses a second slot on the same time. The student rules (cutoff, same-week, horizon, Terminale, one booking, approval mode, topic per level) don't apply to her; school day, bell grid, lunch, the week's length and "not in the past" do | `add_in_person_booking` + index |
 | Her busy times in Google Calendar close slots (M4b) | open slots overlapping `private.busy_blocks` are not bookable | `list_bookable_slots`, `book_slot` |
 
@@ -335,7 +342,7 @@ private.within_horizon(d date, today date, weeks int) :=
 - The worked examples in `docs/v1-scope.md` (Booking rules) become test cases for both sides. Its "Week after" column was corrected for the horizon on 2026-12-03.
 
 ### 7.4 Error codes (the app maps each to one French sentence)
-`not_signed_in`, `no_profile`, `not_a_student`, `class_unknown`, `slot_not_available` (taken, closed by her, never open, in the past, or in one of her busy times), `day_closed`, `same_week_closed`, `too_far`, `not_school_day`, `one_booking_limit`, `terminale_only`, `topic_invalid`, `other_text_invalid`, `booking_not_found` (doesn't exist, or isn't yours: same answer), `session_started`, `reason_required`, `not_counselor`, `cell_has_booking`, `bad_slot_time`, `long_not_available` (the next slot was taken or closed: her « 50 min » answer fails, the request stays as it was), `too_many_bookings`, `maintenance`, `day_past` (`cancel_day` on a day before today). "Open and free" is checked first, so a protected, taken or unknown slot all give the same `slot_not_available` and reveal nothing.
+`not_signed_in`, `no_profile`, `not_a_student`, `class_unknown`, `slot_not_available` (taken, closed by her, never open, in the past, or in one of her busy times), `day_closed`, `same_week_closed`, `too_far`, `not_school_day`, `one_booking_limit`, `terminale_only`, `topic_invalid`, `other_text_invalid`, `booking_not_found` (doesn't exist, or isn't yours: same answer), `session_started`, `reason_required`, `not_counselor`, `cell_has_booking`, `bad_slot_time`, `long_not_available` (the next slot was taken or closed: her « 50 min » answer fails, the request stays as it was), `too_many_bookings`, `long_reason_invalid`, `maintenance`, `day_past` (`cancel_day` on a day before today). "Open and free" is checked first, so a protected, taken or unknown slot all give the same `slot_not_available` and reveal nothing.
 
 ### 7.5 Two students, double taps, two tabs
 - **Same slot, two students at the same instant:** the unique index lets exactly one commit. The other gets `slot_not_available` (« Ce créneau vient d'être réservé, choisissez-en un autre »). This is the race test of M1.
@@ -648,6 +655,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
   - `cancel_booking` and `cancel_day` on it → cancelled, no student e-mail; `close_day` and `undo_copy` leave it in place; the year-end run deletes it.
 - **Tests for the counselor's answers of 2026-12-18:**
   - automatic acceptance at the cutoff with the tick stopped and running; her `cancel_booking` on it afterwards; the student's late cancellation of it (reason, notice to her);
+  - longer-appointment reason: none, unknown, « autre » empty, 31 characters, a line break or an invisible character → `long_reason_invalid`; a reason without a longer time → refused; she sees it in `counselor_bookings()`, the student in `my_bookings()`; deleted at year end;
   - longer appointment: offered only when the next slot is open, free and between the same bells (refused across 8:40, 11:55, lunch, 15:00, on a protected next slot, on the last slot of a period); the next slot stays in `list_bookable_slots`; another student books it → `dropped`, both commit orders against her `accept_long`; `accept_long` then the student cancels → both rows cancelled, one e-mail; late cancellation closes both slots; unanswered at the cutoff → 25 min; never counted twice in the one-booking check; approval mode off → confirmed at 25 min, longer time still waiting;
   - `open_day` leaves 7:45 protected; `set_cell` opens it; the copy keeps what she had;
   - cutoff 13:35 allowed; 13:30 refused.
@@ -808,4 +816,4 @@ Also applied from both reviews:
 
 Left "to check" in Supabase's docs at M1: e-mail changes, session time limits, audit-log retention, default permissions, overlapping scheduled runs.
 
-**The counselor's answers to the rules e-mail (2026-12-18, `docs/decisions.md`).** Applied in this document: an unanswered request is **accepted** at the cutoff (`auto_accepted` replaces `auto_declined`; effective status, tick step 1, one-booking check, late cancelling, her list, R9 and the 2026-12-08 tests); she refuses afterwards with `cancel_booking`; the cutoff hour 13:35 by default (5, 7.3, 9, 14); `open_day` makes 7:45 protected (8); the **longer appointment** (`want_long`, `long_status`, `part_of`, `accept_long`, `long_not_available`; 5, 6, 7.2, 7.4, 7.5, 8, 10, 14). Google Calendar busy/free only: agreed, no change (11). These change the schema and the booking logic, so **Codex checkpoints #2 and #4** review them before the first tables.
+**The counselor's answers to the rules e-mail (2026-12-18, `docs/decisions.md`).** Applied in this document: an unanswered request is **accepted** at the cutoff (`auto_accepted` replaces `auto_declined`; effective status, tick step 1, one-booking check, late cancelling, her list, R9 and the 2026-12-08 tests); she refuses afterwards with `cancel_booking`; the cutoff hour 13:35 by default (5, 7.3, 9, 14); `open_day` makes 7:45 protected (8); the **longer appointment** (`long_reason` with its fixed list and 30-character « autre », `long_status`, `part_of`, `accept_long`, `long_not_available`, `long_reason_invalid`; 5, 6, 7.2, 7.4, 7.5, 8, 10, 14). Google Calendar busy/free only: agreed, no change (11). These change the schema and the booking logic, so **Codex checkpoints #2 and #4** review them before the first tables.
