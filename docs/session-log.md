@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-18 · Session 29: the proviseur's go, the counselor's answers
+
+**Who:** Nadim + Claude Code (branch `docs/counselor-answers-2026-12-18`; docs only, no app code)
+
+**Done**
+- Read the proviseur's go and the counselor's two e-mails (her answers to the rules e-mail). Recorded in `docs/decisions.md` and `docs/STATUS.md` (with a hold on the tables, time functions and approval logic until the design is updated).
+- Drafted Nadim's reply to the counselor (in the chat, not in the repo: it names her).
+
+**Impact on the design (to apply when Nadim says go)**
+- **Auto-accept at the cutoff** (biggest). `architecture.md`: `effective_status()` (a pending request on a locked day reads as confirmed, not refused), tick step 1 (accept + « confirmé » e-mail, `auto_declined` becomes `auto_accepted`), the one-booking check, `cancel_my_booking` (such a booking now needs the late-cancellation reason), `answer_request` / refusing afterwards (simplest: reuse her « Annuler » with a kind e-mail), her « Liste définitive » card, the e-mail list (10), tests R9 and section 14. `v1-scope.md` item 5, `rules.md` if it names the decline. Demo store: `cutoffSummary`. Codex #2 and #4.
+- **Cutoff 13:30.** Allowed values: add half hours (schema `cutoff_time` check, `SettingsSheet.jsx`), default 13:30; « 15:00 / 15:05 » in `rules.md` rule 4, `v1-scope.md`, `CLAUDE.md`, `architecture.md` 7.3 and the 14:59/15:00/15:01 tests. Codex #4.
+- **First slot closed.** « Ouvrir la journée » and the week copy skip 7:45; small rule in `rules.md`/`v1-scope.md` and `set_cell`/`open_day`.
+- **Title « RDV au CIO ».** `index.html` and the app header (M2).
+- **Roadmap:** no new milestone. All of it fits M1 (design + server) and M2/M3 (screens), before the pilot. Calendar (M4b) and longer sessions wait for her answers.
+
+**Decisions:** see `docs/decisions.md`, 2026-12-18.
+
+---
+
 ## 2026-12-08 · Session 28: meetings given in person
 
 **Who:** Nadim + Claude Code (branch `docs/manual-booking`; docs only, no app code)

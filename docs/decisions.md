@@ -2,6 +2,19 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-18: the proviseur's go, and the counselor's answers to the rules e-mail
+Three e-mails on 2026-12-17/18, right after IT's answers (reported by Nadim). Everything below is accepted by Nadim ("record everything"). **Not yet applied** to `docs/rules.md`, `docs/v1-scope.md`, `docs/architecture.md` or the demo code: Nadim decides when (impact list in the session log, session 29). Until then, **this entry wins** wherever those files disagree.
+- **The proviseur gives his formal agreement to start as soon as possible** (reply to all). Replaces the agreement in principle of 2026-12-02.
+- **Approval mode: on, and an unanswered request is accepted at the cutoff** (the counselor; she may be too busy to answer, and the student shouldn't lose the slot). **She can still refuse it afterwards.** Replaces "declined automatically at the cutoff" (2026-10-24/26) and its « n'a pas pu être validée à temps » message. Approval mode stays in the pilot (2026-12-08). How "refuse afterwards" works (until when, which e-mail) is to be designed; it is a design change for Codex checkpoints #2 and #4.
+- **Weekend lists: yes,** holidays included (the counselor: she uses them to plan her week). Closes the "to confirm" item of 2026-12-02. No change.
+- **Cutoff hour: 13:30 instead of 15:00** (the counselor: she leaves around 15:00; 13:30 is the end of the students' pause méridienne). **To confirm with her:** that it moves the 2-day cutoff and her « Liste définitive » (then at 13:35) as well as the same-week rule, since both follow the one « Heure limite » setting; and 13:30 vs the 13:35 bell. Not an allowed value today (whole hours only, in the demo and in the schema).
+- **Google Calendar: open.** She keeps work and personal events in one calendar and doesn't want it opened to the app. To explain: the app reads only busy/free, never what an event is. Fallback: no reading of her calendar; she blocks time in the app. Not needed for the pilot (M4b).
+- **Cancelling until the session starts (with a reason): yes** (the counselor). No change.
+- **App title: « RDV au CIO »** (the counselor). Small screen change (rule 8), approved by Nadim.
+- **Booking only 2–3 weeks ahead:** already the rule (today + 14 days). No change; tell her.
+- **The first slot of each day stays closed** (the counselor: time to arrive, settle in and launch the day's urgent work). Exact behaviour to settle (the 7:45 slot only; whether she can still open it by hand).
+- **Longer sessions for some students: open.** She finds 25 minutes too short for some students, with one appointment per two weeks. To ask her how she wants to give more time (e.g. hold the next slot for that student). No design yet.
+
 ## 2026-12-17: one source of truth for the three Claudes
 - **The repo is the single source of truth** (Nadim). Claude Code (local) is the only one that records decisions and news, through a pull request; the night shift and the chat project read `main`. Details: `docs/cloud-project.md`, "One source of truth".
 - **The chat project reads the repo, read-only** (Nadim; replaces "never connected to the repo" of the same day, below). The risk that rule guarded against was real names flowing *into* the public repo; reading from it carries none. The chat still never writes to the repo.

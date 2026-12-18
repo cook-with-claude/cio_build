@@ -1,8 +1,9 @@
 # Status: read this first
 
-_Last updated: 2026-12-17 (IT's answers). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-18 (the proviseur's go, the counselor's answers). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
+- **2026-12-18: the proviseur gave his formal go** (start as soon as possible), and **the counselor answered the rules e-mail** (`docs/decisions.md`, 2026-12-18). Two answers change the design: approval mode now **accepts** an unanswered request at the cutoff (she can refuse it afterwards), and the cutoff hour becomes **13:30**. **Hold (night shift included): don't build the tables, the time functions or the approval logic until `docs/architecture.md` has been updated for these** (Nadim decides when). The `supabase/` setup and the reference-data generator are not affected.
 - **Phase 2: building the real V1.** **M0 done** (2026-12-08; the Netlify site moved to M5). Current milestone: **M1, Sign-in and data** (`docs/roadmap.md`).
 - Demo frozen: https://cio-cpf.vercel.app serves the build of the `demo-final` commit itself (`4e4e5f4`, set 2026-12-03); Vercel deploys from `main` are off (`vercel.json`). Never delete that deployment in the Vercel dashboard.
 - Claude Code setup committed and merged (PR #7, CI green).
@@ -32,7 +33,8 @@ _Last updated: 2026-12-17 (IT's answers). Rewrite this page at the end of every 
 | Will the school pay for Supabase Pro (backups, and no pausing)? IT is asking Supabase | Administration / IT | Backups before launch (the pilot runs on the free plan) |
 | A simplified version in January: small group for a week, then the whole lycée? | Administration | The pilot date |
 | Production dashboard access, now that the builders maintain the app after June 2027 (Q8) | Nadim + school | Not blocking before the pilot |
-| The rules e-mail (**sent by Nadim after the 2026-12-02 meeting, waiting for her reply**): weekend lists, same-week rule, Calendar read + write, cancelling, her feedback after trying the demo | The counselor | The time logic and the Calendar work |
+| **Answered 2026-12-18.** Follow-ups (Nadim's reply e-mail): 13:30 for the 2-day cutoff and her list too, or only the same-week rule; 13:30 or 13:35; how to give some students more time; reading her calendar (busy/free only, or not at all) | The counselor | The cutoff hour (Codex #4), longer sessions, Calendar (M4b) |
+| Applying her answers to `docs/rules.md`, `docs/v1-scope.md`, `docs/architecture.md` (auto-accept, 13:30, first slot closed, « RDV au CIO ») | Nadim (when) | The tables (Codex #2) and the time functions (Codex #4) |
 
 Building on a **development** database with fake data can start before these are answered.
 
