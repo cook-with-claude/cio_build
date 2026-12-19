@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(93);
+select plan(113);
 
 -- The commit-time hold check runs at the end of each statement in this file,
 -- so each test shows its own result (a booking and its hold go in together,
@@ -369,6 +369,19 @@ select throws_ok($$
    where email = 'conseillere.test@example.test' $$,
   'P0001', 'counselor_email_locked', 'counselors: a stored address never changes (remove it and add the new one)');
 select throws_ok($$
+  insert into private.counselors (email, user_id) values ('bureau.test@example.test', '00000000-0000-4000-8000-00000000000e') $$,
+  'P0001', 'counselor_email_mismatch', 'counselors: only the account with exactly this address can be linked to it');
+select throws_ok($$
+  insert into private.counselors (email, user_id) values ('eleve.test1@example.test', '00000000-0000-4000-8000-00000000000a') $$,
+  'P0001', 'counselor_has_class', 'counselors: an account with a class can''t be linked before its class is cleared');
+select lives_ok($$
+  insert into public.profiles (id, email, full_name) values ('00000000-0000-4000-8000-00000000000d', 'conseillere.test@example.test', 'Conseillère Test') $$,
+  'profiles: a counselor account has a profile with no class');
+select throws_ok($$
+  update public.profiles set class_name = 'Terminale B', level = 'terminale', class_year = '2026-2027'
+   where id = '00000000-0000-4000-8000-00000000000d' $$,
+  'P0001', 'counselor_has_class', 'profiles: a counselor account never gets a class (so it can never book as a student)');
+select throws_ok($$
   insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'inconnue@example.test') $$,
   '23503', null, 'config: her notification address must be one of the counselor accounts');
 select throws_ok($$
@@ -392,12 +405,54 @@ select throws_ok($$
 select throws_ok($$
   insert into public.timetables (student_id, school_year, weeks)
   values ('00000000-0000-4000-8000-00000000000a', '2026-2027',
-          jsonb_build_object('notes', (select string_agg(md5(i::text), '') from generate_series(1, 200) i))) $$,
+          jsonb_build_object('Q1', (select jsonb_object_agg('p' || i, true) from generate_series(1, 600) i))) $$,
   '23514', null, 'timetables: an oversized grid is refused');
+select throws_ok($$
+  insert into public.timetables (student_id, school_year, weeks)
+  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {"lun": {"p1": "Maths"}}}') $$,
+  '23514', null, 'timetables: a word (a subject) inside the grid is refused');
+select throws_ok($$
+  insert into public.timetables (student_id, school_year, weeks)
+  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {}, "note": true}') $$,
+  '23514', null, 'timetables: anything but the week types Q1 and Q2 at the top is refused');
+select throws_ok($$
+  insert into public.timetables (student_id, school_year, weeks)
+  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {"M. Dupont salle 12": true}}') $$,
+  '23514', null, 'timetables: a key with words in it (a teacher, a room) is refused');
 select lives_ok($$
   insert into public.timetables (student_id, school_year, weeks)
-  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {}, "Q2": {}}') $$,
-  'timetables: a small grid is accepted');
+  values ('00000000-0000-4000-8000-00000000000a', '2026-2027',
+          '{"Q1": {"lun": {"p1": true, "p2": false}, "mar": [1, 2]}, "Q2": {}}') $$,
+  'timetables: a small yes/no grid is accepted');
+
+-- --- Free text: nothing hidden ------------------------------------------------------
+
+select ok(private.is_clean_text('Bourses', 25), 'text: plain words are accepted');
+select ok(private.is_clean_text(E'E\u0301le\u0300ve', 25), 'text: one combining accent per letter is accepted');
+select ok(private.is_clean_text('منحة دراسية', 25), 'text: Arabic is accepted');
+select ok(not private.is_clean_text(E'ab\U000E0041cd', 25), 'text: an invisible tag character is refused');
+select ok(not private.is_clean_text(E'ab\uFE0Fcd', 25), 'text: a variation selector is refused');
+select ok(not private.is_clean_text(E'ab\u3164cd', 25), 'text: a blank filler character is refused');
+select ok(not private.is_clean_text(E'ab\u2800cd', 25), 'text: a braille blank is refused');
+select ok(not private.is_clean_text(E'e\u0301\u0301\u0301', 25), 'text: stacked accents are refused');
+select ok(not private.is_clean_text(E'Bourses\u00A0', 25), 'text: a trailing non-breaking space is refused');
+
+-- --- Deleting: what the year-end deletion will rely on ----------------------------
+
+select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-00000000000b' $$,
+  'deleting: an account can be deleted');
+select ok(
+  not exists (select 1 from public.profiles where id = '00000000-0000-4000-8000-00000000000b')
+  and not exists (select 1 from public.bookings where student_id = '00000000-0000-4000-8000-00000000000b')
+  and not exists (select 1 from public.slot_holds h where h.slot_id in
+                    ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000006',
+                     'a0000000-0000-4000-8000-000000000007', 'a0000000-0000-4000-8000-000000000008')),
+  'deleting: its profile, bookings and holds go with it');
+select lives_ok($$ delete from public.slots where id = 'a0000000-0000-4000-8000-000000000001' $$,
+  'deleting: a slot no appointment holds can be removed');
+select ok(
+  (select slot_id is null and status = 'cancelled' from public.bookings where id = 'b0000000-0000-4000-8000-000000000001'),
+  'deleting: a cancelled booking on that slot stays, without its slot');
 
 -- --- School days (official calendar) -------------------------------------------------
 

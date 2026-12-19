@@ -106,6 +106,8 @@ There is no server of our own to run or update. The browser talks only to Netlif
 
 Two schemas: **`public`** (reachable through the API, row-level security on every table) and **`private`** (not reachable from the browser at all: settings for the server, reference data, job state, the e-mail outbox). Sketch only; the real migrations come in M1.
 
+**Built (night shift, 2026-12-20, `supabase/migrations/20261220000000_main_tables.sql`; Codex #2 pending).** The tables below, with these differences from the sketch, all stricter: the « Autre » check uses `is not distinct from` (with `=`, an empty topic could carry words); free text (« Autre », the typed name, the longer-time words, the name and class on a profile) is checked by the table itself, invisible characters included (`private.is_clean_text`), not only in the functions; a timetable grid holds only `Q1`/`Q2`, short keys and yes/no or numbers, never a string; a counselor row can only be linked to the account with exactly its address, and a counselor account never has a class; a cancellation always says who cancelled, and a late reason only comes from the student; `service_role` gets no right on the `public` tables (server work uses the direct connection, section 6); `calendar_event_id` waits for M4b. The commit-time hold check locks the slots it reads (`for share`), so protecting a slot and booking it at the same moment can't both succeed. Not built yet: the outbox and job tables (M4), `busy_blocks` and `calendar_cleanup` (M4b).
+
 ```sql
 -- One row per signed-in CPF user.
 public.profiles (

@@ -46,6 +46,9 @@ insert into public.timetables (student_id, school_year, weeks) values
 
 insert into private.counselors (email) values ('conseillere.test@example.test');
 
+-- Run the commit-time hold check now, so the fixture above is proven valid.
+set constraints all immediate;
+
 -- --- The full list of browser rights in public ---------------------------------------
 -- Any right not in this list (a forgotten revoke, a grant by mistake, a column
 -- right) fails here. service_role is included: server work uses a direct

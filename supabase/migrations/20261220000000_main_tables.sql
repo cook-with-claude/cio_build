@@ -21,7 +21,8 @@
 
 -- Free text that rule 2 allows (« Autre », a typed name...): 1 to max_chars
 -- characters, no space or line break at either end, no control character and
--- no invisible formatting character (zero-width spaces, direction marks...),
+-- no invisible character (zero-width spaces, direction marks, tag characters,
+-- variation selectors, blank fillers...),
 -- so nothing hidden can be stored. Null means "no text" and passes; whether
 -- text is required is checked separately.
 create function private.is_clean_text(t text, max_chars int)
@@ -34,7 +35,20 @@ as $$
   select char_length(t) between 1 and max_chars
      and t !~ '^[[:space:]\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]'
      and t !~ '[[:space:]\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]$'
-     and t !~ '[\u0001-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]'
+     and t !~ '[\u0001-\u001F\u007F-\u009F\u00AD\u034F\u0600-\u0605\u061C\u06DD\u070F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB\U000110BD\U000110CD\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]'
+     -- at most two combining accents in a row (French needs one): no "stacked" text
+     and t !~ '[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]{3}'
+$$;
+
+-- The Monday of d's week (weeks run Monday-Sunday; architecture 7.3).
+create function private.week_start(d date)
+returns date
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  select d - (extract(isodow from d)::int - 1)
 $$;
 
 -- A school day: Monday to Friday, inside a listed school year, and not a day
@@ -72,12 +86,12 @@ create table public.profiles (
 -- --- public.settings: the counselor's settings, exactly one row ----------------
 create table public.settings (
   id                    boolean primary key default true check (id),
-  slot_minutes          smallint not null default 25 check (slot_minutes in (15, 20, 25, 30, 45)),
+  slot_minutes          int not null default 25 check (slot_minutes in (15, 20, 25, 30, 45)),
   cutoff_time           time not null default '13:35'  -- the counselor, 2026-12-18
                         check (cutoff_time in ('12:00', '13:00', '13:35', '14:00', '15:00', '16:00',
                                                '17:00', '18:00', '19:00', '20:00')),
   approval_mode         boolean not null default true, -- the counselor, 2026-12-18
-  booking_horizon_weeks smallint not null default 2 check (booking_horizon_weeks = 2),  -- a decided rule, not a setting
+  booking_horizon_weeks int not null default 2 check (booking_horizon_weeks = 2),  -- a decided rule, not a setting
   updated_at            timestamptz not null default now()
 );
 insert into public.settings default values;
@@ -134,7 +148,7 @@ begin
     raise exception 'bad_slot_time';
   end if;
 
-  week_monday := new.date - (extract(isodow from new.date)::int - 1);
+  week_monday := private.week_start(new.date);
   if exists (
     select 1 from public.slots o
      where o.date between week_monday and week_monday + 6
@@ -267,8 +281,9 @@ begin
 end
 $$;
 
--- (Named so it runs before bookings_holds_check: same-time triggers run in
--- name order.)
+-- (Normally the hold check runs at commit, long after this. If constraints are
+-- set to immediate, both run at the end of the statement, in name order, so
+-- this one is named to come first.)
 create trigger bookings_free_holds
   after update of status on public.bookings
   for each row
@@ -304,13 +319,17 @@ begin
     return;
   end if;
 
+  -- "for share": a change to the slot (protecting it) waits for this
+  -- booking's commit and then sees its hold, and the other way round.
   select s.* into first
     from public.slot_holds h join public.slots s on s.id = h.slot_id
-   where h.booking_id = p_booking and h.position = 1;
+   where h.booking_id = p_booking and h.position = 1
+     for share of s;
   has_first := found;
   select s.* into second
     from public.slot_holds h join public.slots s on s.id = h.slot_id
-   where h.booking_id = p_booking and h.position = 2;
+   where h.booking_id = p_booking and h.position = 2
+     for share of s;
   has_second := found;
 
   if not has_first
@@ -381,6 +400,24 @@ create constraint trigger slot_holds_check
   deferrable initially deferred
   for each row execute function private.slot_holds_check();
 
+-- A timetable grid holds no words: at most the two week types Q1 and Q2 at the
+-- top, short keys below (days, periods), and only yes/no or numbers as values,
+-- never a string, so no subject, teacher, room or note can be stored (rule 2).
+-- save_my_timetable will check the exact shape; this is the second lock.
+create function private.is_timetable_grid(g jsonb)
+returns boolean
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  select jsonb_typeof(g) = 'object'
+     and octet_length(g::text) <= 4096
+     and g - 'Q1' - 'Q2' = '{}'::jsonb
+     and not jsonb_path_exists(g, '$.** ? (@.type() == "string" || @.type() == "null")')
+     and not jsonb_path_exists(g, '$.** ? (@.type() == "object").keyvalue() ? (!(@.key like_regex "^[A-Za-z0-9_-]{1,12}$"))')
+$$;
+
 -- --- public.timetables: the student's own class / no-class grid ----------------
 -- Only which periods they have class, per week type (rule 2): never the PDF,
 -- subjects, teachers or rooms. save_my_timetable will check the exact shape;
@@ -388,7 +425,7 @@ create constraint trigger slot_holds_check
 create table public.timetables (
   student_id  uuid primary key references public.profiles (id) on delete cascade,
   school_year text not null check (school_year ~ '^\d{4}-\d{4}$'),
-  weeks       jsonb not null check (jsonb_typeof(weeks) = 'object' and octet_length(weeks::text) <= 4096),
+  weeks       jsonb not null check (private.is_timetable_grid(weeks)),
   updated_at  timestamptz not null default now()
 );
 
@@ -411,19 +448,52 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.email <> old.email then
+  if tg_op = 'UPDATE' and new.email <> old.email then
     raise exception 'counselor_email_locked';
   end if;
-  if old.user_id is not null and new.user_id is not null and new.user_id <> old.user_id then
+  if tg_op = 'UPDATE' and old.user_id is not null and new.user_id is not null
+     and new.user_id <> old.user_id then
     raise exception 'counselor_user_id_locked';
+  end if;
+  if new.user_id is not null then
+    -- Only the account with exactly this address can be linked to it.
+    if not exists (select 1 from auth.users u
+                    where u.id = new.user_id and lower(u.email) = new.email) then
+      raise exception 'counselor_email_mismatch';
+    end if;
+    -- Counselor accounts never have a class (the runbook clears it first).
+    if exists (select 1 from public.profiles p
+                where p.id = new.user_id and p.class_name is not null) then
+      raise exception 'counselor_has_class';
+    end if;
   end if;
   return new;
 end
 $$;
 
 create trigger counselors_guard
-  before update on private.counselors
+  before insert or update on private.counselors
   for each row execute function private.counselors_guard();
+
+-- And the other way round: a counselor account's profile never gets a class,
+-- so it can never book as a student (architecture 4.3).
+create function private.profiles_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.class_name is not null
+     and exists (select 1 from private.counselors c where c.user_id = new.id) then
+    raise exception 'counselor_has_class';
+  end if;
+  return new;
+end
+$$;
+
+create trigger profiles_guard
+  before insert or update of class_name on public.profiles
+  for each row execute function private.profiles_guard();
 
 -- The server's settings for this environment, one row, written by the runbook
 -- (the real values never go in the repo). Her e-mails go to one counselor
@@ -516,5 +586,8 @@ revoke execute on function
   private.check_booking_holds(uuid),
   private.bookings_holds_check(),
   private.slot_holds_check(),
-  private.counselors_guard()
+  private.counselors_guard(),
+  private.profiles_guard(),
+  private.week_start(date),
+  private.is_timetable_grid(jsonb)
   from public, anon, authenticated, service_role;
