@@ -1,0 +1,56 @@
+# Keeps the development Supabase project (cio-dev) from pausing.
+#
+# Supabase pauses a free-plan project after about 7 days with too few
+# database requests (e.g. over the Christmas break). Twice a day this asks
+# cio-dev one tiny question: "list the storage buckets". The storage service
+# answers it by reading a table in the database, which counts as activity.
+#
+# It needs, in GitHub > Settings > Secrets and variables > Actions:
+#   - variable CIO_DEV_SUPABASE_URL             (https://<ref>.supabase.co)
+#   - secret   CIO_DEV_SUPABASE_PUBLISHABLE_KEY  (the publishable key)
+# Both are public by design (they are built into the website); they live in
+# GitHub settings only because no key goes in the code (rule 6).
+#
+# If this run turns red, cio-dev is probably already paused: open the
+# Supabase dashboard and click "Resume project". GitHub e-mails the failure.
+#
+# Not for the production project: a paid plan never pauses, and production
+# stays quiet unless the school decides otherwise.
+name: Keep cio-dev awake
+
+on:
+  schedule:
+    - cron: "23 5,17 * * *" # 05:23 and 17:23 UTC (07:23 and 19:23 in Beirut in winter)
+  workflow_dispatch: # "Run workflow" button, to test it by hand
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask cio-dev a tiny question
+        env:
+          SUPABASE_URL: ${{ vars.CIO_DEV_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.CIO_DEV_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Missing CIO_DEV_SUPABASE_URL (variable) or CIO_DEV_SUPABASE_PUBLISHABLE_KEY (secret)."
+            exit 1
+          fi
+          # New keys (sb_publishable_...) go only in the apikey header;
+          # an older anon key (a JWT) also goes in Authorization.
+          auth=()
+          case "$SUPABASE_KEY" in
+            sb_*) ;;
+            *) auth=(-H "Authorization: Bearer $SUPABASE_KEY") ;;
+          esac
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors --max-time 30 \
+            -H "apikey: $SUPABASE_KEY" "${auth[@]}" \
+            "${SUPABASE_URL%/}/storage/v1/bucket")
+          echo "cio-dev answered HTTP $status"
+          if [ "$status" != "200" ]; then
+            echo "::error::cio-dev did not answer normally (HTTP $status). It may be paused: resume it in the Supabase dashboard."
+            exit 1
+          fi
