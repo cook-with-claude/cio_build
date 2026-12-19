@@ -9,6 +9,7 @@ The database side of the CIO booking app (Phase 2). Design: `docs/architecture.m
 | The calendar, topics and bell grid, copied from the app's JS files | `migrations/*_reference_data.sql`, written by `npm run gen:reference` (never by hand) |
 | Database tests (pgTAP) | `tests/database/*.test.sql` |
 | Fake data for local and CI databases | `seed.sql` |
+| Supabase's security and performance checks (the dashboard's Advisors) on the local database; CI fails on any warning | `npm run db:advisors` |
 
 ## Rules
 - **Every database change is a migration file here.** Never by hand in a dashboard.
