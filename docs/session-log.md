@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-19 · Session 32: merges, keep-alive, Supabase quality checks
+
+**Who:** Nadim + Claude Code (local)
+
+**Done**
+- Merged PR #36 (night shift: reference data; not applied to `cio-dev`, waits for Codex #2) and Dependabot PR #35 (9 minor updates, CI green).
+- PR #37 merged: `.github/workflows/keep-cio-dev-awake.yml` pings `cio-dev` twice a day (storage bucket list, publishable key in a GitHub secret, URL in a variable) so the free project doesn't pause over the break. Manual run: green, `cio-dev answered HTTP 200`.
+- Supabase plugin connected to the « CIO CPF » organization (the only one holding `cio-dev`; the claude.ai Supabase connector only sees another organization).
+- CI now runs `npm run db:advisors` (Supabase's Advisors on the throw-away database, red on any warning; runs even if the database tests fail). Proven with a temporary table without RLS: the Advisors reported `rls_disabled_in_public` (ERROR) and failed the step; the table was then removed. Today's only notes are INFO (unindexed foreign key on `private.days_off`; private tables with RLS and no policies, which is intended).
+- Definition of done: Advisors item added. Parked: « Send to cio-dev » button + drift check (after Codex #2), the CLI deprecation of `db advisors`. New `docs/supabase-pro-checklist.md`.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- Khaled gets Supabase (Developer), not Vercel.
+
+**Known issues / notes**
+- Nadim still to do: 2FA on his Supabase and GitHub accounts; invite Khaled to « CIO CPF » as Developer (only the dashboard can invite).
+
+---
+
 ## 2026-12-19 · Session 31 (night shift): reference data in the database
 
 **Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-4646ha`)

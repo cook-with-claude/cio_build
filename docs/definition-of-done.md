@@ -30,6 +30,7 @@ Why this exists: the person writing the code (Claude) is also the one testing it
 - [ ] No secret in the code or in the built site. The service key never reaches the browser.
 - [ ] `npm audit --omit=dev`: no high or critical issue (or explained).
 - [ ] `security-privacy-auditor` ran on anything touching data, sign-in, e-mails or the database: no blocking finding left.
+- [ ] Database changes: CI's `npm run db:advisors` step is green (Supabase's security and performance checks, red on any warning). After a migration reaches `cio-dev` or production, Claude also runs the Advisors there (Supabase plugin, `get_advisors`) and reports what they say.
 
 ## 6. Look and feel (rule 8)
 - [ ] Matches `demo-final` on phone (375 and 390 px) and laptop (1280 px), light and dark.
