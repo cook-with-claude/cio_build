@@ -44,4 +44,6 @@ jobs:
       # Supabase's own checks (the dashboard's Security and Performance
       # Advisors) on the same throw-away database: red on any warning, e.g. a
       # table anyone could read. Info-level notes are shown but don't fail.
-      - run: npm run db:advisors
+      # Runs even when the tests above fail, so both reports show.
+      - if: ${{ !cancelled() }}
+        run: npm run db:advisors
