@@ -2,6 +2,9 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-19: Khaled's access: Supabase yes, Vercel no
+- **Khaled gets `cio-dev` (Supabase, role Developer), not the Vercel team** (Nadim). Vercel only hosts the test previews (the live app is on Netlify), and the free Vercel plan can't add members; Khaled runs the app on his PC (`npm run dev`) and Nadim opens previews. Supabase access is needed because Khaled works on the backend. Replaces "invite Khaled to the Vercel team" (session 27, 2026-12-08).
+
 ## 2026-12-18: the proviseur's go, and the counselor's answers to the rules e-mail
 Three e-mails on 2026-12-17/18, right after IT's answers (reported by Nadim). Everything below is accepted by Nadim ("record everything"), and applied the same day to `docs/rules.md`, `docs/v1-scope.md`, `docs/architecture.md`, `docs/roadmap.md` and `CLAUDE.md` (Nadim's order). Not yet in the demo code (M1–M3). Codex checkpoints #2 and #4 review the design changes before the first tables.
 - **The proviseur gives his formal agreement to start as soon as possible** (reply to all). Replaces the agreement in principle of 2026-12-02.
