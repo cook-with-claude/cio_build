@@ -114,7 +114,7 @@ public.profiles (
   full_name   text not null,
   class_name  text,                     -- OPEN source (4.2)
   level       text check (level in ('terminale','premiere','seconde')),
-  class_year  text,                     -- the school year (e.g. '2026-27') the class was set for;
+  class_year  text,                     -- the school year (e.g. '2026-2027', as in private.school_years) the class was set for;
                                         -- booking needs it to be the current year (9, Codex 2026-12-08)
   created_at  timestamptz not null default now()
 )
@@ -216,7 +216,7 @@ public.slot_holds (
 --   statement, so a cancelled or refused booking never keeps a slot.
 -- + a deferred constraint trigger, checked at commit: every pending/confirmed booking holds position 1 =
 --   its slot_id; a granted one also holds position 2, whose slot starts at that first slot's end, on the
---   same date, in the same bell period (private.slot_starts.period, below), and the booking's end_time is
+--   same date, in the same bell period (private.slot_starts.period_start, below), and the booking's end_time is
 --   that second slot's end; nothing else may hold position 2. The functions do this; the triggers are the
 --   second lock.
 create unique index one_booking_per_request on public.bookings (student_id, request_id);
@@ -230,7 +230,7 @@ create unique index one_in_person_per_request on public.bookings (request_id)
 -- per period and week type (Q1/Q2): no subjects, teachers or rooms (rules.md).
 public.timetables (
   student_id  uuid primary key references public.profiles on delete cascade,
-  school_year text not null,            -- e.g. '2026-27'; a timetable from an earlier year is never used
+  school_year text not null,            -- e.g. '2026-2027'; a timetable from an earlier year is never used
   weeks       jsonb not null,           -- the parsed grid only, never the PDF; size-capped in save_my_timetable
   updated_at  timestamptz not null default now()
 )
@@ -734,7 +734,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 9. **Lebanon changing summer time at short notice** (as in 2023) → time-zone data lags, and times could be off by one hour for a few days. Low probability; watch for it.
 10. **Handover in June 2027:**
     - everything in migrations and `supabase/config.jsonc`, a runbook, no settings that exist only in a dashboard;
-    - the yearly calendar update becomes: edit the file → generate → migration → `db push` → deploy. That needs one documented command.
+    - the yearly calendar update becomes: edit the file → generate → migration → `db push` → deploy. The generate step is one command, `npm run gen:reference` (`supabase/README.md`).
 11. **Docker on a Windows ARM PC** may not run the local database → use the development project.
 12. **Supabase Auth keeping more than rule 2's list** (section 15).
 13. **Sign-in failing inside apps' built-in browsers** (Instagram, possibly Pronote and Moodle) → the « open in your browser » screen (4.1), tested from each app at the pilot.

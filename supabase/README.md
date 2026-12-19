@@ -5,7 +5,8 @@ The database side of the CIO booking app (Phase 2). Design: `docs/architecture.m
 | What | Where |
 |---|---|
 | Local settings for the Supabase stack (sign-in methods, ports, services) | `config.jsonc` |
-| Database changes, one file per change, applied in order | `migrations/` (empty until the first tables) |
+| Database changes, one file per change, applied in order | `migrations/` |
+| The calendar, topics and bell grid, copied from the app's JS files | `migrations/*_reference_data.sql`, written by `npm run gen:reference` (never by hand) |
 | Database tests (pgTAP) | `tests/database/*.test.sql` |
 | Fake data for local and CI databases | `seed.sql` |
 
@@ -15,6 +16,15 @@ The database side of the CIO booking app (Phase 2). Design: `docs/architecture.m
 - **Never run `supabase config push` yet.** It would copy this local file's settings to the hosted project, including sign-in return addresses that point at `localhost` (sign-in there would break). The hosted settings get their own values when sign-in is built.
 - **Fake data only.** The repo is public.
 - **No secrets in `config.jsonc`.** It reads them from environment variables written as `env(NAME)`; their names are in `.env.example` at the root.
+
+## Reference data (calendar, topics, bell grid)
+The database keeps its own copy of the official calendar (`src/data/schoolCalendar.js`), the topic lists (`src/lib/topics.js`) and the bell grid (`src/lib/rules.js`), in the `private` schema. After changing one of those files:
+
+1. `npm run gen:reference`: writes a new `migrations/<timestamp>_reference_data.sql` and rewrites `tests/database/10_reference_data_sync.test.sql`. It refuses a calendar with a missing first day, last day or Toussaint break, overlapping days off, or a bell grid that disagrees with the app.
+2. Commit both files. `npm test` (and CI) fails while they are out of date.
+3. The migration reaches `cio-dev` or production only when Nadim asks.
+
+A sudden closure added later (`source = 'closure'`) is never touched by a new import.
 
 ## Run the database tests on your PC
 Needs Docker Desktop running. From the repo folder:

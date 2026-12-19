@@ -15,6 +15,8 @@
 //   toussaint true on the break that includes la Toussaint (one per year).
 //             Until its last day, only Terminale students can book
 //             (levelBookingBlock in lib/rules.js).
+// Then run `npm run gen:reference` and commit the new migration it writes:
+// the database keeps its own copy of this calendar (supabase/README.md).
 //
 // What counts as a school day (see isSchoolDay in lib/dates.js):
 //   - Monday to Friday, not in daysOff;

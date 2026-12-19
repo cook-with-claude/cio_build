@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-19 · Session 31 (night shift): reference data in the database
+
+**Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-4646ha`)
+
+**Plan:** STATUS task 3, second step of M1 (`docs/architecture.md` "Build order": the reference-data generator). The database gets its own copy of the official calendar, the topic lists and the bell grid, generated from the same JS files the app uses (`schoolCalendar.js`, `topics.js`, `rules.js`), so the two can never disagree (architecture 5 "Private tables" and 14 "Reference data in sync"). Rules involved: 4 (bell grid 7:45–15:00, lunch 11:55–12:25 never bookable, official CPF calendar), 6 (public repo: the calendar is the one public exception; no names), 9 (later functions read these tables instead of trusting the browser).
+- **Changes:** a hand-written migration creates the `private` schema (never reachable from the browser) and four tables: `school_years`, `days_off` (source `calendar` or `closure`), `topics`, `slot_starts` (each start time with its bell period). A generator script (`npm run gen:reference`) writes a migration that fills them, plus a database test that checks the database matches the JS. Re-running it only touches `calendar` rows, so a sudden closure stays.
+- **Not changed:** no screen, no `public` table, no booking rule, no change to `rules.js`, `dates.js`, `topics.js` or `schoolCalendar.js` logic.
+- **Risks:** migrations are permanent once applied to a hosted project; nothing is applied to `cio-dev` (Nadim does that later). Until `private.cancel_day` exists, a calendar update can't cancel bookings on a new holiday: the generated migration refuses to run once a bookings table exists, so the generator must be updated first.
+- **Proof:** JS tests (validation refusals, the generated files are up to date, CI fails otherwise), generated pgTAP sync test, hand-written pgTAP tests on the grid (11:55 and anything crossing a bell or lunch absent, for all five lengths), the private schema closed to browser roles, constraints refusing bad rows, a closure surviving a re-run. Nothing for Nadim to click: no screen changes.
+- **Codex:** these private tables are part of the database schema, so Codex checkpoint #2 reviews them with the main tables (next step). Not a checkpoint on its own.
+
+**Done**
+- `supabase/migrations/20261219000000_private_reference_tables.sql`: the `private` schema (no right for `anon`, `authenticated`, `service_role` or `authenticator`) and `school_years`, `days_off`, `topics`, `slot_starts`, with row-level security as a second lock and checks that refuse a slot crossing its bell, at lunch, outside 7:45–15:00, or of a length she can't pick.
+- `scripts/reference-data.mjs` + `npm run gen:reference`: builds the rows from the JS files, refuses a wrong calendar (missing first/last day, no or two Toussaint breaks, a Toussaint break without 1 November, impossible dates, overlapping years or days off, a day off outside its year, odd characters in a label), unknown or repeated topics, and a bell grid that disagrees with `daySlotTimes()`. Writes `20261219000001_reference_data.sql` (MERGE statements: rerunnable, never touch closures) and the sync test `10_reference_data_sync.test.sql`.
+- Tests: 20 new JS tests (`scripts/reference-data.test.js`, incl. "the committed files are up to date"); 11 generated + 33 hand-written database checks. Checked that they fail on a changed topic, a lunch slot, a closure already present and a private function left runnable; and that the generated migration refuses to run once `public.bookings` exists.
+- Results: `npm test` 199 (198 pass, 1 skipped = private Pronote PDF), lint 0 errors (4 old warnings), build OK, `npm run test:db` 52/52.
+- Reviews: `code-reviewer` and `security-privacy-auditor`, nothing blocking. Fixed: lunch refused by the table itself; closures never name a school year; labels refuse `$`, `\` and invisible characters; whole-number slot lengths; duplicate topic ids; the Toussaint break must include 1 November; tests for the API roles, private functions, sequences and default privileges; a bigger re-import test (closure on a calendar date, topics reordered, a slot changed and removed); `2026-27` → `2026-2027` and `period` → `period_start` in `architecture.md`; STATUS notes below. Not taken: the auditor's per-schema `alter default privileges ... revoke execute`, because Postgres can't remove the "everyone may run new functions" default for one schema only (checked: it is a no-op); instead every function migration must revoke, and a test fails otherwise.
+
+**Known issues / notes**
+- Don't apply these migrations to `cio-dev` before Codex #2.
+- When `bookings` and `private.cancel_day` are built, the generator must call `cancel_day` for new calendar days off (STATUS task 3).
+
+---
+
 ## 2026-12-18 · Session 30: the proviseur's go, the counselor's answers
 
 **Who:** Nadim + Claude Code (branch `docs/counselor-answers-2026-12-18`; docs only, no app code)

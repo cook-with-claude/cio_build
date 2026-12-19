@@ -1,8 +1,8 @@
 -- Setup checks for the local and CI database (M1, first step).
--- Checks 1-2 describe the database itself. Checks 3-8 are guards: no table,
--- view or function exists yet, and they fail as soon as a migration adds one
--- in `public` (the schema the browser can reach) without the locks of
--- docs/architecture.md section 6.
+-- Checks 1-2 describe the database itself. Checks 3-8 are guards on `public`
+-- (the schema the browser can reach): they fail as soon as a migration adds a
+-- table, view or function there without the locks of docs/architecture.md
+-- section 6. The `private` schema has its own checks in 11_reference_data.
 -- Supabase gives browser roles access to every new object in `public` by
 -- default, so each migration must revoke it explicitly; these guards catch
 -- one that forgets.
