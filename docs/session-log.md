@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-20 · Session 33 (night shift): main tables and access rules
+
+**Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-npz70c`)
+
+**Plan:** STATUS task 3, third step of M1 (`docs/architecture.md` 19 "Build order": tables + row-level security + tests, **Codex checkpoint #2**). Rules involved: 2 (store only the listed minimum; free text only where allowed, with its length), 4 (bell grid, lunch, school days only), 6 (fake data only in tests), 9 (the database itself refuses a broken row, even past the functions).
+- **Changes:** one migration with the tables of architecture 5: `public.profiles`, `settings` (one row, 13:35, 25 min, approval on), `slots` (never two at once; a trigger keeps them on the bell grid, on school days, one length per week, and keeps a held slot open), `bookings` (every check constraint in the sketch, plus the request-id indexes), `slot_holds` (one appointment per slot; holds released when a booking stops being active; a check at commit that every active booking holds exactly the right slots), `timetables`; and in `private`: `config`, `counselors`, `days_closed`, `day_cancellations`, plus `private.is_school_day()`. Row-level security on everything. Browser rights: signed-in users may read their own profile, their own timetable and the settings, nothing else; no writes at all (writes come with the functions); signed-out visitors get nothing.
+- **Not in this step:** no function a browser can call (no `book_slot`, `my_bookings`, `my_role`, `list_bookable_slots`…), no sign-in trigger or hook, no counselor read access (they need `is_counselor()`: sign-in and roles step, Codex #3), no time rules (cutoff, same week: Codex #4), no outbox or job tables (M4), no calendar tables (M4b). Nothing is applied to `cio-dev`.
+- **Risks:** once applied to a hosted project, a table can only change through a new migration, so Codex #2 must review before `cio-dev`. The reference-data migration already refuses to re-run once `public.bookings` exists (until the generator calls `private.cancel_day`): unchanged, already in STATUS.
+- **Proof:** pgTAP tests: the forbidden rows straight into the tables (as the owner, past any function); one appointment per slot; holds released on cancel; a broken hold refused at commit; student A sees none of B's rows and can't write anything; signed-out sees nothing; an inventory of every browser right in `public` that fails on anything unexpected. Plus `npm test`, lint, build, Advisors in CI. Nothing for Nadim to click: no screen changes.
+
+---
+
 ## 2026-12-19 · Session 32: merges, keep-alive, Supabase quality checks
 
 **Who:** Nadim + Claude Code (local)
