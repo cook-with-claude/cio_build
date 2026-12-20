@@ -1,0 +1,253 @@
+{
+  "about": [
+    "Shared examples of the student booking rules (docs/architecture.md 14).",
+    "Each group is one moment (`now`: an instant with its UTC offset, read in Beirut time by both sides),",
+    "optional settings (`cutoff`, default 13:35; `horizonWeeks`, default 2) and a student level (default terminale),",
+    "and the answer expected for each day: ok, closed, not-school-day, same-week, too-far or terminale-only.",
+    "src/lib/ruleCases.test.js runs them on src/lib/rules.js; npm run gen:rule-cases writes",
+    "supabase/tests/database/30_rule_cases.test.sql, which runs them on private.booking_block.",
+    "Dates use the real 2026-2027 calendar (src/data/schoolCalendar.js). After editing, run npm run gen:rule-cases."
+  ],
+  "groups": [
+    {
+      "name": "v1-scope table: Monday 10:00",
+      "now": "2027-01-11T10:00:00+02:00",
+      "days": {
+        "2027-01-10": "closed", "2027-01-11": "closed", "2027-01-12": "closed",
+        "2027-01-13": "ok", "2027-01-14": "ok", "2027-01-15": "ok", "2027-01-16": "not-school-day",
+        "2027-01-18": "ok", "2027-01-22": "ok", "2027-01-25": "ok", "2027-01-26": "too-far"
+      }
+    },
+    {
+      "name": "v1-scope table: Monday 21:00",
+      "now": "2027-01-11T21:00:00+02:00",
+      "days": {
+        "2027-01-12": "closed", "2027-01-13": "closed", "2027-01-14": "same-week", "2027-01-15": "same-week",
+        "2027-01-18": "ok", "2027-01-22": "ok", "2027-01-25": "ok", "2027-01-26": "too-far"
+      }
+    },
+    {
+      "name": "v1-scope table: Tuesday 10:00",
+      "now": "2027-01-12T10:00:00+02:00",
+      "days": {
+        "2027-01-13": "closed", "2027-01-14": "ok", "2027-01-15": "ok",
+        "2027-01-18": "ok", "2027-01-22": "ok", "2027-01-25": "ok", "2027-01-26": "ok", "2027-01-27": "too-far"
+      }
+    },
+    {
+      "name": "v1-scope table: Friday 21:00",
+      "now": "2027-01-15T21:00:00+02:00",
+      "days": {
+        "2027-01-15": "closed", "2027-01-18": "ok", "2027-01-19": "ok", "2027-01-22": "ok",
+        "2027-01-25": "ok", "2027-01-29": "ok", "2027-02-01": "too-far"
+      }
+    },
+    {
+      "name": "v1-scope table: Saturday 21:00",
+      "now": "2027-01-16T21:00:00+02:00",
+      "days": {
+        "2027-01-18": "closed", "2027-01-19": "ok", "2027-01-22": "ok",
+        "2027-01-25": "ok", "2027-01-29": "ok", "2027-01-30": "not-school-day", "2027-02-01": "too-far"
+      }
+    },
+    {
+      "name": "v1-scope table: Sunday 21:00",
+      "now": "2027-01-17T21:00:00+02:00",
+      "days": {
+        "2027-01-18": "closed", "2027-01-19": "closed", "2027-01-20": "ok", "2027-01-22": "ok",
+        "2027-01-29": "ok", "2027-02-01": "too-far"
+      }
+    },
+    {
+      "name": "default hour: Monday 13:34",
+      "now": "2027-01-11T13:34:00+02:00",
+      "days": { "2027-01-13": "ok", "2027-01-14": "ok", "2027-01-18": "ok" }
+    },
+    {
+      "name": "default hour: Monday 13:34:59",
+      "now": "2027-01-11T13:34:59+02:00",
+      "days": { "2027-01-13": "ok", "2027-01-14": "ok" }
+    },
+    {
+      "name": "default hour: Monday 13:35",
+      "now": "2027-01-11T13:35:00+02:00",
+      "days": { "2027-01-13": "closed", "2027-01-14": "same-week", "2027-01-18": "ok" }
+    },
+    {
+      "name": "default hour: Monday 13:36",
+      "now": "2027-01-11T13:36:00+02:00",
+      "days": { "2027-01-13": "closed", "2027-01-14": "same-week", "2027-01-15": "same-week", "2027-01-18": "ok" }
+    },
+    {
+      "name": "default hour: Monday 14:00",
+      "now": "2027-01-11T14:00:00+02:00",
+      "days": { "2027-01-14": "same-week" }
+    },
+    {
+      "name": "hour set to 15:00: Monday 14:00",
+      "now": "2027-01-11T14:00:00+02:00",
+      "cutoff": "15:00",
+      "days": { "2027-01-13": "ok", "2027-01-14": "ok" }
+    },
+    {
+      "name": "hour set to 15:00: Monday 14:59",
+      "now": "2027-01-11T14:59:00+02:00",
+      "cutoff": "15:00",
+      "days": { "2027-01-13": "ok", "2027-01-14": "ok" }
+    },
+    {
+      "name": "hour set to 15:00: Monday 15:00",
+      "now": "2027-01-11T15:00:00+02:00",
+      "cutoff": "15:00",
+      "days": { "2027-01-13": "closed", "2027-01-14": "same-week", "2027-01-18": "ok" }
+    },
+    {
+      "name": "hour set to 15:00: Monday 15:01",
+      "now": "2027-01-11T15:01:00+02:00",
+      "cutoff": "15:00",
+      "days": { "2027-01-13": "closed", "2027-01-14": "same-week" }
+    },
+    {
+      "name": "hour set to 12:00: Monday 11:59",
+      "now": "2027-01-11T11:59:00+02:00",
+      "cutoff": "12:00",
+      "days": { "2027-01-13": "ok", "2027-01-14": "ok" }
+    },
+    {
+      "name": "hour set to 12:00: Monday 12:00",
+      "now": "2027-01-11T12:00:00+02:00",
+      "cutoff": "12:00",
+      "days": { "2027-01-13": "closed", "2027-01-14": "same-week" }
+    },
+    {
+      "name": "hour set to 20:00: Saturday 19:59",
+      "now": "2027-01-16T19:59:00+02:00",
+      "cutoff": "20:00",
+      "days": { "2027-01-18": "ok" }
+    },
+    {
+      "name": "hour set to 20:00: Saturday 20:00",
+      "now": "2027-01-16T20:00:00+02:00",
+      "cutoff": "20:00",
+      "days": { "2027-01-18": "closed", "2027-01-19": "ok" }
+    },
+    {
+      "name": "midnight: Sunday 23:59:59 (given in UTC)",
+      "now": "2027-01-17T21:59:59Z",
+      "days": { "2027-01-18": "closed", "2027-01-19": "closed", "2027-01-20": "ok", "2027-01-21": "ok" }
+    },
+    {
+      "name": "midnight: Monday 00:00 (given in UTC)",
+      "now": "2027-01-17T22:00:00Z",
+      "days": { "2027-01-18": "closed", "2027-01-19": "closed", "2027-01-20": "ok", "2027-01-21": "ok" }
+    },
+    {
+      "name": "summer time starts (Sunday 28 March 2027): 13:34 Beirut is 10:34 UTC",
+      "now": "2027-03-28T10:34:00Z",
+      "days": { "2027-03-29": "closed", "2027-03-30": "ok", "2027-03-31": "ok" }
+    },
+    {
+      "name": "summer time starts (Sunday 28 March 2027): 13:35 Beirut is 10:35 UTC",
+      "now": "2027-03-28T10:35:00Z",
+      "days": { "2027-03-30": "closed", "2027-03-31": "ok" }
+    },
+    {
+      "name": "summer time ends (Sunday 25 October 2026): 13:34 Beirut on Saturday 31 is 11:34 UTC",
+      "now": "2026-10-31T11:34:00Z",
+      "days": { "2026-11-02": "ok", "2026-11-03": "ok" }
+    },
+    {
+      "name": "summer time ends (Sunday 25 October 2026): 13:35 Beirut on Saturday 31 is 11:35 UTC",
+      "now": "2026-10-31T11:35:00Z",
+      "days": { "2026-11-02": "closed", "2026-11-03": "ok" }
+    },
+    {
+      "name": "holidays: Monday 8 March 2027 (Fête des professeurs on Tuesday, Fitr on Wednesday)",
+      "now": "2027-03-08T10:00:00+02:00",
+      "days": {
+        "2027-03-09": "closed", "2027-03-10": "not-school-day", "2027-03-11": "ok", "2027-03-12": "ok",
+        "2027-03-13": "not-school-day", "2027-03-15": "ok"
+      }
+    },
+    {
+      "name": "holidays: back from Christmas, Monday 4 January 2027 (Armenian Christmas on Wednesday)",
+      "now": "2027-01-04T10:00:00+02:00",
+      "days": { "2027-01-05": "closed", "2027-01-06": "not-school-day", "2027-01-07": "ok", "2027-01-08": "ok" }
+    },
+    {
+      "name": "during the Christmas break: Monday 28 December 2026",
+      "now": "2026-12-28T10:00:00+02:00",
+      "days": {
+        "2026-12-30": "not-school-day", "2027-01-04": "ok", "2027-01-05": "ok",
+        "2027-01-11": "ok", "2027-01-12": "too-far"
+      }
+    },
+    {
+      "name": "after a break: Saturday 2 January 2027, 13:34",
+      "now": "2027-01-02T13:34:00+02:00",
+      "days": { "2027-01-04": "ok", "2027-01-05": "ok" }
+    },
+    {
+      "name": "after a break: Saturday 2 January 2027, 13:35",
+      "now": "2027-01-02T13:35:00+02:00",
+      "days": { "2027-01-04": "closed", "2027-01-05": "ok" }
+    },
+    {
+      "name": "after a break: Sunday 3 January 2027, 13:35",
+      "now": "2027-01-03T13:35:00+02:00",
+      "days": { "2027-01-04": "closed", "2027-01-05": "closed", "2027-01-07": "ok" }
+    },
+    {
+      "name": "Toussaint: a Terminale student on Tuesday 20 October 2026",
+      "now": "2026-10-20T10:00:00+03:00",
+      "level": "terminale",
+      "days": { "2026-10-21": "closed", "2026-10-22": "ok", "2026-10-23": "ok", "2026-10-26": "not-school-day" }
+    },
+    {
+      "name": "Toussaint: a Première student on Tuesday 20 October 2026",
+      "now": "2026-10-20T10:00:00+03:00",
+      "level": "premiere",
+      "days": { "2026-10-21": "closed", "2026-10-22": "terminale-only", "2026-10-26": "not-school-day" }
+    },
+    {
+      "name": "Toussaint: a Seconde student on Sunday 1 November 2026, the last day of the break",
+      "now": "2026-11-01T10:00:00+02:00",
+      "level": "seconde",
+      "days": { "2026-11-03": "terminale-only" }
+    },
+    {
+      "name": "Toussaint: a Première student on Monday 2 November 2026, after the break",
+      "now": "2026-11-02T08:00:00+02:00",
+      "level": "premiere",
+      "days": { "2026-11-04": "ok" }
+    },
+    {
+      "name": "Toussaint: a Première student just before the end of summer time",
+      "now": "2026-10-31T11:34:00Z",
+      "level": "premiere",
+      "days": { "2026-11-02": "terminale-only" }
+    },
+    {
+      "name": "end of the school year: Monday 28 June 2027",
+      "now": "2027-06-28T10:00:00+03:00",
+      "days": { "2027-06-30": "ok", "2027-07-01": "not-school-day", "2027-07-02": "not-school-day" }
+    },
+    {
+      "name": "summer, next year's calendar not added yet: a Première student",
+      "now": "2027-07-15T10:00:00+03:00",
+      "level": "premiere",
+      "days": { "2027-07-19": "not-school-day", "2027-07-26": "not-school-day" }
+    },
+    {
+      "name": "before the first school day: Tuesday 1 September 2026",
+      "now": "2026-09-01T10:00:00+03:00",
+      "days": { "2026-09-03": "not-school-day", "2026-09-14": "ok", "2026-09-15": "ok", "2026-09-16": "too-far" }
+    },
+    {
+      "name": "before the first school day: a Seconde student",
+      "now": "2026-09-01T10:00:00+03:00",
+      "level": "seconde",
+      "days": { "2026-09-14": "terminale-only" }
+    }
+  ]
+}

@@ -12,6 +12,7 @@
     "lint": "oxlint",
     "test": "node --import ./test/setup.js --test \"src/**/*.test.js\" \"scripts/**/*.test.js\"",
     "gen:reference": "node scripts/reference-data.mjs",
+    "gen:rule-cases": "node scripts/rule-cases.mjs",
     "preview": "vite preview",
     "db:start": "supabase db start",
     "db:reset": "supabase db reset",
