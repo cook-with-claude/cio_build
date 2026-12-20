@@ -17,7 +17,7 @@ import {
 } from '@/state/useDemoStore'
 import { addDays, formatLongDate, formatWeekRange, isSchoolDay, weekDays } from '@/lib/dates'
 import { bookingBlockHint } from '@/lib/messages'
-import { studentBookingBlock, weekSlotMinutes } from '@/lib/rules'
+import { dayBookingBlock, weekSlotMinutes } from '@/lib/rules'
 import BookingDetailsDialog from './BookingDetailsDialog'
 import CounselorCell from './CounselorCell'
 import CounselorToolbar from './CounselorToolbar'
@@ -153,7 +153,7 @@ export default function CounselorView({
         onToolChange={setTool}
         counts={weekCounts(slots, bookings, weekStart)}
         settings={settings}
-        onSettingsChange={actions.updateSettings}
+        onSettingsChange={(changes) => actions.updateSettings(changes, now)}
         theme={theme}
         onThemeChange={onThemeChange}
         onCopyPreviousWeek={copyPreviousWeek}
@@ -193,7 +193,7 @@ export default function CounselorView({
         renderCell={(date, time) => {
           const cell = cellFor(slotsInCell(slots, date, time, slotMinutes), bookings)
           // Open, but students can't book it right now: say why.
-          const block = cell.status === 'open' && date >= today && studentBookingBlock(date, now, settings)
+          const block = cell.status === 'open' && date >= today && dayBookingBlock(date, now, settings, state.closedDays)
           return (
             <CounselorCell
               status={cell.status}
@@ -203,7 +203,7 @@ export default function CounselorView({
               time={time}
               dayLabel={formatLongDate(date)}
               disabled={date < today}
-              blockHint={block ? bookingBlockHint(block, date, settings) : null}
+              blockHint={block ? bookingBlockHint(block, date, settings, state.closedDays) : null}
               onToggle={() => actions.toggleCell(date, time, tool)}
               onOpenBooking={() => setOpenBookingId(cell.booking.id)}
             />

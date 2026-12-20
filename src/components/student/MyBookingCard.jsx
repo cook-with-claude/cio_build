@@ -85,8 +85,9 @@ export function BookingRules({ settings, icon = true }) {
       {icon && <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
       <span>
         Vous pouvez réserver jusqu’à {formatTime(settings.cutoffTime)}, deux jours avant le rendez-vous (le
-        vendredi pour un lundi ou un mardi), et jusqu’à {settings.bookingHorizonWeeks} semaines à l’avance.
-        Vous pouvez aussi toujours passer au bureau du CIO.
+        samedi pour un lundi, le dimanche pour un mardi), et jusqu’à {settings.bookingHorizonWeeks} semaines à
+        l’avance. Pour un jour de la semaine en cours, réservez avant {formatTime(settings.cutoffTime)}. Vous
+        pouvez aussi toujours passer au bureau du CIO.
       </span>
     </p>
   )
@@ -98,7 +99,7 @@ export function BookingRules({ settings, icon = true }) {
 // `phone`: without a booking, only the messages that matter now (cancelled,
 // level notice); nothing at all when there are none. The rules then sit
 // under the slots (StudentView).
-export default function MyBookingCard({ upcoming, settings, now, notice, levelNotice, onCancel, onShowReminder, phone = false }) {
+export default function MyBookingCard({ upcoming, settings, closedDays, now, notice, levelNotice, onCancel, onShowReminder, phone = false }) {
   if (!upcoming && phone) {
     if (!notice && !levelNotice) return null
     return (
@@ -156,10 +157,10 @@ export default function MyBookingCard({ upcoming, settings, now, notice, levelNo
 
   const { booking, slot } = upcoming
   const pending = booking.status === 'pending'
-  const lock = lockMoment(slot.date, settings)
+  const lock = lockMoment(slot.date, settings, closedDays)
   // "free" before the cutoff, "late" after it (confirmed bookings only:
   // requests still pending then are declined automatically), "none" once started.
-  const kind = cancellationKind(slot, now, settings)
+  const kind = cancellationKind(slot, now, settings, closedDays)
   const topic = bookingTopic(booking)
 
   return (

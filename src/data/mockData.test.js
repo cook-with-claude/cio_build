@@ -28,13 +28,13 @@ for (const today of DAYS) {
     }
   })
 
-  test(`fake data shown on ${today}: the 15h00 rule can be shown live`, () => {
+  test(`fake data shown on ${today}: the 13h35 rule can be shown live`, () => {
     const soon = slots.filter((s) => s.id === 'slot-11' || s.id === 'slot-13')
     const [first, second] = soon.map((s) => s.date)
     // The first day is bookable this morning. When a day locks today (every
-    // school day but Thursday), it is that one: it locks at 15h00.
-    assert.equal(isLocked(first, { date: today, time: '14:59' }, initialSettings), false)
-    assert.equal(isLocked(first, { date: today, time: '15:00' }, initialSettings), lockDay(first) === today)
+    // school day but Thursday), it is that one: it locks at 13h35.
+    assert.equal(isLocked(first, { date: today, time: '13:34' }, initialSettings), false)
+    assert.equal(isLocked(first, { date: today, time: '13:35' }, initialSettings), lockDay(first) === today)
     // The second is still bookable tonight.
     assert.equal(isLocked(second, { date: today, time: '21:30' }, initialSettings), false)
   })

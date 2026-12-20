@@ -23,13 +23,13 @@ import { OTHER_TOPIC, OTHER_TOPIC_MAX_LENGTH, topicError, topicsFor } from '@/li
 // student's level), confirm, see the confirmation.
 // The parent remounts it (key) for each slot, so it always starts fresh.
 // `levelNotice` ({ title, body }) when the student's level can't book yet.
-export default function BookingDialog({ slot, student, settings, existing, levelNotice, onConfirm, onClose }) {
+export default function BookingDialog({ slot, student, settings, closedDays, existing, levelNotice, onConfirm, onClose }) {
   const [topic, setTopic] = useState('')
   const [otherText, setOtherText] = useState('')
   const [tried, setTried] = useState(false) // show errors once they tried to confirm
   const [done, setDone] = useState(null) // the booking once made
 
-  const lock = lockMoment(slot.date, settings)
+  const lock = lockMoment(slot.date, settings, closedDays)
   const approval = settings.approvalMode
   const blocked = !done && existing && settings.oneUpcomingBookingPerStudent
   const topics = topicsFor(student.level)

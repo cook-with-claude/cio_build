@@ -51,15 +51,23 @@ export function weekDays(mondayStr) {
   return [0, 1, 2, 3, 4].map((i) => addDays(mondayStr, i))
 }
 
+// Shown on days outside every listed school year (next year's calendar not
+// added yet): nothing can be opened or booked there (Nadim, 2026-12-20,
+// Codex #4 Q2).
+export const NO_CALENDAR_LABEL = 'Calendrier scolaire non disponible'
+
 // The holiday or break `dateStr` falls in, as a French label (« Vacances de
-// Noël »), or null. Weekends are not listed here. See data/schoolCalendar.js.
+// Noël »), « Vacances d’été » between two listed years, NO_CALENDAR_LABEL
+// before the first or after the last listed year, or null on a school day.
+// Weekends are not listed here. See data/schoolCalendar.js.
 export function dayOffLabel(dateStr, years = SCHOOL_YEARS) {
   for (const year of years) {
     const off = year.daysOff.find((d) => d.from <= dateStr && dateStr <= (d.to ?? d.from))
     if (off) return off.label
   }
+  if (years.some((y) => y.firstDay <= dateStr && dateStr <= y.lastDay)) return null
   const summer = years.some((year, i) => i > 0 && years[i - 1].lastDay < dateStr && dateStr < year.firstDay)
-  return summer ? 'Vacances d’été' : null
+  return summer ? 'Vacances d’été' : NO_CALENDAR_LABEL
 }
 
 // Last day of the Toussaint break (the entry marked `toussaint: true` in
@@ -71,24 +79,31 @@ export function toussaintEnd(dateStr, years = SCHOOL_YEARS) {
   return brk ? (brk.to ?? brk.from) : null
 }
 
-// True from Monday to Friday, except holidays and breaks.
+// True from Monday to Friday, inside a listed school year (from its first to
+// its last day), except holidays and breaks. A date outside every listed year
+// is never a school day: if next year's calendar has not been added yet,
+// nothing can be opened or booked until it is (docs/architecture.md 7.2; the
+// database's private.is_school_day says the same).
 export function isSchoolDay(dateStr) {
+  return isSchoolDayIn(dateStr, SCHOOL_YEARS)
+}
+
+// The same, for a given list of years (tests). Kept apart from isSchoolDay so
+// `days.every(isSchoolDay)` can never pass an array index as the years.
+export function isSchoolDayIn(dateStr, years) {
   const day = toUtcDate(dateStr).getUTCDay()
-  return day >= 1 && day <= 5 && !dayOffLabel(dateStr)
+  const inYear = years.some((y) => y.firstDay <= dateStr && dateStr <= y.lastDay)
+  return day >= 1 && day <= 5 && inYear && !dayOffLabel(dateStr, years)
 }
 
-// The first school day after dateStr (Friday -> Monday, skipping holidays).
-export function nextSchoolDay(dateStr) {
-  let d = addDays(dateStr, 1)
-  while (!isSchoolDay(d)) d = addDays(d, 1)
-  return d
-}
-
-// The last school day before dateStr (Monday -> Friday, skipping holidays).
-export function previousSchoolDay(dateStr) {
-  let d = addDays(dateStr, -1)
-  while (!isSchoolDay(d)) d = addDays(d, -1)
-  return d
+// The first school day after dateStr (Friday -> Monday, skipping holidays), or
+// null when there is none left in the listed years.
+export function nextSchoolDay(dateStr, years = SCHOOL_YEARS) {
+  const last = years.at(-1)?.lastDay
+  for (let d = addDays(dateStr, 1); last && d <= last; d = addDays(d, 1)) {
+    if (isSchoolDayIn(d, years)) return d
+  }
+  return null
 }
 
 export function timeToMinutes(time) {

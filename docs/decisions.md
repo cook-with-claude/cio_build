@@ -2,6 +2,13 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-20: Codex checkpoint #4 answers (time rules)
+Nadim's answers to Codex's questions on the time rules (`docs/reviews/2026-12-20-time-rules.md`):
+- **Moving the cutoff hour earlier, past the moment, closes the day at once; its « Liste définitive » goes 5 minutes later** (Q1). Example: hour 15:00; at 14:00 on Monday she picks 13:35: Wednesday closes at 14:00 and its list is due at 14:05 (not the overdue 13:40). `update_settings` records it in `private.days_closed`; moving the hour back afterwards doesn't reopen it. Completes « a closed day stays closed » (architecture decision 19).
+- **Fixed now, before the pilot, in this branch** (S1, S2): 13:35 is in her « Heure limite » list and is the default; the student and counselor help texts describe the new rule (Saturday for Monday, Sunday for Tuesday, weekends and breaks included; the same-week rule).
+- **Student day note for the same-week rule: « Réservable demain avant 13h35 »** (her hour), with a clock icon, instead of « Réservations closes », which stays for days past their cutoff (S2; `docs/v1-scope.md` asked for a note).
+- **Days after the last listed school year read « Calendrier scolaire non disponible »** (Q2), in the place and look of the holiday labels.
+
 ## 2026-12-20: Q1/Q2 weeks set once per school year, for everyone
 - **Which weeks are Q1 and which are Q2 is set once per school year, for the whole school** (Nadim), not asked to each student as in the demo. It is the same for every class in Pronote, so students have nothing to answer and can't get it wrong. Stored with the school year (generated from `src/data/schoolCalendar.js`, like the calendar), and Nadim sends it with the new calendar each year. Replaces "ask the student which week it is now" (`docs/edt-import-spec.md`, 2026-10-29). Still to check with the school: whether the alternation continues through holidays and breaks (the demo assumes it does).
 - **A week emptied of all its slots counts as not prepared again** (Nadim, "sure", answering Codex #2's question 2): her current slot-length setting applies to it. Cancelled bookings keep their own times.

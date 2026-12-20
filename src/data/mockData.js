@@ -15,7 +15,7 @@
 // stale dates whenever it is presented.
 
 import { addDays, isSchoolDay, nextSchoolDay, startOfWeek, todayInBeirut, weekDays } from '../lib/dates.js'
-import { DEFAULT_SLOT_MINUTES, lockDay } from '../lib/rules.js'
+import { DEFAULT_CUTOFF_TIME, DEFAULT_SLOT_MINUTES, lockDay } from '../lib/rules.js'
 
 // The levels that can book (the topics are in lib/topics.js).
 export const LEVELS = [
@@ -43,7 +43,7 @@ export const DEMO_STUDENT_ID = DEMO_STUDENTS.terminale
 // settings: one set of options chosen by the counselor.
 export const initialSettings = {
   slotMinutes: DEFAULT_SLOT_MINUTES, // length of one slot (25 min), for weeks not prepared yet
-  cutoffTime: '15:00', // a day's bookings lock at this time, 2 days before (see lockDay in rules.js)
+  cutoffTime: DEFAULT_CUTOFF_TIME, // 13:35: a day's bookings lock at this time, 2 days before (see lockDay in rules.js)
   approvalMode: false, // when on, bookings are requests she accepts or refuses
   bookingHorizonWeeks: 2, // how many weeks ahead students can book
   oneUpcomingBookingPerStudent: true, // limit to one upcoming booking
@@ -55,16 +55,19 @@ export function buildSchedule(today = todayInBeirut()) {
   // The next week with no holiday (see schoolCalendar.js), so every slot
   // below lands on a school day.
   let nextMonday = addDays(thisMonday, 7)
-  while (!weekDays(nextMonday).every(isSchoolDay)) nextMonday = addDays(nextMonday, 7)
+  // (At most a year ahead: after the last listed school year there is none.)
+  for (let i = 0; i < 52 && !weekDays(nextMonday).every((d) => isSchoolDay(d)); i++) nextMonday = addDays(nextMonday, 7)
   const day = (offset) => addDays(nextMonday, offset) // 0 = that Monday … 4 = that Friday
-  // Two days soon, whatever day the demo is shown, so the 15h00 rule can be
-  // shown live: the first is the first day still bookable this morning (it
-  // locks at 15h00 today when a day locks today: on a Monday, Wednesday), the
-  // second is still bookable tonight. Their times (14h00–14h55) are free all
-  // next week.
+  // Two days soon, whatever day the demo is shown, so the cutoff can be shown
+  // live: the first is the first day still bookable this morning (it locks at
+  // the cutoff hour today when a school day locks today: on a Monday,
+  // Wednesday); the second only locks tomorrow or later (tonight it is still
+  // open, unless it falls in this week: then the same-week rule closes it at
+  // the cutoff hour, e.g. on Monday and Tuesday evenings). Their times
+  // (14h00–14h55) are free all next week.
   const firstDayLockingFrom = (from, after) => {
-    let d = nextSchoolDay(after)
-    while (lockDay(d) < from) d = nextSchoolDay(d)
+    let d = after && nextSchoolDay(after)
+    while (d && lockDay(d) < from) d = nextSchoolDay(d)
     return d
   }
   const soon1 = firstDayLockingFrom(today, today)
@@ -74,7 +77,7 @@ export function buildSchedule(today = todayInBeirut()) {
   //   kind "open"      -> students can book it
   //   kind "protected" -> "Temps protégé": her own work time, never bookable
   // A time with no slot row is simply closed.
-  const slots = [
+  const allSlots = [
     { id: 'slot-1', date: day(0), start: '09:05', end: '09:30', kind: 'open' },
     { id: 'slot-2', date: day(0), start: '09:35', end: '10:00', kind: 'open' }, // récréation
     { id: 'slot-3', date: day(0), start: '10:05', end: '10:30', kind: 'protected' },
@@ -90,6 +93,9 @@ export function buildSchedule(today = todayInBeirut()) {
     { id: 'slot-13', date: soon2, start: '14:00', end: '14:25', kind: 'open' },
     { id: 'slot-14', date: soon2, start: '14:30', end: '14:55', kind: 'protected' },
   ]
+  // Shown after the end of the school calendar, some days are not school days
+  // (or don't exist): leave those slots out.
+  const slots = allSlots.filter((s) => s.date && isSchoolDay(s.date))
 
   // bookings: id, slotId, studentId, topic (a TOPICS id), topicOther, status, createdAt
   //   topicOther -> the student's few words when topic is "autre" (max 25 characters), else null
@@ -104,7 +110,7 @@ export function buildSchedule(today = todayInBeirut()) {
     { id: 'bk-3', slotId: 'slot-12', studentId: 'stu-4', topic: 'specialites', topicOther: null, status: 'confirmed', createdAt: today },
   ]
 
-  return { slots, bookings }
+  return { slots, bookings: bookings.filter((b) => slots.some((s) => s.id === b.slotId)) }
 }
 
 const schedule = buildSchedule()

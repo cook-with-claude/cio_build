@@ -17,7 +17,6 @@ const MON = '2026-11-16'
 const TUE = '2026-11-17'
 const WED = '2026-11-18'
 const THU = '2026-11-19'
-const LAST_FRI = '2026-11-13'
 const LAST_MON = '2026-11-09'
 const LAST_TUE = '2026-11-10'
 const at = { date: '2026-11-11', time: '10:00' }
@@ -26,7 +25,8 @@ const slot = (id, date, start, end, kind = 'open') => ({ id, date, start, end, k
 const makeState = ({ slots = [], bookings = [], settings = {} } = {}) => ({
   slots,
   bookings,
-  settings: { ...initialSettings, ...settings },
+  // 15:00, one of the hours she can pick (the default, 13:35, is tested in rules.test.js).
+  settings: { ...initialSettings, cutoffTime: '15:00', ...settings },
   messages: [],
   notifications: [],
 })
@@ -350,13 +350,14 @@ test('declining is done once, even if the clock moves again', () => {
 
 // --- Item 6: « Liste définitive » --------------------------------------------------
 
-test('on Friday, « Liste définitive » covers Monday and Tuesday', () => {
+test('on Sunday, « Liste définitive » covers Tuesday (one list per day, D − 2)', () => {
   let state = makeState({
     slots: [
       slot('a', TUE, '13:00', '13:30'),
       slot('b', TUE, '09:00', '09:30'),
-      slot('c', MON, '10:00', '10:30'),
+      slot('c', TUE, '10:00', '10:30'),
       slot('d', TUE, '11:00', '11:30'),
+      slot('m', MON, '10:00', '10:30'),
       slot('w', WED, '09:00', '09:30'),
     ],
     bookings: [
@@ -364,26 +365,25 @@ test('on Friday, « Liste définitive » covers Monday and Tuesday', () => {
       { id: 'b2', slotId: 'b', studentId: 'stu-3', topic: 'autre', topicOther: 'Année de césure', status: 'confirmed' },
       { id: 'b3', slotId: 'c', studentId: 'stu-4', topic: 'ucas', status: 'pending' },
       { id: 'bk', slotId: 'd', studentId: 'stu-1', topic: 'metiers', status: 'confirmed' },
-      { id: 'b5', slotId: 'w', studentId: 'stu-2', topic: 'aub', status: 'confirmed' }, // Wednesday: locks on Monday
+      { id: 'b4', slotId: 'm', studentId: 'stu-2', topic: 'aub', status: 'confirmed' }, // Monday: Saturday's list
+      { id: 'b5', slotId: 'w', studentId: 'stu-2', topic: 'aub', status: 'confirmed' }, // Wednesday: Monday's list
     ],
   })
-  const now = { date: LAST_FRI, time: '15:30' }
+  const now = { date: '2026-11-15', time: '15:30' }
   state = tick(state, now)
   state = cancel(state, now, 'controle')
   const summary = cutoffSummary(state, now)
-  assert.deepEqual(summary.sentAt, { date: LAST_FRI, time: '15:05' })
-  assert.deepEqual(summary.days.map((d) => d.date), [MON, TUE])
-  const [monday, tuesday] = summary.days
-  assert.deepEqual(monday.confirmed, [])
-  assert.deepEqual(monday.declined.map((d) => d.student.name), ['Élève Test 4'])
+  assert.deepEqual(summary.sentAt, { date: '2026-11-15', time: '15:05' })
+  assert.deepEqual(summary.days.map((d) => d.date), [TUE])
+  const [tuesday] = summary.days
   assert.deepEqual(tuesday.confirmed.map((c) => c.slot.start), ['09:00', '13:00'])
+  assert.deepEqual(tuesday.declined.map((d) => d.student.name), ['Élève Test 4'])
   assert.deepEqual(tuesday.lateCancellations.map((l) => [l.slot.start, l.reason]), [['11:00', 'controle']])
 
-  // The message: one heading per day, and each booking's topic (with the « Autre » text).
+  // The message: each booking's topic (with the « Autre » text), no day heading for one day.
   const { subject, body } = summaryMessage(summary)
-  assert.equal(subject, 'Liste définitive des rendez-vous du lundi 16 novembre et mardi 17 novembre')
-  assert.ok(body.includes('Lundi 16 novembre'))
-  assert.ok(body.includes('Mardi 17 novembre'))
+  assert.equal(subject, 'Liste définitive des rendez-vous du mardi 17 novembre')
+  assert.ok(!body.includes('Mardi 17 novembre'))
   assert.ok(body.includes('• 9h00 · Élève Test 3 · Première C · Année de césure (autre)'))
   assert.ok(body.includes('• 10h00 · Élève Test 4 · Seconde A · UCAS'))
 })
@@ -421,4 +421,32 @@ test('week type and switch do nothing without a timetable', () => {
   const state = makeState()
   assert.equal(reducer(state, { type: 'setWeekType', anchor: { weekStart: MON, type: 'Q2' } }), state)
   assert.equal(reducer(state, { type: 'setOnlyCompatible', value: true }), state)
+})
+
+// --- She changes her hour after a day has closed (Codex #4 B1) -----------------
+
+test('moving the hour later after Wednesday closed: no free cancellation, list time kept', () => {
+  // Wednesday locks on Monday at 15:00 (these tests' hour). At 16:00 she picks 18:00.
+  const monday4pm = { date: MON, time: '16:00' }
+  let state = reducer(cancelState(), { type: 'updateSettings', changes: { cutoffTime: '18:00' }, at: monday4pm })
+  assert.equal(state.settings.cutoffTime, '18:00')
+  assert.deepEqual(state.closedDays[WED], { closedAt: { date: MON, time: '15:00' }, listAt: { date: MON, time: '15:05' } })
+  assert.deepEqual(cutoffSummary(state, monday4pm).sentAt, { date: MON, time: '15:05' })
+  // Cancelling still needs a reason, and closes the slot.
+  assert.equal(cancel(state, { date: MON, time: '16:30' }), state, 'no reason: nothing happens')
+  state = cancel(state, { date: MON, time: '16:30' }, 'malade')
+  assert.equal(state.bookings[0].lateReason, 'malade')
+  assert.deepEqual(kindsOn(state, WED), [])
+})
+
+test('moving the hour earlier past the moment closes the day now, its list 5 minutes later', () => {
+  const monday2pm = { date: MON, time: '14:00' }
+  const state = reducer(cancelState(), { type: 'updateSettings', changes: { cutoffTime: '13:35' }, at: monday2pm })
+  assert.deepEqual(state.closedDays[WED], { closedAt: monday2pm, listAt: { date: MON, time: '14:05' } })
+  assert.deepEqual(cutoffSummary(state, monday2pm).sentAt, { date: MON, time: '14:05' })
+})
+
+test('other settings record no closure', () => {
+  const state = reducer(cancelState(), { type: 'updateSettings', changes: { approvalMode: true }, at: { date: MON, time: '16:00' } })
+  assert.deepEqual(state.closedDays ?? {}, {})
 })

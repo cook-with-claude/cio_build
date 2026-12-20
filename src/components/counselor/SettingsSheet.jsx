@@ -21,9 +21,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatTime } from '@/lib/dates'
-import { DEFAULT_SLOT_MINUTES, SLOT_LENGTHS } from '@/lib/rules'
-
-const CUTOFF_TIMES = ['12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00']
+import { CUTOFF_TIMES, DEFAULT_SLOT_MINUTES, SLOT_LENGTHS } from '@/lib/rules'
 
 // Same order as THEMES in src/lib/theme.js.
 const THEME_OPTIONS = [
@@ -89,9 +87,10 @@ export default function SettingsSheet({ settings, onChange, theme, onThemeChange
               </SelectContent>
             </Select>
             <p className="text-sm text-muted-foreground">
-              Les rendez-vous d’un jour sont arrêtés deux jours avant, à {formatTime(settings.cutoffTime)} (le
-              vendredi pour le lundi et le mardi ; avant des vacances, le dernier jour de classe). Après cette
-              heure, les élèves ne peuvent plus réserver, et ne peuvent annuler qu’en indiquant un motif.
+              Les rendez-vous d’un jour sont arrêtés deux jours avant, à {formatTime(settings.cutoffTime)}, même
+              un week-end ou pendant les vacances (le samedi pour le lundi, le dimanche pour le mardi). Après
+              cette heure, les élèves ne peuvent plus réserver, et ne peuvent annuler qu’en indiquant un motif.
+              Pour la semaine en cours, ils ne peuvent réserver qu’avant cette heure.
             </p>
           </div>
 
