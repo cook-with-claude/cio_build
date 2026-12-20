@@ -2,6 +2,10 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-20: Q1/Q2 weeks set once per school year, for everyone
+- **Which weeks are Q1 and which are Q2 is set once per school year, for the whole school** (Nadim), not asked to each student as in the demo. It is the same for every class in Pronote, so students have nothing to answer and can't get it wrong. Stored with the school year (generated from `src/data/schoolCalendar.js`, like the calendar), and Nadim sends it with the new calendar each year. Replaces "ask the student which week it is now" (`docs/edt-import-spec.md`, 2026-10-29). Still to check with the school: whether the alternation continues through holidays and breaks (the demo assumes it does).
+- **A week emptied of all its slots counts as not prepared again** (Nadim, "sure", answering Codex #2's question 2): her current slot-length setting applies to it. Cancelled bookings keep their own times.
+
 ## 2026-12-20: Codex reports, it doesn't fix
 - **Codex reviews and reports only; it doesn't change files or make branches. Under a finding it may add a short suggested fix (a diff)**, which Claude Code checks, then applies, adapts or rejects (Nadim). Why: the fixer would have no second reviewer, some findings need checking or Nadim's decision first, and a second branch on the same migration would conflict. Written into `AGENTS.md` (Code Review Rules) and the prompt in `docs/codex-review.md`. If Nadim sides with Codex against Claude on one finding, he may ask Codex to write that one fix on its own branch, for Claude to review.
 - **Codex setup:** `AGENTS.md` holds a Code Review Rules checklist; Supabase's two skills installed for Codex at user level (Nadim's order; Khaled runs the same command, `docs/codex-review.md`).
