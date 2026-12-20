@@ -17,6 +17,19 @@
 - **Risks:** a migration is permanent once applied to a hosted project, so Codex #4 reviews before `cio-dev`. Time-zone data: Node and Postgres each carry their own copy; the summer-time cases prove they agree today.
 - **Proof:** `npm test`, lint, build, `npm run test:db`, Advisors (CI). Nothing to click for Nadim beyond the PR: the visible change in the local app is a lock on the rest of this week after the cutoff hour (15:00 in the demo's settings).
 
+**Done**
+- `src/lib/rules.js`: `lockDay` = D − 2; `sameWeekClosed`; `studentBookingBlock(date, now, settings, level)` with every reason (`closed`, `not-school-day`, `same-week`, `too-far`, `no-level`, `terminale-only`); `nextSummary` = one list per school day, on D − 2 (`daysLockingOn` removed). `src/lib/dates.js`: `isSchoolDay` false outside the listed years, `nextSchoolDay` returns null past the calendar (`previousSchoolDay` removed). Screens: same-week days read « Réservations closes » after the hour (student), one new tooltip sentence for her; the « Liste définitive » button hides once no school day is left; the fake data still loads after June 2027.
+- `supabase/migrations/20261220100000_time_rules.sql`: `private.now_local`, `lock_moment`, `is_locked` (with `days_closed`), `same_week_closed`, `within_horizon`, `toussaint_end`, `level_blocked`, `booking_block`. Not callable by any API role.
+- Shared examples: `test/rule-cases.json` (41 groups, 143 day checks: the v1-scope table, 13:34 / 13:34:59 / 13:35 / 13:36, 12:00, 15:00 and 20:00 hours, midnight given in UTC, both summer-time switches, holidays, after a break, Toussaint, no level, a 3-week horizon, end of the year, before the first day). Run on JS (`src/lib/ruleCases.test.js`) and on the database (`30_rule_cases.test.sql`, generated; `npm test` fails if stale). Hand-written `31_time_rules` (37): live clock, a closed day stays closed when she moves the hour later, every missing value blocks, volatility, empty search_path everywhere, the list of owner's-rights functions, no API role can run them.
+- Proved the tests bite: a 1-day cutoff fails 30 (e.g. the v1-scope table rows), a `now()`-based clock fails 31's live-clock check.
+- Results: `npm test` 351 (350 pass, 1 skipped = private Pronote PDF), lint 0 errors (4 old warnings), build OK, `npm run test:db` 421/421 (three runs in a row), Advisors: INFO only (as before).
+- Reviews: plan audited first (nulls must block; one clock read passed to every rule; volatility; caller's rights + inventory test): all folded in. Then `code-reviewer` and `security-privacy-auditor` on the code: nothing blocking. Fixed: `same_week_closed` with a null day or hour; a `no-level` reason on both sides (it was `terminale-only` in SQL and ok in JS); the clock check covers every function; a circular time-zone test dropped; a 3-week horizon case; calendar and fake-data comments. Not a bug: one reviewer's `test:db` failed once while the other reviewer ran it at the same moment on the same database; three runs in a row pass.
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` until it is handled.
+- For `book_slot` (next step): run with the owner's rights; read the hour and horizon from `settings`; take the day lock, then `now_local()` once; check « open and free » before `booking_block`; `class_unknown` before the level. `update_settings` must record past lock moments in `days_closed` before moving the hour.
+- Still the demo's: 15:00 default, no 13:35 in her settings list, auto-decline instead of auto-accept (M2/M3).
+
 ---
 
 ## 2026-12-20 · Session 34: Codex tooling, Codex checkpoint #2 handled
