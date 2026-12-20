@@ -2,6 +2,10 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-20: Codex reports, it doesn't fix
+- **Codex reviews and reports only; it doesn't change files or make branches. Under a finding it may add a short suggested fix (a diff)**, which Claude Code checks, then applies, adapts or rejects (Nadim). Why: the fixer would have no second reviewer, some findings need checking or Nadim's decision first, and a second branch on the same migration would conflict. Written into `AGENTS.md` (Code Review Rules) and the prompt in `docs/codex-review.md`. If Nadim sides with Codex against Claude on one finding, he may ask Codex to write that one fix on its own branch, for Claude to review.
+- **Codex setup:** `AGENTS.md` holds a Code Review Rules checklist; Supabase's two skills installed for Codex at user level (Nadim's order; Khaled runs the same command, `docs/codex-review.md`).
+
 ## 2026-12-19: Khaled's access: Supabase yes, Vercel no
 - **Khaled gets `cio-dev` (Supabase, role Developer), not the Vercel team** (Nadim). Vercel only hosts the test previews (the live app is on Netlify), and the free Vercel plan can't add members; Khaled runs the app on his PC (`npm run dev`) and Nadim opens previews. Supabase access is needed because Khaled works on the backend. Replaces "invite Khaled to the Vercel team" (session 27, 2026-12-08).
 
