@@ -33,6 +33,8 @@ Needs Docker Desktop running. From the repo folder:
 1. `npm run db:start`: starts a throw-away Postgres in Docker (first time: a few minutes to download).
 2. `npm run test:db`: runs the tests. Success ends with `Result: PASS`.
 3. After a new or changed migration: `npm run db:reset` rebuilds the database from `migrations/` and `seed.sql`.
-4. `npm run db:stop`: stops it.
+4. `npm run db:stop`: stops it. Stop it before joining school or café Wi-Fi: the local database listens on your network with the local default password (fake data only, but still).
+
+**The race tests** (`41_booking_races`) open extra connections to the same database and, for the length of the file, commit fake rows and a test clock (`private.now_local()` plus an offset); both are removed at the end. Don't run two `npm run test:db` at the same time on one database. If a run stopped half-way, the next one stops at once and says so: run `npm run db:reset` (also before any `supabase db diff`, so the test clock never ends up in a migration). The file refuses to run on a database that holds anything but `.test` accounts.
 
 CI runs the same tests on every push (job `database` in `.github/workflows/ci.yml`).

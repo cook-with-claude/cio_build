@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-21 · Night shift: `book_slot` and `cancel_my_booking` (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-wmjhmn`
+
+**Plan:** STATUS task 3, the next M1 step: the two student functions, the race tests with two database connections, the table's second lock for « one upcoming booking », every time rule re-checked after the locks (Codex #4 S7) and the shared cancellation examples (Codex #4 S6). Rules involved: 2 (only the listed data; free text only « Autre » ≤ 25 and the longer-time words ≤ 30), 4 (cutoff, same week, horizon, school days, Terminale rule, cancelling always possible until the session), 9 (the server is the referee). Risks: a migration is permanent once applied, so Codex #4 reviews before `cio-dev`; the race file commits fake rows and a test clock on the local database for its duration. Nothing to click for Nadim beyond the pull request (no screen changes).
+
+**Done**
+- New migration `20261221000000_book_slot.sql`: `public.book_slot`, `public.cancel_my_booking` (signed-in users only, owner's rights, caller from `auth.uid()`), private helpers (`lock_day`, `current_school_year`, `effective_status`, `cancellation_kind`, `booking_answer`) and the trigger `bookings_one_upcoming`. Details and choices: `docs/architecture.md` 7.3b; two new error codes in 7.4.
+- Tests: `40_book_slot` (97 checks, every refusal sent as a student at chosen moments), `41_booking_races` (38 checks: real races through `dblink`), generated `32_cancel_cases` (31) with its JS twin `src/lib/cancelCases.test.js` (`test/cancel-cases.json`, `npm run gen:rule-cases` writes both generated files); inventories updated in 20, 21, 31. `supabase/README.md`: how the race file behaves, stop the local database on shared Wi-Fi.
+- Proved the tests bite: the clock read before the locks fails race 5; `>` instead of `>=` at the session's start fails the cancellation examples and 40; the trigger without its profile lock fails race 9.
+- Reviews: `code-reviewer` and `security-privacy-auditor`, nothing blocking. Fixed: the day re-checked under the lock in `cancel_my_booking`, the slot rows locked before the clock, maintenance after a retry, a late-cancelled request stored as accepted automatically, missing tests (another student's request id, a retry after a cancellation, the next slot taken, a free cancellation of 50 minutes, the end of a 50-minute session, the trigger's own race), the race file stops on anything but a local test database and deletes its rows by id only.
+- Results: `npm test` 414 (413 pass, 1 skipped = private Pronote PDF), lint 0 errors (4 old warnings), build OK, `npm run test:db` 602/602 (several runs in a row), Advisors INFO only.
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- No e-mails yet (outbox in M4; the places are marked in the code). `list_bookable_slots` and `my_bookings` aren't built.
+- Hosted Advisors may flag the two functions as « security definer executable by authenticated »: intended (architecture 7.3b).
+- Not checked: whether hosted Postgres logs the arguments of a refused call (a refused « Autre » text could reach the logs); check on `cio-dev` before the pilot.
+
+---
+
 ## 2026-12-20 · Session 36: Codex checkpoint #4 handled
 
 **Who:** Nadim + Claude Code (local), on branch `claude/project-thread-dfubg4` (PR #45)
