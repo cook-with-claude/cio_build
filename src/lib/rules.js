@@ -151,15 +151,19 @@ export function firstVisibleDate(date, settings) {
 //   "not-school-day"  a weekend, a holiday, or outside the listed school years
 //   "same-week"       a day of this week, after the cutoff hour
 //   "too-far"         beyond the booking horizon
+//   "no-level"        no level, or not one of the three
 //   "terminale-only"  a Première or Seconde student before the end of the
-//                     Toussaint break (only when `level` is given; her
-//                     tooltip leaves it out, it is about the day)
+//                     Toussaint break
+// The last two only when `level` is passed (null included): her tooltip
+// leaves it out, it is about the day.
 export function studentBookingBlock(date, now, settings, level) {
   if (isLocked(date, now, settings)) return 'closed'
   if (!isSchoolDay(date)) return 'not-school-day'
   if (sameWeekClosed(date, now, settings)) return 'same-week'
   if (!isWithinHorizon(date, now, settings)) return 'too-far'
-  if (level !== undefined && levelBookingBlock(level, now)) return 'terminale-only'
+  if (level === undefined) return null
+  if (!['terminale', 'premiere', 'seconde'].includes(level)) return 'no-level'
+  if (levelBookingBlock(level, now)) return 'terminale-only'
   return null
 }
 

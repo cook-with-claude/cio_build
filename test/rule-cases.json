@@ -3,7 +3,8 @@
     "Shared examples of the student booking rules (docs/architecture.md 14).",
     "Each group is one moment (`now`: an instant with its UTC offset, read in Beirut time by both sides),",
     "optional settings (`cutoff`, default 13:35; `horizonWeeks`, default 2) and a student level (default terminale),",
-    "and the answer expected for each day: ok, closed, not-school-day, same-week, too-far or terminale-only.",
+    "and the answer expected for each day: ok, closed, not-school-day, same-week, too-far, no-level or terminale-only.",
+    "level null: a student whose level isn't known yet.",
     "src/lib/ruleCases.test.js runs them on src/lib/rules.js; npm run gen:rule-cases writes",
     "supabase/tests/database/30_rule_cases.test.sql, which runs them on private.booking_block.",
     "Dates use the real 2026-2027 calendar (src/data/schoolCalendar.js). After editing, run npm run gen:rule-cases."
@@ -226,6 +227,24 @@
       "now": "2026-10-31T11:34:00Z",
       "level": "premiere",
       "days": { "2026-11-02": "terminale-only" }
+    },
+    {
+      "name": "no level yet: a student whose class isn't set, in January",
+      "now": "2027-01-11T10:00:00+02:00",
+      "level": null,
+      "days": { "2027-01-12": "closed", "2027-01-13": "no-level", "2027-01-26": "too-far" }
+    },
+    {
+      "name": "no level yet: a student whose class isn't set, before Toussaint",
+      "now": "2026-10-20T10:00:00+03:00",
+      "level": null,
+      "days": { "2026-10-22": "no-level" }
+    },
+    {
+      "name": "another horizon: 3 weeks, Monday 10:00",
+      "now": "2027-01-11T10:00:00+02:00",
+      "horizonWeeks": 3,
+      "days": { "2027-01-26": "ok", "2027-02-01": "ok", "2027-02-02": "too-far" }
     },
     {
       "name": "end of the school year: Monday 28 June 2027",

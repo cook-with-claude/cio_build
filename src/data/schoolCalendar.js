@@ -18,11 +18,12 @@
 // Then run `npm run gen:reference` and commit the new migration it writes:
 // the database keeps its own copy of this calendar (supabase/README.md).
 //
-// What counts as a school day (see isSchoolDay in lib/dates.js):
-//   - Monday to Friday, not in daysOff;
-//   - between two listed years (the summer), no day is a school day;
-//   - before the first or after the last listed year, Monday to Friday, so
-//     the app keeps working if next year's calendar has not been added yet.
+// What counts as a school day (see isSchoolDay in lib/dates.js, and
+// private.is_school_day in the database):
+//   - Monday to Friday, from a year's firstDay to its lastDay, not in daysOff;
+//   - outside every listed year (the summer, before the first year, after the
+//     last one), no day is a school day: until next year's calendar is added
+//     here, nothing can be opened or booked for it. Add it before the summer.
 
 export const SCHOOL_YEARS = [
   {

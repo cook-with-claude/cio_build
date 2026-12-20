@@ -12,7 +12,7 @@ const cases = loadRuleCases()
 
 test('there are shared rule examples for every answer', () => {
   const answers = new Set(cases.map((c) => c.expect))
-  for (const a of ['ok', 'closed', 'not-school-day', 'same-week', 'too-far', 'terminale-only']) assert.ok(answers.has(a), a)
+  for (const a of ['ok', 'closed', 'not-school-day', 'same-week', 'too-far', 'no-level', 'terminale-only']) assert.ok(answers.has(a), a)
 })
 
 for (const c of cases) {

@@ -15,7 +15,7 @@
 - **Shared examples:** `test/rule-cases.json` (the `v1-scope.md` table, 13:34 / 13:35 / 13:36, another hour, midnight, both summer-time switches, holidays, after a break, Toussaint, the end of the school year). A JS test runs them on `rules.js`; a generator writes a database test that runs the same cases on the SQL; `npm test` fails if that file is out of date. Plus hand-written SQL tests (a closed day stays closed when she moves the hour later, the clock is read live, null level).
 - **Not in this step:** `book_slot`, `list_bookable_slots`, the tick, `update_settings`, the 13:35 option in her settings screen and the demo's other old behaviours (M2/M3). Nothing is applied to `cio-dev`.
 - **Risks:** a migration is permanent once applied to a hosted project, so Codex #4 reviews before `cio-dev`. Time-zone data: Node and Postgres each carry their own copy; the summer-time cases prove they agree today.
-- **Proof:** `npm test`, lint, build, `npm run test:db`, Advisors (CI). Nothing to click for Nadim beyond the PR: the visible change is a lock on same-week days after 13:35 in the local app.
+- **Proof:** `npm test`, lint, build, `npm run test:db`, Advisors (CI). Nothing to click for Nadim beyond the PR: the visible change in the local app is a lock on the rest of this week after the cutoff hour (15:00 in the demo's settings).
 
 ---
 

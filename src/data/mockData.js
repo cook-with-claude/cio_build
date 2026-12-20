@@ -60,9 +60,11 @@ export function buildSchedule(today = todayInBeirut()) {
   const day = (offset) => addDays(nextMonday, offset) // 0 = that Monday … 4 = that Friday
   // Two days soon, whatever day the demo is shown, so the cutoff can be shown
   // live: the first is the first day still bookable this morning (it locks at
-  // the cutoff hour today when a school day locks today: on a Monday, Wednesday), the
-  // second is still bookable tonight. Their times (14h00–14h55) are free all
-  // next week.
+  // the cutoff hour today when a school day locks today: on a Monday,
+  // Wednesday); the second only locks tomorrow or later (tonight it is still
+  // open, unless it falls in this week: then the same-week rule closes it at
+  // the cutoff hour, e.g. on Monday and Tuesday evenings). Their times
+  // (14h00–14h55) are free all next week.
   const firstDayLockingFrom = (from, after) => {
     let d = after && nextSchoolDay(after)
     while (d && lockDay(d) < from) d = nextSchoolDay(d)

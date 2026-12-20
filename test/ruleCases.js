@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 export const RULE_CASES_FILE = new URL('./rule-cases.json', import.meta.url)
 
-export const ANSWERS = ['ok', 'closed', 'not-school-day', 'same-week', 'too-far', 'terminale-only']
+export const ANSWERS = ['ok', 'closed', 'not-school-day', 'same-week', 'too-far', 'no-level', 'terminale-only']
 const LEVELS = ['terminale', 'premiere', 'seconde']
 // The hours she can pick (the settings.cutoff_time check in the main tables migration).
 const CUTOFF_HOURS = ['12:00', '13:00', '13:35', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00']
@@ -35,7 +35,8 @@ export function expandRuleCases(data) {
     if (!isInstant(g.now)) throw new Error(`${where}: now must look like 2027-01-11T10:00:00+02:00`)
     if (!CUTOFF_HOURS.includes(g.cutoff)) throw new Error(`${where}: cutoff ${g.cutoff} is not an hour she can pick`)
     if (!Number.isInteger(g.horizonWeeks) || g.horizonWeeks < 1) throw new Error(`${where}: bad horizonWeeks`)
-    if (!LEVELS.includes(g.level)) throw new Error(`${where}: unknown level ${g.level}`)
+    // null: a student with no level yet (the database refuses them).
+    if (g.level !== null && !LEVELS.includes(g.level)) throw new Error(`${where}: unknown level ${g.level}`)
     const days = Object.entries(g.days ?? {})
     if (days.length === 0) throw new Error(`${where}: no days`)
     for (const [day, expect] of days) {

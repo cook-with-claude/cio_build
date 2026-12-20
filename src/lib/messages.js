@@ -192,7 +192,8 @@ export function terminaleOnlyNotice(now) {
 }
 
 // Tooltip on her side for an open slot that students can't book right now.
-// block: a studentBookingBlock reason (rules.js), given without a level.
+// block: a studentBookingBlock reason (rules.js), given without a level, so
+// never "no-level" or "terminale-only"; open slots are on school days only.
 export function bookingBlockHint(block, date, settings) {
   if (block === 'closed') {
     const lock = lockMoment(date, settings)

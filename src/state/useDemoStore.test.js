@@ -17,7 +17,6 @@ const MON = '2026-11-16'
 const TUE = '2026-11-17'
 const WED = '2026-11-18'
 const THU = '2026-11-19'
-const LAST_FRI = '2026-11-13'
 const LAST_MON = '2026-11-09'
 const LAST_TUE = '2026-11-10'
 const at = { date: '2026-11-11', time: '10:00' }

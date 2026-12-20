@@ -22,6 +22,11 @@ test('quotes in a name are escaped for SQL', () => {
 
 const group = (extra) => ({ groups: [{ name: 'g', now: '2027-01-11T10:00:00+02:00', days: { '2027-01-13': 'ok' }, ...extra }] })
 
+test('a student with no level becomes a SQL null', () => {
+  const cases = expandRuleCases({ groups: [{ name: 'g', now: '2027-01-11T10:00:00+02:00', level: null, days: { '2027-01-13': 'no-level' } }] })
+  assert.ok(renderRuleCasesTest(cases).includes("'13:35'::time, 2, null), 'ok'), 'no-level'"))
+})
+
 test('a broken example is refused, not silently skipped', () => {
   assert.throws(() => expandRuleCases({ groups: [] }), /no groups/)
   assert.throws(() => expandRuleCases(group({ now: '2027-01-11 10:00' })), /now must/) // no offset

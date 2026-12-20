@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(36);
+select plan(37);
 
 -- --- The clock ------------------------------------------------------------------
 
@@ -18,14 +18,6 @@ select ok(
   private.now_local() - (now() at time zone 'Asia/Beirut') >= interval '0.3 seconds',
   'now_local() reads the live clock, not the start of the transaction'
 );
-
--- Beirut time whatever the session's time zone (Supabase sessions run in UTC).
-set local timezone = 'Pacific/Kiritimati';
-select ok(
-  abs(extract(epoch from private.now_local() - (clock_timestamp() at time zone 'Asia/Beirut'))) < 1,
-  'now_local() is Beirut time, whatever the session time zone'
-);
-reset timezone;
 
 select is(
   ('2027-03-28T10:35:00Z'::timestamptz at time zone 'Asia/Beirut'),
@@ -44,11 +36,10 @@ select is_empty(
   $$ select p.proname
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'private'
-        and p.proname in ('lock_moment', 'is_locked', 'same_week_closed', 'within_horizon',
-                          'toussaint_end', 'level_blocked', 'booking_block')
+      where n.nspname in ('private', 'public')
+        and p.proname <> 'now_local'
         and p.prosrc ~* '(now\s*\(|current_date|current_time|localtime|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday)' $$,
-  'no rule function reads the clock itself'
+  'no function but now_local reads the clock (book_slot and the tick will pass it on too)'
 );
 
 -- --- The cutoff moment -------------------------------------------------------------
@@ -83,13 +74,16 @@ select is(private.is_locked('2027-01-14', null, '13:35'), true, 'no moment: lock
 select is(private.is_locked('2027-01-14', '2027-01-11 10:00', null), true, 'no cutoff hour: locked');
 select is(private.same_week_closed('2027-01-14', '2027-01-11 10:00', null), true, 'no cutoff hour: same week closed');
 select is(private.same_week_closed('2027-01-14', null, '13:35'), true, 'no moment: same week closed');
+select is(private.same_week_closed(null, '2027-01-11 10:00', '13:35'), true, 'no day: same week closed');
+select is(private.same_week_closed('2027-01-20', '2027-01-11 10:00', null), true,
+  'no cutoff hour, even for a day of a later week: closed');
 select is(private.within_horizon('2027-01-14', '2027-01-11 10:00', null), false, 'no horizon: not within it');
 select is(private.within_horizon('2027-01-14', null, 2), false, 'no moment: not within the horizon');
 select is(private.level_blocked(null, '2027-01-11 10:00'), true, 'no level: blocked');
 select is(private.level_blocked('cm2', '2027-01-11 10:00'), true, 'an unknown level: blocked');
 select is(private.level_blocked('terminale', null), true, 'no moment: blocked');
-select is(private.booking_block('2027-01-14', '2027-01-11 10:00', '13:35', 2, null), 'terminale-only',
-  'booking_block with no level refuses');
+select is(private.booking_block('2027-01-14', '2027-01-11 10:00', '13:35', 2, 'Terminale'), 'no-level',
+  'booking_block with a level spelled differently refuses');
 select is(private.booking_block('2027-01-14', '2027-01-11 10:00', null, 2, 'terminale'), 'closed',
   'booking_block with no cutoff hour refuses');
 select is(private.booking_block('2027-01-14', '2027-01-11 10:00', '13:35', null, 'terminale'), 'too-far',

@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(135);
+select plan(142);
 
 select is(coalesce(private.booking_block('2027-01-10'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'v1-scope table: Monday 10:00: 2027-01-10');
 select is(coalesce(private.booking_block('2027-01-11'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'v1-scope table: Monday 10:00: 2027-01-11');
@@ -135,6 +135,13 @@ select is(coalesce(private.booking_block('2026-10-26'::date, '2026-10-20T10:00:0
 select is(coalesce(private.booking_block('2026-11-03'::date, '2026-11-01T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'seconde'), 'ok'), 'terminale-only', 'Toussaint: a Seconde student on Sunday 1 November 2026, the last day of the break: 2026-11-03');
 select is(coalesce(private.booking_block('2026-11-04'::date, '2026-11-02T08:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'premiere'), 'ok'), 'ok', 'Toussaint: a Première student on Monday 2 November 2026, after the break: 2026-11-04');
 select is(coalesce(private.booking_block('2026-11-02'::date, '2026-10-31T11:34:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'premiere'), 'ok'), 'terminale-only', 'Toussaint: a Première student just before the end of summer time: 2026-11-02');
+select is(coalesce(private.booking_block('2027-01-12'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, null), 'ok'), 'closed', 'no level yet: a student whose class isn''t set, in January: 2027-01-12');
+select is(coalesce(private.booking_block('2027-01-13'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, null), 'ok'), 'no-level', 'no level yet: a student whose class isn''t set, in January: 2027-01-13');
+select is(coalesce(private.booking_block('2027-01-26'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, null), 'ok'), 'too-far', 'no level yet: a student whose class isn''t set, in January: 2027-01-26');
+select is(coalesce(private.booking_block('2026-10-22'::date, '2026-10-20T10:00:00+03:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, null), 'ok'), 'no-level', 'no level yet: a student whose class isn''t set, before Toussaint: 2026-10-22');
+select is(coalesce(private.booking_block('2027-01-26'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 3, 'terminale'), 'ok'), 'ok', 'another horizon: 3 weeks, Monday 10:00: 2027-01-26');
+select is(coalesce(private.booking_block('2027-02-01'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 3, 'terminale'), 'ok'), 'ok', 'another horizon: 3 weeks, Monday 10:00: 2027-02-01');
+select is(coalesce(private.booking_block('2027-02-02'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 3, 'terminale'), 'ok'), 'too-far', 'another horizon: 3 weeks, Monday 10:00: 2027-02-02');
 select is(coalesce(private.booking_block('2027-06-30'::date, '2027-06-28T10:00:00+03:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'end of the school year: Monday 28 June 2027: 2027-06-30');
 select is(coalesce(private.booking_block('2027-07-01'::date, '2027-06-28T10:00:00+03:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'not-school-day', 'end of the school year: Monday 28 June 2027: 2027-07-01');
 select is(coalesce(private.booking_block('2027-07-02'::date, '2027-06-28T10:00:00+03:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'not-school-day', 'end of the school year: Monday 28 June 2027: 2027-07-02');

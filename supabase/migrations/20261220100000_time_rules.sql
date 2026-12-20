@@ -74,10 +74,11 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select coalesce(
-           private.week_start(d) = private.week_start(now_local::date)
-           and now_local::time >= cutoff,
-           true)
+  select case
+           when d is null or now_local is null or cutoff is null then true
+           else private.week_start(d) = private.week_start(now_local::date)
+                and now_local::time >= cutoff
+         end
 $$;
 
 -- Horizon: up to today + 7 × weeks days (2 weeks by default).
@@ -128,7 +129,10 @@ $$;
 -- Why a student of `level` can't book day d at `now_local`, or null if they
 -- can: the first reason that applies, in this order (the same order as
 -- studentBookingBlock in src/lib/rules.js):
---   'closed', 'not-school-day', 'same-week', 'too-far', 'terminale-only'.
+--   'closed', 'not-school-day', 'same-week', 'too-far',
+--   'no-level' (no level, or not one of the three: book_slot refuses an
+--   account with no class for this year before, with class_unknown),
+--   'terminale-only'.
 -- Dates, the calendar and the hour are public, so the reason reveals nothing
 -- about her schedule. Whether the slot itself is open and free is checked
 -- first by book_slot (slot_not_available), not here.
@@ -144,6 +148,7 @@ as $$
            when not coalesce(private.is_school_day(d), false) then 'not-school-day'
            when private.same_week_closed(d, now_local, cutoff) then 'same-week'
            when not private.within_horizon(d, now_local, horizon_weeks) then 'too-far'
+           when level is null or level not in ('terminale', 'premiere', 'seconde') then 'no-level'
            when private.level_blocked(level, now_local) then 'terminale-only'
          end
 $$;

@@ -38,7 +38,7 @@ export function renderRuleCasesTest(cases) {
     lines.push(
       `select is(coalesce(private.booking_block(${sqlText(c.day)}::date, ` +
         `${sqlText(c.now)}::timestamptz at time zone 'Asia/Beirut', ` +
-        `${sqlText(c.cutoff)}::time, ${c.horizonWeeks}, ${sqlText(c.level)}), 'ok'), ` +
+        `${sqlText(c.cutoff)}::time, ${c.horizonWeeks}, ${c.level === null ? 'null' : sqlText(c.level)}), 'ok'), ` +
         `${sqlText(c.expect)}, ${sqlText(`${c.name}: ${c.day}`)});`,
     )
   }
