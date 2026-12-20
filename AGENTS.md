@@ -11,7 +11,8 @@ The repository is public: never add secrets or real people's data.
 These apply to every review (`/review`, a pasted checkpoint prompt, or a pull request). The exact numbers (hours, limits, lists) live in `docs/rules.md`; check the code against that file, not against this summary.
 
 ### How to report
-- Only report what you can point to (file:line). Say "unsure" when you are. No praise, no rewrites.
+- Only report what you can point to (file:line). Say "unsure" when you are. No praise.
+- Don't change files or make branches. Under a finding you may add a short suggested fix (a diff of the lines you would change); Claude Code checks the finding, then applies, adapts or rejects the fix.
 - Rank findings: blocking, should fix, questions about intent. A rule from `docs/rules.md` broken in code is blocking.
 - If the code and the docs disagree, report it; don't guess which one is right.
 - Claude wrote most of this code and reviewed it with Claude agents. Look hardest where a single author's blind spots hide: edge cases nobody tested, assumptions stated in comments but not enforced.

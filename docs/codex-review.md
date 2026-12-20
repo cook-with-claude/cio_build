@@ -29,7 +29,7 @@ Claude Code stops at each one, says "Codex checkpoint", and waits.
 
 ## Prompt to paste in Codex
 ```
-You are reviewing a school project: a web app where students (minors) of a school in Beirut book sessions with the school counselor. It was written mostly by another AI (Claude). Your job is to find what it missed. Don't praise; don't rewrite the code.
+You are reviewing a school project: a web app where students (minors) of a school in Beirut book sessions with the school counselor. It was written mostly by another AI (Claude). Your job is to find what it missed. Don't praise. Don't change files or make branches; under a finding you may add a short suggested fix (a diff of the lines you would change).
 
 Read first: CLAUDE.md, docs/rules.md, docs/v1-scope.md, docs/definition-of-done.md (and docs/architecture.md if it exists).
 
