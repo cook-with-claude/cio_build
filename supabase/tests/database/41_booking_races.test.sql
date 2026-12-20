@@ -26,12 +26,24 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(35);
+select plan(38);
 
 select pg_get_functiondef('private.now_local()'::regprocedure) as real_now_local \gset
 
-select ok(position('test.clock_offset' in :'real_now_local') = 0,
-  'the real clock is in place (if not, an earlier run of this file stopped half-way: run npm run db:reset)');
+-- Stop here, before anything is committed, if this isn't a local test
+-- database or an earlier run left its test clock behind.
+do $$
+begin
+  if position('test.clock_offset' in pg_get_functiondef('private.now_local()'::regprocedure)) > 0 then
+    raise exception 'an earlier run of 41_booking_races stopped half-way and left its test clock: run npm run db:reset';
+  end if;
+  if exists (select 1 from private.config where allowed_domain <> 'example.test')
+     or exists (select 1 from auth.users where email not like '%.test') then
+    raise exception '41_booking_races commits fake rows: run it only on a local test database';
+  end if;
+end
+$$;
+select ok(position('test.clock_offset' in :'real_now_local') = 0, 'the real clock is in place');
 
 -- --- Helpers (this session only) ------------------------------------------------------
 
@@ -117,7 +129,7 @@ create function pg_temp.cleanup_sql() returns text language sql as $f$
   select $q$
     delete from public.bookings
      where student_id::text like '00000000-0000-4000-9000-%' or request_id::text like 'e9000000-%';
-    delete from public.slots where id::text like 'a9000000-%' or date between '2027-02-01' and '2027-02-05';
+    delete from public.slots where id::text like 'a9000000-%';
     delete from private.config
      where allowed_domain = 'example.test' and counselor_notify_email = 'conseillere.course@example.test';
     delete from private.counselors where email = 'conseillere.course@example.test';
@@ -172,7 +184,9 @@ select pg_temp.exec('setup', $q$
     ('a9000000-0000-4000-8000-000000000009', '2027-01-13', '13:35', '14:00', 'open'),
     ('a9000000-0000-4000-8000-000000000010', '2027-01-14', '11:00', '11:25', 'open'),
     ('a9000000-0000-4000-8000-000000000011', '2027-01-15', '10:05', '10:30', 'open'),
-    ('a9000000-0000-4000-8000-000000000012', '2027-01-15', '10:30', '10:55', 'open');
+    ('a9000000-0000-4000-8000-000000000012', '2027-01-15', '10:30', '10:55', 'open'),
+    ('a9000000-0000-4000-8000-000000000013', '2027-01-18', '10:05', '10:30', 'open'),
+    ('a9000000-0000-4000-8000-000000000014', '2027-01-19', '10:05', '10:30', 'open');
 
   -- Student 26 already holds Thursday 11:00 (for the cancellation race).
   with b as (
@@ -315,8 +329,10 @@ select is((select count(*)::int from public.slot_holds where slot_id = 'a9000000
 select pg_temp.open('w1', null, '2027-01-11 10:00');
 select pg_temp.open('w2', null, '2027-01-11 10:00');
 select pg_temp.exec('w1', 'begin');
-select pg_temp.exec('w1', $q$ insert into public.slots (date, start_time, end_time, kind) values ('2027-02-01', '08:40', '09:05', 'open') $q$);
-select pg_temp.send('w2', $q$ insert into public.slots (date, start_time, end_time, kind) values ('2027-02-02', '08:40', '09:10', 'open') $q$);
+select pg_temp.exec('w1', $q$ insert into public.slots (id, date, start_time, end_time, kind)
+                              values ('a9000000-0000-4000-8000-000000000015', '2027-02-01', '08:40', '09:05', 'open') $q$);
+select pg_temp.send('w2', $q$ insert into public.slots (id, date, start_time, end_time, kind)
+                               values ('a9000000-0000-4000-8000-000000000016', '2027-02-02', '08:40', '09:10', 'open') $q$);
 select ok(pg_temp.is_waiting('w2'), 'race 7: opening a 30-minute slot in an empty week waits while a 25-minute one is being opened');
 select pg_temp.exec('w1', 'commit');
 select is(pg_temp.result('w2'), 'bad_slot_time', 'race 7: the week keeps the first length: the 30-minute slot is refused');
@@ -333,6 +349,34 @@ select pg_temp.exec('w1', 'commit');
 select is(pg_temp.result('w2'), 'counselor_has_class', 'race 8: the link was first: the class is refused');
 select is((select class_name from public.profiles where id = '00000000-0000-4000-9000-000000000030'), null,
   'race 8: the counselor account has no class');
+
+-- --- 9. The table's own « one upcoming booking » lock, past the functions -----------------
+-- Two writers that skip book_slot (a buggy server function) add an active
+-- booking for the same student on two days at once: the trigger's profile
+-- lock makes the second wait and then refuse.
+
+select pg_temp.exec('w1', 'begin');
+select pg_temp.exec('w1', $q$
+  with b as (
+    insert into public.bookings (student_id, slot_id, date, start_time, end_time, topic, status, request_id)
+    values ('00000000-0000-4000-9000-000000000029', 'a9000000-0000-4000-8000-000000000013',
+            '2027-01-18', '10:05', '10:30', 'sat', 'confirmed', gen_random_uuid())
+    returning id, slot_id)
+  insert into public.slot_holds (slot_id, booking_id, position) select slot_id, id, 1 from b
+$q$);
+select pg_temp.send('w2', $q$
+  with b as (
+    insert into public.bookings (student_id, slot_id, date, start_time, end_time, topic, status, request_id)
+    values ('00000000-0000-4000-9000-000000000029', 'a9000000-0000-4000-8000-000000000014',
+            '2027-01-19', '10:05', '10:30', 'sat', 'confirmed', gen_random_uuid())
+    returning id, slot_id)
+  insert into public.slot_holds (slot_id, booking_id, position) select slot_id, id, 1 from b
+$q$);
+select ok(pg_temp.is_waiting('w2'), 'race 9: a second booking written for the same student waits (the trigger''s profile lock)');
+select pg_temp.exec('w1', 'commit');
+select is(pg_temp.result('w2'), 'one_booking_limit', 'race 9: then it is refused: one_booking_limit');
+select is((select count(*)::int from public.bookings where student_id = '00000000-0000-4000-9000-000000000029'), 1,
+  'race 9: the student holds one booking');
 
 -- --- Clean up -------------------------------------------------------------------------------------
 

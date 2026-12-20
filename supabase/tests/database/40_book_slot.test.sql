@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(88);
+select plan(97);
 
 -- Each statement's commit-time checks run at its end, so a broken hold shows
 -- where it happens.
@@ -32,19 +32,19 @@ as $$ select current_setting('test.now')::timestamp $$;
 select set_config('test.now', '2027-01-11 10:00', true);
 
 -- --- Fake people --------------------------------------------------------------------
--- a1 A, b2 B, 09 I, 10 J, 11 K, 12 L, 13 M, 14 N: Terminale, class set for 2026-2027
+-- a1 A, b2 B, 09 I, 10 J, 11 K, 12 L, 13 M, 14 N, aa P: Terminale, class set for 2026-2027
 -- c3 C: Première; d4 D: no class yet; 08 H: a class from last year
 -- e5 E: a counselor account; f6 F: a student who booked a lot; 07 G: no profile
 
 insert into auth.users (id, email)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test'
-  from unnest(array['a1', 'b2', 'c3', 'd4', 'f6', '07', '08', '09', '10', '11', '12', '13', '14']) k;
+  from unnest(array['a1', 'b2', 'c3', 'd4', 'f6', '07', '08', '09', '10', '11', '12', '13', '14', 'aa']) k;
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000e5', 'conseillere.test@example.test');
 
 insert into public.profiles (id, email, full_name, class_name, level, class_year)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test',
        'Élève Test ' || k, 'Terminale B', 'terminale', '2026-2027'
-  from unnest(array['a1', 'b2', 'f6', '09', '10', '11', '12', '13', '14']) k;
+  from unnest(array['a1', 'b2', 'f6', '09', '10', '11', '12', '13', '14', 'aa']) k;
 insert into public.profiles (id, email, full_name, class_name, level, class_year) values
   ('00000000-0000-4000-8000-0000000000c3', 'eleve.c3@example.test', 'Élève Test C', 'Première A', 'premiere', '2026-2027'),
   ('00000000-0000-4000-8000-0000000000d4', 'eleve.d4@example.test', 'Élève Test D', null, null, null),
@@ -77,6 +77,13 @@ insert into public.slots (id, date, start_time, end_time, kind) values
   ('a1000000-0000-4000-8000-000000000012', '2027-01-18', '08:40', '09:10', 'open'),       -- a 30-minute week
   ('a1000000-0000-4000-8000-000000000018', '2027-01-19', '08:40', '09:10', 'open'),
   ('a1000000-0000-4000-8000-000000000021', '2027-01-20', '08:40', '09:10', 'open'),
+  ('a1000000-0000-4000-8000-000000000022', '2027-01-15', '13:35', '14:00', 'open'),
+  ('a1000000-0000-4000-8000-000000000023', '2027-01-15', '14:00', '14:25', 'open'),       -- held by a walk-in below
+  ('a1000000-0000-4000-8000-000000000024', '2027-01-13', '13:35', '14:00', 'open'),
+  ('a1000000-0000-4000-8000-000000000025', '2027-01-13', '14:00', '14:25', 'open'),
+  ('a1000000-0000-4000-8000-000000000026', '2027-01-25', '08:40', '09:05', 'open'),
+  ('a1000000-0000-4000-8000-000000000027', '2027-01-25', '09:05', '09:30', 'open'),
+  ('a1000000-0000-4000-8000-000000000028', '2027-01-27', '08:40', '09:05', 'open'),
   ('a1000000-0000-4000-8000-000000000013', '2027-01-26', '08:40', '09:05', 'open'),       -- beyond the horizon
   ('a1000000-0000-4000-8000-000000000014', '2026-10-21', '08:40', '09:05', 'open');       -- before the Toussaint break ends
 
@@ -158,7 +165,7 @@ select results_eq(
        from public.bookings where student_id = '00000000-0000-4000-8000-0000000000a1' $$,
   $$ values ('pending'::text, 'online'::text, date '2027-01-13', time '08:40', time '09:05', 'parcoursup'::text,
              '2027-01-11 10:00+02'::timestamptz) $$,
-  'the booking is stored with its time copied, and the moment read after the locks');
+  'the booking is stored with its time copied, and the moment of the call (race 5 in 41 shows it is read after the locks)');
 select ok(exists (select 1 from public.slot_holds h join public.bookings b on b.id = h.booking_id
                    where b.student_id = '00000000-0000-4000-8000-0000000000a1'
                      and h.slot_id = 'a1000000-0000-4000-8000-000000000003' and h.position = 1),
@@ -205,6 +212,9 @@ select throws_ok(
   'P0001', 'booking_not_found', 'B cancels A''s booking: booking_not_found');
 select throws_ok($$ select public.cancel_my_booking(gen_random_uuid(), null) $$,
   'P0001', 'booking_not_found', 'B cancels a booking that doesn''t exist: the same answer');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000019', 'sat', null, null, null,
+                                             'c1000000-0000-4000-8000-000000000001') $$,
+  'P0001', 'one_booking_limit', 'B sends A''s request id: B''s own rules answer, never A''s booking');
 reset role;
 select is((select status from public.bookings where student_id = '00000000-0000-4000-8000-0000000000a1'), 'pending',
   'A''s booking is untouched');
@@ -249,6 +259,43 @@ select results_eq(
       where student_id = '00000000-0000-4000-8000-000000000009' $$,
   $$ values ('pending'::text, 'dropped'::text, 'autre'::text, 'Trois dossiers'::text) $$,
   'I''s longer time can no longer be granted: dropped; the 25-minute request stays');
+set local role authenticated;
+
+-- F: the next slot is already taken (a walk-in she recorded), then a granted
+-- 50 minutes cancelled before the cutoff.
+reset role;
+with b as (
+  insert into public.bookings (source, slot_id, date, start_time, end_time, status, request_id)
+  values ('in_person', 'a1000000-0000-4000-8000-000000000023', '2027-01-15', '14:00', '14:25', 'confirmed', gen_random_uuid())
+  returning id, slot_id)
+insert into public.slot_holds (slot_id, booking_id, position) select slot_id, id, 1 from b;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000f6", "role": "authenticated"}', true);
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000022', 'sat', null, 'dossier', null, gen_random_uuid()) $$,
+  'P0001', 'long_not_available', 'longer time when the next slot is taken: long_not_available');
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000024', 'sat', null, 'decision', null,
+                           'cf600000-0000-4000-8000-000000000002')->>'long_status'),
+  'requested', 'F asks for 50 minutes on Wednesday 13:35');
+reset role;
+with b as (
+  update public.bookings set long_status = 'granted', status = 'confirmed', end_time = '14:25'
+   where request_id = 'cf600000-0000-4000-8000-000000000002'
+  returning id)
+insert into public.slot_holds (slot_id, booking_id, position)
+select 'a1000000-0000-4000-8000-000000000025', id, 2 from b;
+select set_config('test.f_booking', (select id::text from public.bookings where request_id = 'cf600000-0000-4000-8000-000000000002'), true);
+set local role authenticated;
+select is(
+  (select public.cancel_my_booking(current_setting('test.f_booking')::uuid, null) ->> 'status'),
+  'cancelled', 'F cancels the granted 50 minutes before the cutoff');
+reset role;
+select ok(
+  (select count(*) = 2 from public.slots
+    where id in ('a1000000-0000-4000-8000-000000000024', 'a1000000-0000-4000-8000-000000000025') and kind = 'open')
+  and not exists (select 1 from public.slot_holds
+                   where slot_id in ('a1000000-0000-4000-8000-000000000024', 'a1000000-0000-4000-8000-000000000025')),
+  'a free cancellation of 50 minutes reopens both slots');
 set local role authenticated;
 
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-000000000011", "role": "authenticated"}', true);
@@ -361,6 +408,10 @@ select is(
   (select public.cancel_my_booking((select id from ids where student_id = '00000000-0000-4000-8000-0000000000b2'), null)
      ->> 'cancelled_by'),
   'student', 'cancelling again (a lost reply): success, the booking as it is');
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000007', 'autre', 'Stage d''été', null, null,
+                           'c2000000-0000-4000-8000-000000000001')->>'status'),
+  'cancelled', 'B''s booking tap retried after the cancellation: « annulé », not « confirmé »');
 reset role;
 select is((select updated_at::text from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b2'),
   current_setting('test.updated'), 'and nothing is written the second time');
@@ -389,6 +440,8 @@ select results_eq(
       where b.student_id = '00000000-0000-4000-8000-0000000000a1' $$,
   $$ values ('cancelled'::text, 'student'::text, 'controle'::text, null::uuid) $$,
   'late cancellation: the reason is kept, the booking keeps its time');
+select is((select auto_accepted from public.bookings where student_id = '00000000-0000-4000-8000-0000000000a1'), true,
+  'the request it was is stored as accepted automatically, as the student saw it');
 select ok(not exists (select 1 from public.slots where id = 'a1000000-0000-4000-8000-000000000003'),
   'and the slot closes (her free time: no row)');
 select is((select start_time from public.bookings where student_id = '00000000-0000-4000-8000-0000000000a1'), '08:40'::time,
@@ -444,6 +497,30 @@ select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000018', 'sat', null, null, null,
                            'c1000000-0000-4000-8000-000000000011')->>'status'),
   'pending', 'from the end of their session (10:55): the next booking is allowed (Q10)');
+
+-- P holds a 50-minute session, Monday 25, 08:40-09:30 (granted).
+reset role;
+with b as (
+  insert into public.bookings (student_id, slot_id, date, start_time, end_time, topic, status,
+                               long_status, long_reason, request_id)
+  values ('00000000-0000-4000-8000-0000000000aa', 'a1000000-0000-4000-8000-000000000026', '2027-01-25', '08:40', '09:30',
+          'sat', 'confirmed', 'granted', 'dossier', gen_random_uuid())
+  returning id)
+insert into public.slot_holds (slot_id, booking_id, position)
+select 'a1000000-0000-4000-8000-000000000026'::uuid, id, 1 from b
+union all
+select 'a1000000-0000-4000-8000-000000000027'::uuid, id, 2 from b;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000aa", "role": "authenticated"}', true);
+select set_config('test.now', '2027-01-25 09:29:59', true);
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000028', 'sat', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'one_booking_limit', 'during the second half of a 50-minute session (09:29:59): one_booking_limit');
+select set_config('test.now', '2027-01-25 09:30', true);
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000028', 'sat', null, null, null,
+                           'caa00000-0000-4000-8000-000000000001')->>'status'),
+  'pending', 'from its end (09:30): allowed');
+select set_config('test.now', '2027-01-13 10:55', true);
 
 -- The table's own lock, past the functions (a buggy server function).
 reset role;

@@ -213,11 +213,6 @@ begin
   if uid is null then
     raise exception 'not_signed_in';
   end if;
-  -- The maintenance switch (architecture 12): no new booking while it is on.
-  -- Cancelling stays possible. No config row yet (a new environment) = off.
-  if exists (select 1 from private.config c where c.maintenance) then
-    raise exception 'maintenance';
-  end if;
   if p_request_id is null then
     raise exception 'request_id_required';
   end if;
@@ -230,6 +225,13 @@ begin
   if found then
     select * into settings from public.settings where id;
     return private.booking_answer(existing, private.now_local(), settings.cutoff_time);
+  end if;
+
+  -- The maintenance switch (architecture 12): no new booking while it is on
+  -- (a retry of one made before still gets its answer, above). Cancelling
+  -- stays possible. No config row yet (a new environment) = off.
+  if exists (select 1 from private.config c where c.maintenance) then
+    raise exception 'maintenance';
   end if;
 
   -- A slot's day never changes (slots_guard), so it can be read before the
@@ -245,6 +247,14 @@ begin
   select * into profile from public.profiles p where p.id = uid for update;
   if not found then
     raise exception 'no_profile';
+  end if;
+  -- The slot, and for a longer appointment the one right after it (the last
+  -- locks: a wait here also comes before the clock).
+  select * into slot from public.slots s where s.id = p_slot_id for update;
+  if found and p_long_reason is not null then
+    select * into next_slot from public.slots s
+     where s.date = slot.date and s.start_time = slot.end_time
+       for update;
   end if;
 
   -- 3. The clock, once, after the locks.
@@ -274,8 +284,7 @@ begin
 
   -- Open and free, checked before the time rules: a protected, taken or
   -- unknown slot all give the same answer.
-  select * into slot from public.slots s where s.id = p_slot_id for update;
-  if not found
+  if slot.id is null
      or slot.kind <> 'open'
      or exists (select 1 from public.slot_holds h where h.slot_id = slot.id) then
     raise exception 'slot_not_available';
@@ -340,10 +349,7 @@ begin
     end if;
     -- Only if the next slot (same day, starting at this one's end, between
     -- the same bells, in a 25-minute week) is open and free right now.
-    select * into next_slot from public.slots s
-     where s.date = slot.date and s.start_time = slot.end_time
-       for update;
-    if not found
+    if next_slot.id is null
        or slot.end_time - slot.start_time <> interval '25 minutes'
        or not private.is_long_pair(slot.start_time, next_slot.start_time)
        or next_slot.kind <> 'open'
@@ -379,6 +385,9 @@ begin
   -- This slot may be the extra 25 minutes another student asked for: that
   -- request can no longer be granted, and « dropped » is final (architecture
   -- 7.2, Codex 2026-12-18 S6 and B4). Their 25-minute booking stays.
+  -- (This locks another booking after the slots, against the usual order: safe
+  -- because every function that writes this day's bookings holds the day
+  -- lock, so no other transaction can be holding that row.)
   update public.bookings o
      set long_status = 'dropped', updated_at = now_moment
    where o.date = slot.date
@@ -406,7 +415,8 @@ $$;
 -- active (a retry after a lost reply, or she cancelled it first) returns it as
 -- it is, writing nothing.
 --
--- Errors: not_signed_in, booking_not_found, session_started, reason_required.
+-- Errors: not_signed_in, booking_not_found, session_started, reason_required
+-- (and booking_moved, which nothing can cause yet: see below).
 create function public.cancel_my_booking(p_booking_id uuid, p_reason text)
 returns jsonb
 language plpgsql
@@ -444,6 +454,11 @@ begin
   if not found then
     raise exception 'booking_not_found';
   end if;
+  -- Nothing moves a booking to another day today; if something ever does
+  -- (move_booking, after the pilot), the lock taken was the wrong day's.
+  if booking.date <> booking_day then
+    raise exception 'booking_moved';
+  end if;
 
   now_local := private.now_local();
   now_moment := now_local at time zone 'Asia/Beirut';
@@ -463,10 +478,15 @@ begin
   select array_agg(h.slot_id) into held from public.slot_holds h where h.booking_id = booking.id;
 
   -- Its holds go in the same statement (trigger bookings_free_holds).
+  -- A request still pending on a day past its cutoff was already accepted
+  -- (effective status): it is stored that way, at 25 minutes, as the tick
+  -- would have.
   update public.bookings b
      set status = 'cancelled',
          cancelled_by = 'student',
          late_reason = case when kind = 'late' then p_reason end,
+         auto_accepted = b.auto_accepted or (kind = 'late' and b.status = 'pending'),
+         long_status = case when kind = 'late' and b.long_status = 'requested' then 'dropped' else b.long_status end,
          updated_at = now_moment
    where b.id = booking.id
   returning * into booking;
