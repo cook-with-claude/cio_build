@@ -15,7 +15,7 @@
 // stale dates whenever it is presented.
 
 import { addDays, isSchoolDay, nextSchoolDay, startOfWeek, todayInBeirut, weekDays } from '../lib/dates.js'
-import { DEFAULT_SLOT_MINUTES, lockDay } from '../lib/rules.js'
+import { DEFAULT_CUTOFF_TIME, DEFAULT_SLOT_MINUTES, lockDay } from '../lib/rules.js'
 
 // The levels that can book (the topics are in lib/topics.js).
 export const LEVELS = [
@@ -43,7 +43,7 @@ export const DEMO_STUDENT_ID = DEMO_STUDENTS.terminale
 // settings: one set of options chosen by the counselor.
 export const initialSettings = {
   slotMinutes: DEFAULT_SLOT_MINUTES, // length of one slot (25 min), for weeks not prepared yet
-  cutoffTime: '15:00', // a day's bookings lock at this time, 2 days before (see lockDay in rules.js)
+  cutoffTime: DEFAULT_CUTOFF_TIME, // 13:35: a day's bookings lock at this time, 2 days before (see lockDay in rules.js)
   approvalMode: false, // when on, bookings are requests she accepts or refuses
   bookingHorizonWeeks: 2, // how many weeks ahead students can book
   oneUpcomingBookingPerStudent: true, // limit to one upcoming booking

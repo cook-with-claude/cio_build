@@ -153,8 +153,9 @@ const dateList = (dates) => {
 
 const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
-// « Liste définitive », sent to her just after the cutoff, for every day that
-// has just locked (on a Friday: Monday and Tuesday).
+// « Liste définitive », sent to her 5 minutes after the cutoff, for the day
+// that has just locked (one day per list since 2026-12-02: Monday's on
+// Saturday, Tuesday's on Sunday; `days` keeps a list shape).
 // days: [{ date, confirmed, declined, lateCancellations }] (see cutoffSummary
 // in useDemoStore.js); confirmed/declined: [{ slot, student, booking }],
 // lateCancellations: [{ slot, student, reason }], each sorted by time.
@@ -192,11 +193,12 @@ export function terminaleOnlyNotice(now) {
 }
 
 // Tooltip on her side for an open slot that students can't book right now.
-// block: a studentBookingBlock reason (rules.js), given without a level, so
-// never "no-level" or "terminale-only"; open slots are on school days only.
-export function bookingBlockHint(block, date, settings) {
+// block: a dayBookingBlock reason (rules.js); open slots are on school days
+// only. closedDays: see closuresBeforeHourChange (a closed day keeps the
+// moment it really closed).
+export function bookingBlockHint(block, date, settings, closedDays = {}) {
   if (block === 'closed') {
-    const lock = lockMoment(date, settings)
+    const lock = lockMoment(date, settings, closedDays)
     return `Les élèves ne peuvent plus réserver ce créneau : les réservations pour ce jour sont closes depuis le ${formatLongDate(lock.date)} à ${formatTime(lock.time)}.`
   }
   if (block === 'same-week') {

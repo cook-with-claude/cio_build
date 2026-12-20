@@ -25,7 +25,9 @@ const mondayEvening = { date: MON, time: '21:30' }
 const mondayMorning = { date: MON, time: '10:00' }
 
 const slot = (id, date, start, end, kind = 'open') => ({ id, date, start, end, kind })
-const makeState = ({ slots = [], bookings = [] } = {}) => ({ slots, bookings, settings: initialSettings, messages: [] })
+// 15:00, one of the hours she can pick (the default, 13:35, is tested in rules.test.js).
+const settings = { ...initialSettings, cutoffTime: '15:00' }
+const makeState = ({ slots = [], bookings = [] } = {}) => ({ slots, bookings, settings, messages: [] })
 
 test('an open, free, unlocked slot shows as available', () => {
   const state = makeState({ slots: [slot('a', THU, '09:00', '09:30')] })
@@ -53,10 +55,14 @@ test('the day note says why a day has nothing to book', () => {
   assert.equal(studentDayNote(state, ME, mondayMorning, WED), null)
 })
 
-test('same-week rule: after the cutoff hour, the rest of this week reads « closed »', () => {
+test('same-week rule: after the cutoff hour, the rest of this week is bookable again tomorrow', () => {
   const state = makeState({ slots: [slot('a', THU, '09:00', '09:30'), slot('n', '2026-11-23', '09:00', '09:30')] })
   assert.equal(studentCell(state, ME, mondayEvening, THU, '09:00').status, 'unavailable')
-  assert.equal(studentDayNote(state, ME, mondayEvening, THU), 'closed')
+  assert.equal(studentDayNote(state, ME, mondayEvening, THU), 'same-week')
+  // « Réservable demain avant … » is true: Tuesday morning, Thursday is open again.
+  assert.equal(studentCell(state, ME, { date: TUE, time: '00:00' }, THU, '09:00').status, 'available')
+  // Wednesday locks on Monday itself: closed for good, not « same-week ».
+  assert.equal(studentDayNote(state, ME, mondayEvening, WED), 'closed')
   assert.equal(studentCell(state, ME, { date: MON, time: '14:59' }, THU, '09:00').status, 'available')
   // Next week stays bookable at any hour.
   assert.equal(studentCell(state, ME, mondayEvening, '2026-11-23', '09:00').status, 'available')
@@ -159,4 +165,37 @@ test('the week note says « compatible » only when the switch hides slots', () 
   // Something to book: no note.
   const fit = { ...makeState({ slots: [slot('fit', THU, '09:00', '09:30')] }), timetable: thursdayMorningFree(true) }
   assert.equal(studentWeekNote(fit, ME, tuesdayMorning, MON), null)
+})
+
+test('a day recorded as closed stays closed for students after she moves the hour later (Codex #4 B1)', () => {
+  const closedDays = { [WED]: { closedAt: { date: MON, time: '15:00' }, listAt: { date: MON, time: '15:05' } } }
+  const state = { ...makeState({ slots: [slot('a', WED, '09:00', '09:30')] }), settings: { ...settings, cutoffTime: '18:00' } }
+  const now = { date: MON, time: '16:00' }
+  assert.equal(studentCell(state, ME, now, WED, '09:00').status, 'available', 'without the record, it would reopen')
+  const recorded = { ...state, closedDays }
+  assert.equal(studentCell(recorded, ME, now, WED, '09:00').status, 'unavailable')
+  assert.equal(studentDayNote(recorded, ME, now, WED), 'closed')
+  assert.equal(nextAvailableSlot(recorded, now), undefined)
+})
+
+test('the same-week note only shows on a day with a slot to take tomorrow (QA)', () => {
+  const mine = { id: 'b', slotId: 'a', studentId: 'stu-2', status: 'confirmed' }
+  const noSlot = makeState({ slots: [slot('n', '2026-11-23', '09:00', '09:30')] })
+  const taken = makeState({ slots: [slot('a', THU, '09:00', '09:30')], bookings: [mine] })
+  const protectedOnly = makeState({ slots: [slot('p', THU, '09:00', '09:30', 'protected')] })
+  for (const state of [noSlot, taken, protectedOnly]) {
+    assert.equal(studentDayNote(state, ME, mondayEvening, THU), 'none-available')
+  }
+  const free = makeState({ slots: [slot('a', THU, '09:00', '09:30')] })
+  assert.equal(studentDayNote(free, ME, mondayEvening, THU), 'same-week')
+})
+
+test('with « Seulement les créneaux compatibles », the same-week note needs a slot that fits (code review)', () => {
+  // Free only 08:40–09:35 on Thursdays: an 11:00 slot clashes, a 09:00 one fits.
+  const clash = { ...makeState({ slots: [slot('c', THU, '11:00', '11:30')] }), timetable: thursdayMorningFree(true) }
+  assert.equal(studentDayNote(clash, ME, mondayEvening, THU), 'none-compatible')
+  const shown = { ...clash, timetable: thursdayMorningFree(false) }
+  assert.equal(studentDayNote(shown, ME, mondayEvening, THU), 'same-week')
+  const fit = { ...makeState({ slots: [slot('f', THU, '09:00', '09:30')] }), timetable: thursdayMorningFree(true) }
+  assert.equal(studentDayNote(fit, ME, mondayEvening, THU), 'same-week')
 })

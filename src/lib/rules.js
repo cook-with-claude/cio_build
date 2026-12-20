@@ -87,22 +87,53 @@ export const slotMinutesOn = (slots, date, settings) => weekSlotMinutes(slots, s
 // (supabase/migrations/…_time_rules.sql); test/rule-cases.json checks both.
 export const CUTOFF_DAYS_BEFORE = 2
 
+// The hours she can pick, and the default (the settings.cutoff_time check and
+// default in the main tables migration; a test keeps them equal).
+export const CUTOFF_TIMES = ['12:00', '13:00', '13:35', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00']
+export const DEFAULT_CUTOFF_TIME = '13:35'
+
+// Her cutoff hour as "HH:MM", or null when it is missing or not a time. The
+// database sends "13:35:00": the seconds (always :00) are dropped, so it
+// compares right with `now.time`. Every rule treats null as "blocked", like
+// the database.
+export function cutoffHour(settings) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)(:00)?$/.exec(settings?.cutoffTime ?? '')
+  return m ? `${m[1]}:${m[2]}` : null
+}
+
 // The day on which `date` locks (and its « Liste définitive » goes out).
 export const lockDay = (date) => addDays(date, -CUTOFF_DAYS_BEFORE)
 
-// The moment `date` locks: { date, time }.
-export function lockMoment(date, settings) {
-  return { date: lockDay(date), time: settings.cutoffTime }
+// `a` is before `b` (both { date, time }).
+const isBefore = (a, b) => a.date < b.date || (a.date === b.date && a.time < b.time)
+
+// Recorded closures: { "YYYY-MM-DD": { closedAt, listAt } } (both { date,
+// time }), the twin of the database's private.days_closed. A day that has
+// closed stays closed, and its list time doesn't move, even if she changes
+// the hour afterwards (docs/architecture.md 7.3, decision 19). Recorded by
+// closuresBeforeHourChange. A closure counts from its `closedAt` on, so the
+// demo clock can still be moved back before it (demo only: the database never
+// holds a closure in the future, so private.is_locked doesn't need to check).
+const recordedClosure = (date, now, closedDays) => {
+  const closed = closedDays?.[date]
+  return closed && !isBefore(now, closed.closedAt) ? closed : null
+}
+
+// The moment `date` locks: { date, time } (time null if her hour is unreadable).
+// For a recorded closure, the moment it really closed.
+export function lockMoment(date, settings, closedDays = {}) {
+  return closedDays[date]?.closedAt ?? { date: lockDay(date), time: cutoffHour(settings) }
 }
 
 // True once students can no longer book (or cancel freely) on `date`.
 // Also covers "no same-day bookings": today and past days are always locked.
 // `now.time` is "HH:MM": 13:34:59 still reads 13:34, so it agrees with the
 // database, which compares to the second.
-export function isLocked(date, now, settings) {
+export function isLocked(date, now, settings, closedDays = {}) {
   if (date <= now.date) return true
-  const lock = lockMoment(date, settings)
-  return now.date > lock.date || (now.date === lock.date && now.time >= lock.time)
+  if (recordedClosure(date, now, closedDays)) return true
+  const lock = { date: lockDay(date), time: cutoffHour(settings) }
+  return !lock.time || !isBefore(now, lock)
 }
 
 // Same-week rule (agreed with the counselor, 2026-12-02): a day of the current
@@ -111,7 +142,40 @@ export function isLocked(date, now, settings) {
 // weekend, the coming week is already a later week. Cancelling is never
 // limited by it.
 export function sameWeekClosed(date, now, settings) {
-  return startOfWeek(date) === startOfWeek(now.date) && now.time >= settings.cutoffTime
+  const hour = cutoffHour(settings)
+  return !hour || (startOfWeek(date) === startOfWeek(now.date) && now.time >= hour)
+}
+
+// What changing her hour records first (the twin of update_settings,
+// docs/architecture.md 7.3): today, tomorrow and the day after, the days whose
+// cutoff could be on or before today. -> the new closedDays (the same object
+// when nothing is added).
+//   - a day whose deadline under the old hour has passed keeps that closure
+//     and its list time (moving the hour later never reopens it, and her
+//     tooltips keep the real closing time);
+//   - the day after tomorrow, which locks today: if its deadline hasn't
+//     passed under the old hour but has under the new one (she moves the hour
+//     earlier), it closes now, and its list goes 5 minutes later (Nadim,
+//     2026-12-20, Codex #4 Q1).
+// Later days lock on a later date, so they simply follow the new hour.
+export function closuresBeforeHourChange(now, oldSettings, newSettings, closedDays = {}) {
+  const oldHour = cutoffHour(oldSettings)
+  const newHour = cutoffHour(newSettings)
+  if (oldHour === newHour) return closedDays
+  const added = {}
+  for (let i = 0; i <= CUTOFF_DAYS_BEFORE; i++) {
+    const date = addDays(now.date, i)
+    if (closedDays[date]) continue
+    const oldLock = { date: lockDay(date), time: oldHour }
+    let closedAt = null
+    if (oldHour && !isBefore(now, oldLock)) closedAt = oldLock
+    else if (i === CUTOFF_DAYS_BEFORE && newHour && now.time >= newHour) closedAt = { date: now.date, time: now.time }
+    if (closedAt) {
+      const listAt = { date: closedAt.date, time: addMinutes(closedAt.time, SUMMARY_DELAY_MINUTES) }
+      added[date] = { closedAt, listAt }
+    }
+  }
+  return Object.keys(added).length ? { ...closedDays, ...added } : closedDays
 }
 
 // True once the session has begun.
@@ -124,19 +188,27 @@ export function hasStarted(slot, now) {
 //   "late" after the cutoff, until the session starts: a reason is required,
 //          the slot closes (her free time) and she is notified
 //   "none" once the session has started
-export function cancellationKind(slot, now, settings) {
+export function cancellationKind(slot, now, settings, closedDays = {}) {
   if (hasStarted(slot, now)) return 'none'
-  return isLocked(slot.date, now, settings) ? 'late' : 'free'
+  return isLocked(slot.date, now, settings, closedDays) ? 'late' : 'free'
 }
 
 // --- Horizon -----------------------------------------------------------------
-// Last date students can book, given the booking horizon in weeks.
+const horizonWeeks = (settings) => {
+  const weeks = settings?.bookingHorizonWeeks
+  return Number.isInteger(weeks) && weeks >= 1 ? weeks : null
+}
+
+// Last date students can book, given the booking horizon in weeks (null if
+// the setting is unreadable: then nothing is within it).
 export function lastBookableDate(now, settings) {
-  return addDays(now.date, settings.bookingHorizonWeeks * 7)
+  const weeks = horizonWeeks(settings)
+  return weeks ? addDays(now.date, weeks * 7) : null
 }
 
 export function isWithinHorizon(date, now, settings) {
-  return date <= lastBookableDate(now, settings)
+  const last = lastBookableDate(now, settings)
+  return Boolean(last) && date <= last
 }
 
 // First day on which students will see `date` as bookable.
@@ -144,24 +216,33 @@ export function firstVisibleDate(date, settings) {
   return addDays(date, -settings.bookingHorizonWeeks * 7)
 }
 
-// Why a student can't book an open slot on `date` right now, or null if they
-// can. The first reason that applies, in this order (the database's
-// private.booking_block gives the same answer, see test/rule-cases.json):
-//   "closed"          today, a past day, or past the 2-day cutoff
+// Why nobody can book an open slot on `date` right now, or null if a student
+// of the right level could. The first reason that applies, in this order:
+//   "closed"          today, a past day, past the 2-day cutoff, or recorded
+//                     as closed
 //   "not-school-day"  a weekend, a holiday, or outside the listed school years
 //   "same-week"       a day of this week, after the cutoff hour
 //   "too-far"         beyond the booking horizon
-//   "no-level"        no level, or not one of the three
-//   "terminale-only"  a Première or Seconde student before the end of the
-//                     Toussaint break
-// The last two only when `level` is passed (null included): her tooltip
-// leaves it out, it is about the day.
-export function studentBookingBlock(date, now, settings, level) {
-  if (isLocked(date, now, settings)) return 'closed'
+// Used for what the student sees and for her tooltips (about the day only).
+export function dayBookingBlock(date, now, settings, closedDays = {}) {
+  if (isLocked(date, now, settings, closedDays)) return 'closed'
   if (!isSchoolDay(date)) return 'not-school-day'
   if (sameWeekClosed(date, now, settings)) return 'same-week'
   if (!isWithinHorizon(date, now, settings)) return 'too-far'
-  if (level === undefined) return null
+  return null
+}
+
+// Why a student of `level` can't book an open slot on `date` right now, or
+// null if they can: dayBookingBlock first, then
+//   "no-level"        no level (null or missing), or not one of the three
+//   "terminale-only"  a Première or Seconde student before the end of the
+//                     Toussaint break
+// (the database's private.booking_block gives the same answer, see
+// test/rule-cases.json). The screens still show Première and Seconde the
+// slots before Toussaint, with a message: they use dayBookingBlock.
+export function studentBookingBlock(date, now, settings, level, closedDays = {}) {
+  const day = dayBookingBlock(date, now, settings, closedDays)
+  if (day) return day
   if (!['terminale', 'premiere', 'seconde'].includes(level)) return 'no-level'
   if (levelBookingBlock(level, now)) return 'terminale-only'
   return null
@@ -179,15 +260,17 @@ export const SUMMARY_DELAY_MINUTES = 5
 
 // The summary her preview shows: today's if a school day locks today (before
 // or after it is sent), otherwise the next one; null once the listed school
-// years hold no more school day.
+// years hold no more school day (or her hour is unreadable). A recorded
+// closure keeps its own list time.
 // -> { dates: ["YYYY-MM-DD"], sentAt: { date, time } }
-export function nextSummary(now, settings) {
+export function nextSummary(now, settings, closedDays = {}) {
   const date = nextSchoolDay(addDays(now.date, CUTOFF_DAYS_BEFORE - 1))
   if (!date) return null
-  return {
-    dates: [date],
-    sentAt: { date: lockDay(date), time: addMinutes(settings.cutoffTime, SUMMARY_DELAY_MINUTES) },
-  }
+  const recorded = recordedClosure(date, now, closedDays)
+  if (recorded) return { dates: [date], sentAt: recorded.listAt }
+  const hour = cutoffHour(settings)
+  if (!hour) return null
+  return { dates: [date], sentAt: { date: lockDay(date), time: addMinutes(hour, SUMMARY_DELAY_MINUTES) } }
 }
 
 // --- Who can book: Terminale only until the end of the Toussaint break -----

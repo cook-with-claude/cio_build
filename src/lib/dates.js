@@ -51,15 +51,23 @@ export function weekDays(mondayStr) {
   return [0, 1, 2, 3, 4].map((i) => addDays(mondayStr, i))
 }
 
+// Shown on days outside every listed school year (next year's calendar not
+// added yet): nothing can be opened or booked there (Nadim, 2026-12-20,
+// Codex #4 Q2).
+export const NO_CALENDAR_LABEL = 'Calendrier scolaire non disponible'
+
 // The holiday or break `dateStr` falls in, as a French label (« Vacances de
-// Noël »), or null. Weekends are not listed here. See data/schoolCalendar.js.
+// Noël »), « Vacances d’été » between two listed years, NO_CALENDAR_LABEL
+// before the first or after the last listed year, or null on a school day.
+// Weekends are not listed here. See data/schoolCalendar.js.
 export function dayOffLabel(dateStr, years = SCHOOL_YEARS) {
   for (const year of years) {
     const off = year.daysOff.find((d) => d.from <= dateStr && dateStr <= (d.to ?? d.from))
     if (off) return off.label
   }
+  if (years.some((y) => y.firstDay <= dateStr && dateStr <= y.lastDay)) return null
   const summer = years.some((year, i) => i > 0 && years[i - 1].lastDay < dateStr && dateStr < year.firstDay)
-  return summer ? 'Vacances d’été' : null
+  return summer ? 'Vacances d’été' : NO_CALENDAR_LABEL
 }
 
 // Last day of the Toussaint break (the entry marked `toussaint: true` in

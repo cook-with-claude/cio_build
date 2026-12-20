@@ -19,6 +19,12 @@ for (const c of cases) {
   test(`${c.name}: ${c.day} is ${c.expect}`, () => {
     const now = nowInBeirut(new Date(c.now))
     const settings = { cutoffTime: c.cutoff, bookingHorizonWeeks: c.horizonWeeks }
-    assert.equal(studentBookingBlock(c.day, now, settings, c.level) ?? 'ok', c.expect)
+    const closedDays = Object.fromEntries(
+      Object.entries(c.closed).map(([day, x]) => [
+        day,
+        { closedAt: nowInBeirut(new Date(x.at)), listAt: nowInBeirut(new Date(x.listAt)) },
+      ]),
+    )
+    assert.equal(studentBookingBlock(c.day, now, settings, c.level, closedDays) ?? 'ok', c.expect)
   })
 }

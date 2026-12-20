@@ -1,7 +1,8 @@
 // Writes the database side of the shared rule examples (docs/architecture.md
 // section 14): every case of test/rule-cases.json becomes one pgTAP check of
 // private.booking_block, so the database and src/lib/rules.js are held to the
-// same answers.
+// same answers. A case's recorded closures (`closed`) are written into
+// private.days_closed just before its check and removed just after.
 //
 //   npm run gen:rule-cases             rewrite the database test
 //   npm run gen:rule-cases -- --check  only check it is up to date
@@ -35,12 +36,23 @@ export function renderRuleCasesTest(cases) {
     '',
   ]
   for (const c of cases) {
+    const closed = Object.entries(c.closed)
+    if (closed.length) {
+      lines.push(
+        'insert into private.days_closed (day, closed_at, list_due_at) values ' +
+          closed.map(([day, x]) => `(${sqlText(day)}, ${sqlText(x.at)}, ${sqlText(x.listAt)})`).join(', ') +
+          ';',
+      )
+    }
     lines.push(
       `select is(coalesce(private.booking_block(${sqlText(c.day)}::date, ` +
         `${sqlText(c.now)}::timestamptz at time zone 'Asia/Beirut', ` +
         `${sqlText(c.cutoff)}::time, ${c.horizonWeeks}, ${c.level === null ? 'null' : sqlText(c.level)}), 'ok'), ` +
         `${sqlText(c.expect)}, ${sqlText(`${c.name}: ${c.day}`)});`,
     )
+    if (closed.length) {
+      lines.push(`delete from private.days_closed where day in (${closed.map(([day]) => `${sqlText(day)}::date`).join(', ')});`)
+    }
   }
   lines.push('', 'select * from finish();', 'rollback;', '')
   return lines.join('\n')

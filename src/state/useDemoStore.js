@@ -13,6 +13,7 @@ import {
 } from '@/lib/messages'
 import {
   cancellationKind,
+  closuresBeforeHourChange,
   daySlotTimes,
   isLocked,
   lockMoment,
@@ -158,8 +159,16 @@ export function reducer(state, action) {
       return { ...state, slots }
     }
 
-    case 'updateSettings':
-      return { ...state, settings: { ...state.settings, ...action.changes } }
+    // She changes her settings at `at`. Before a new hour applies, the day
+    // whose deadline has passed (or passes with the new hour) is recorded as
+    // closed, with its list time (closedDays, like update_settings and
+    // private.days_closed: a closed day never reopens, rules.js).
+    case 'updateSettings': {
+      if (!action.at) throw new Error('updateSettings needs the moment (`at`)')
+      const settings = { ...state.settings, ...action.changes }
+      const closedDays = closuresBeforeHourChange(action.at, state.settings, settings, state.closedDays)
+      return { ...state, settings, closedDays }
+    }
 
     // Student saves their checked timetable, and which week type this week is.
     case 'setTimetable':
@@ -198,7 +207,7 @@ export function reducer(state, action) {
         booking,
         at,
         compose: confirmationMessage,
-        extra: { lock: lockMoment(slot.date, state.settings) },
+        extra: { lock: lockMoment(slot.date, state.settings, state.closedDays) },
       })
     }
 
@@ -211,7 +220,7 @@ export function reducer(state, action) {
       const booking = state.bookings.find((b) => b.id === bookingId)
       const slot = state.slots.find((s) => s.id === booking?.slotId)
       if (!slot || !ACTIVE_BOOKING_STATUSES.includes(booking.status)) return state
-      const kind = cancellationKind(slot, at, state.settings)
+      const kind = cancellationKind(slot, at, state.settings, state.closedDays)
       if (kind === 'none') return state
       if (kind === 'free') {
         return { ...state, bookings: updateBooking(state.bookings, bookingId, { status: 'cancelled' }) }
@@ -246,7 +255,7 @@ export function reducer(state, action) {
       let next = state
       for (const booking of state.bookings) {
         const slot = state.slots.find((s) => s.id === booking.slotId)
-        if (booking.status !== 'pending' || !slot || !isLocked(slot.date, at, state.settings)) continue
+        if (booking.status !== 'pending' || !slot || !isLocked(slot.date, at, state.settings, state.closedDays)) continue
         const changes = { status: 'refused', autoDeclined: true }
         next = { ...next, bookings: updateBooking(next.bookings, booking.id, changes) }
         next = withMessage(next, {
@@ -326,7 +335,7 @@ export function upcomingAppointments(state, today) {
 // each list [{ slot, student, … }] sorted by time.
 // null once the listed school years hold no more school day.
 export function cutoffSummary(state, now) {
-  const next = nextSummary(now, state.settings)
+  const next = nextSummary(now, state.settings, state.closedDays)
   if (!next) return null
   const { dates, sentAt } = next
   const byTime = (a, b) => a.slot.start.localeCompare(b.slot.start)
@@ -359,6 +368,7 @@ export function useDemoStore() {
     slots: initialSlots,
     bookings: initialBookings,
     settings: initialSettings,
+    closedDays: {}, // see closuresBeforeHourChange in rules.js
     messages: [],
     notifications: [],
     timetable: null,
@@ -386,7 +396,7 @@ export function useDemoStore() {
         return batchId
       },
       undoCopy: (batchId) => dispatch({ type: 'undoCopy', batchId }),
-      updateSettings: (changes) => dispatch({ type: 'updateSettings', changes }),
+      updateSettings: (changes, at) => dispatch({ type: 'updateSettings', changes, at }),
       // `choice` = { topic, topicOther } (topicOther only with « Autre »).
       bookSlot: (slotId, studentId, { topic, topicOther = null }, at) =>
         withMessageId({ type: 'bookSlot', id: newId('bk'), slotId, studentId, topic, topicOther, at }),

@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(37);
+select plan(41);
 
 -- --- The clock ------------------------------------------------------------------
 
@@ -17,6 +17,19 @@ select pg_sleep(0.3);
 select ok(
   private.now_local() - (now() at time zone 'Asia/Beirut') >= interval '0.3 seconds',
   'now_local() reads the live clock, not the start of the transaction'
+);
+
+-- ...and it is Beirut time (Codex #4 S8): the clock in UTC plus Beirut's
+-- offset right now, read from the time-zone list (another path than
+-- "at time zone"), to within 2 seconds either way. A clock an hour off fails.
+select ok(
+  (select utc_offset from pg_timezone_names where name = 'Asia/Beirut') in (interval '2 hours', interval '3 hours'),
+  'Beirut is UTC+2 or UTC+3 right now'
+);
+select ok(
+  abs(extract(epoch from private.now_local() - (clock_timestamp() at time zone 'UTC'))
+      - (select extract(epoch from utc_offset) from pg_timezone_names where name = 'Asia/Beirut')) < 2,
+  'now_local() is UTC plus Beirut''s offset right now, within 2 seconds'
 );
 
 select is(
@@ -95,8 +108,19 @@ select is(private.booking_block('2027-01-14', '2027-01-11 10:00', '13:35', 2, 't
 
 select is(private.toussaint_end('2026-09-14'), '2026-11-01'::date, 'the 2026-2027 break ends on Sunday 1 November');
 select is(private.toussaint_end('2027-06-30'), '2026-11-01'::date, 'the same school year until its last day');
-select is(private.toussaint_end('2027-07-15'), null::date, 'next year''s calendar not added yet: none known');
-select is(private.level_blocked('premiere', '2027-07-15 10:00'), false, 'so no restriction in that summer');
+-- After the last listed year, whichever it is (Codex #4 S3: true even once
+-- next year's calendar is added).
+select is(private.toussaint_end((select max(last_day) from private.school_years) + 15), null::date,
+  'after the last listed year (next calendar not added yet): no break known');
+select is(private.level_blocked('premiere', ((select max(last_day) from private.school_years) + 15) + time '10:00'), false,
+  'so no restriction then');
+-- With the next year listed (a fictional one, rolled back): the summer before
+-- it takes that year's break, so Première waits again.
+insert into private.school_years (name, first_day, last_day, toussaint_end)
+values ('2098-2099', '2098-09-15', '2099-06-25', '2098-11-02');
+select is(private.toussaint_end('2098-07-15'), '2098-11-02'::date, 'in the summer, the coming listed year''s break');
+select is(private.level_blocked('premiere', '2098-07-15 10:00'), true, 'so Première waits in that summer');
+delete from private.school_years where name = '2098-2099';
 select is(private.level_blocked('seconde', '2026-11-01 23:59'), true, 'blocked until the end of the last day of the break');
 select is(private.level_blocked('seconde', '2026-11-02 00:00'), false, 'free from the next day');
 

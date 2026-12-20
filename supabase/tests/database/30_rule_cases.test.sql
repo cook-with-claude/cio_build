@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(142);
+select plan(153);
 
 select is(coalesce(private.booking_block('2027-01-10'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'v1-scope table: Monday 10:00: 2027-01-10');
 select is(coalesce(private.booking_block('2027-01-11'::date, '2027-01-11T10:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'v1-scope table: Monday 10:00: 2027-01-11');
@@ -90,10 +90,29 @@ select is(coalesce(private.booking_block('2027-01-18'::date, '2027-01-17T21:59:5
 select is(coalesce(private.booking_block('2027-01-19'::date, '2027-01-17T21:59:59Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'midnight: Sunday 23:59:59 (given in UTC): 2027-01-19');
 select is(coalesce(private.booking_block('2027-01-20'::date, '2027-01-17T21:59:59Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'midnight: Sunday 23:59:59 (given in UTC): 2027-01-20');
 select is(coalesce(private.booking_block('2027-01-21'::date, '2027-01-17T21:59:59Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'midnight: Sunday 23:59:59 (given in UTC): 2027-01-21');
+select is(coalesce(private.booking_block('2027-02-01'::date, '2027-01-17T21:59:59Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'too-far', 'midnight: Sunday 23:59:59 (given in UTC): 2027-02-01');
 select is(coalesce(private.booking_block('2027-01-18'::date, '2027-01-17T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'midnight: Monday 00:00 (given in UTC): 2027-01-18');
 select is(coalesce(private.booking_block('2027-01-19'::date, '2027-01-17T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'midnight: Monday 00:00 (given in UTC): 2027-01-19');
 select is(coalesce(private.booking_block('2027-01-20'::date, '2027-01-17T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'midnight: Monday 00:00 (given in UTC): 2027-01-20');
 select is(coalesce(private.booking_block('2027-01-21'::date, '2027-01-17T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'midnight: Monday 00:00 (given in UTC): 2027-01-21');
+select is(coalesce(private.booking_block('2027-02-01'::date, '2027-01-17T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'midnight: Monday 00:00 (given in UTC): 2027-02-01');
+select is(coalesce(private.booking_block('2027-01-13'::date, '2027-01-11T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'same week, the night after: Tuesday 00:00 (given in UTC), Thursday and Friday are open again: 2027-01-13');
+select is(coalesce(private.booking_block('2027-01-14'::date, '2027-01-11T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'same week, the night after: Tuesday 00:00 (given in UTC), Thursday and Friday are open again: 2027-01-14');
+select is(coalesce(private.booking_block('2027-01-15'::date, '2027-01-11T22:00:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'same week, the night after: Tuesday 00:00 (given in UTC), Thursday and Friday are open again: 2027-01-15');
+insert into private.days_closed (day, closed_at, list_due_at) values ('2027-01-20', '2027-01-18T13:35:00+02:00', '2027-01-18T13:40:00+02:00');
+select is(coalesce(private.booking_block('2027-01-20'::date, '2027-01-18T14:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '18:00'::time, 2, 'terminale'), 'ok'), 'closed', 'hour moved to 18:00 at 14:00 on Monday, after Wednesday closed at 13:35: Wednesday stays closed: 2027-01-20');
+delete from private.days_closed where day in ('2027-01-20'::date);
+insert into private.days_closed (day, closed_at, list_due_at) values ('2027-01-20', '2027-01-18T13:35:00+02:00', '2027-01-18T13:40:00+02:00');
+select is(coalesce(private.booking_block('2027-01-21'::date, '2027-01-18T14:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '18:00'::time, 2, 'terminale'), 'ok'), 'ok', 'hour moved to 18:00 at 14:00 on Monday, after Wednesday closed at 13:35: Wednesday stays closed: 2027-01-21');
+delete from private.days_closed where day in ('2027-01-20'::date);
+select is(coalesce(private.booking_block('2027-01-20'::date, '2027-01-18T14:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '18:00'::time, 2, 'terminale'), 'ok'), 'ok', 'the same moment and hour with no closure recorded: Wednesday would be open (what the record prevents): 2027-01-20');
+select is(coalesce(private.booking_block('2027-01-21'::date, '2027-01-18T14:00:00+02:00'::timestamptz at time zone 'Asia/Beirut', '18:00'::time, 2, 'terminale'), 'ok'), 'ok', 'the same moment and hour with no closure recorded: Wednesday would be open (what the record prevents): 2027-01-21');
+insert into private.days_closed (day, closed_at, list_due_at) values ('2027-01-20', '2027-01-18T14:00:00+02:00', '2027-01-18T14:05:00+02:00');
+select is(coalesce(private.booking_block('2027-01-20'::date, '2027-01-18T14:10:00+02:00'::timestamptz at time zone 'Asia/Beirut', '15:00'::time, 2, 'terminale'), 'ok'), 'closed', 'hour moved earlier to 13:35 at 14:00 (Wednesday closed then), then back to 15:00 at 14:10: Wednesday stays closed: 2027-01-20');
+delete from private.days_closed where day in ('2027-01-20'::date);
+insert into private.days_closed (day, closed_at, list_due_at) values ('2027-01-20', '2027-01-18T14:00:00+02:00', '2027-01-18T14:05:00+02:00');
+select is(coalesce(private.booking_block('2027-01-21'::date, '2027-01-18T14:10:00+02:00'::timestamptz at time zone 'Asia/Beirut', '15:00'::time, 2, 'terminale'), 'ok'), 'ok', 'hour moved earlier to 13:35 at 14:00 (Wednesday closed then), then back to 15:00 at 14:10: Wednesday stays closed: 2027-01-21');
+delete from private.days_closed where day in ('2027-01-20'::date);
 select is(coalesce(private.booking_block('2027-03-29'::date, '2027-03-28T10:34:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'closed', 'summer time starts (Sunday 28 March 2027): 13:34 Beirut is 10:34 UTC: 2027-03-29');
 select is(coalesce(private.booking_block('2027-03-30'::date, '2027-03-28T10:34:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'summer time starts (Sunday 28 March 2027): 13:34 Beirut is 10:34 UTC: 2027-03-30');
 select is(coalesce(private.booking_block('2027-03-31'::date, '2027-03-28T10:34:00Z'::timestamptz at time zone 'Asia/Beirut', '13:35'::time, 2, 'terminale'), 'ok'), 'ok', 'summer time starts (Sunday 28 March 2027): 13:34 Beirut is 10:34 UTC: 2027-03-31');

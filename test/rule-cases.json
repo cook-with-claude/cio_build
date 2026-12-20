@@ -3,6 +3,7 @@
     "Shared examples of the student booking rules (docs/architecture.md 14).",
     "Each group is one moment (`now`: an instant with its UTC offset, read in Beirut time by both sides),",
     "optional settings (`cutoff`, default 13:35; `horizonWeeks`, default 2) and a student level (default terminale),",
+    "optional days already recorded as closed (`closed`, like private.days_closed: { day: { at, listAt } }),",
     "and the answer expected for each day: ok, closed, not-school-day, same-week, too-far, no-level or terminale-only.",
     "level null: a student whose level isn't known yet.",
     "src/lib/ruleCases.test.js runs them on src/lib/rules.js; npm run gen:rule-cases writes",
@@ -135,12 +136,37 @@
     {
       "name": "midnight: Sunday 23:59:59 (given in UTC)",
       "now": "2027-01-17T21:59:59Z",
-      "days": { "2027-01-18": "closed", "2027-01-19": "closed", "2027-01-20": "ok", "2027-01-21": "ok" }
+      "days": { "2027-01-18": "closed", "2027-01-19": "closed", "2027-01-20": "ok", "2027-01-21": "ok", "2027-02-01": "too-far" }
     },
     {
       "name": "midnight: Monday 00:00 (given in UTC)",
       "now": "2027-01-17T22:00:00Z",
-      "days": { "2027-01-18": "closed", "2027-01-19": "closed", "2027-01-20": "ok", "2027-01-21": "ok" }
+      "days": { "2027-01-18": "closed", "2027-01-19": "closed", "2027-01-20": "ok", "2027-01-21": "ok", "2027-02-01": "ok" }
+    },
+    {
+      "name": "same week, the night after: Tuesday 00:00 (given in UTC), Thursday and Friday are open again",
+      "now": "2027-01-11T22:00:00Z",
+      "days": { "2027-01-13": "closed", "2027-01-14": "ok", "2027-01-15": "ok" }
+    },
+    {
+      "name": "hour moved to 18:00 at 14:00 on Monday, after Wednesday closed at 13:35: Wednesday stays closed",
+      "now": "2027-01-18T14:00:00+02:00",
+      "cutoff": "18:00",
+      "closed": { "2027-01-20": { "at": "2027-01-18T13:35:00+02:00", "listAt": "2027-01-18T13:40:00+02:00" } },
+      "days": { "2027-01-20": "closed", "2027-01-21": "ok" }
+    },
+    {
+      "name": "the same moment and hour with no closure recorded: Wednesday would be open (what the record prevents)",
+      "now": "2027-01-18T14:00:00+02:00",
+      "cutoff": "18:00",
+      "days": { "2027-01-20": "ok", "2027-01-21": "ok" }
+    },
+    {
+      "name": "hour moved earlier to 13:35 at 14:00 (Wednesday closed then), then back to 15:00 at 14:10: Wednesday stays closed",
+      "now": "2027-01-18T14:10:00+02:00",
+      "cutoff": "15:00",
+      "closed": { "2027-01-20": { "at": "2027-01-18T14:00:00+02:00", "listAt": "2027-01-18T14:05:00+02:00" } },
+      "days": { "2027-01-20": "closed", "2027-01-21": "ok" }
     },
     {
       "name": "summer time starts (Sunday 28 March 2027): 13:34 Beirut is 10:34 UTC",

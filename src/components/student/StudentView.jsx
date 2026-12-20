@@ -1,4 +1,4 @@
-import { CalendarX, Lock, Mail } from 'lucide-react'
+import { CalendarX, Clock, Lock, Mail } from 'lucide-react'
 import { useState } from 'react'
 import MessageDialog from '@/components/MessageDialog'
 import MessageList from '@/components/MessageList'
@@ -15,12 +15,16 @@ import StudentCell from './StudentCell'
 import TimetableCard from './TimetableCard'
 import TimetableImport from './TimetableImport'
 
-// The short line under a day's name (see studentDayNote).
+// The short line under a day's name (see studentDayNote), and its icon.
 const DAY_NOTES = {
-  closed: 'Réservations closes',
-  'none-available': 'Aucun créneau disponible',
-  'none-compatible': 'Aucun créneau compatible',
+  closed: () => 'Réservations closes',
+  // Same-week rule: bookable again tomorrow morning, until her hour (Nadim, 2026-12-20).
+  // « avant 13h35 » never splits across two lines (non-breaking space).
+  'same-week': (settings) => `Réservable demain avant\u00a0${formatTime(settings.cutoffTime)}`,
+  'none-available': () => 'Aucun créneau disponible',
+  'none-compatible': () => 'Aucun créneau compatible',
 }
+const DAY_NOTE_ICONS = { closed: Lock, 'same-week': Clock }
 
 // In the demo there is no login: the student side acts as one fake student
 // (`studentId`, picked with « Niveau de l’élève (démo) »).
@@ -55,6 +59,7 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
     <MyBookingCard
       upcoming={upcoming}
       settings={settings}
+      closedDays={state.closedDays}
       now={now}
       notice={notice}
       levelNotice={levelNotice}
@@ -95,11 +100,11 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
       renderDayExtra={(date) => {
         const note = studentDayNote(state, student.id, now, date)
         if (!note) return null
-        const Icon = note === 'closed' ? Lock : CalendarX
+        const Icon = DAY_NOTE_ICONS[note] ?? CalendarX
         return (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <Icon className="size-3 shrink-0" aria-hidden="true" />
-            {DAY_NOTES[note]}
+            {DAY_NOTES[note](settings)}
           </span>
         )
       }}
@@ -150,6 +155,7 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
           slot={bookingSlot}
           student={student}
           settings={settings}
+          closedDays={state.closedDays}
           existing={upcoming}
           levelNotice={levelNotice}
           onConfirm={(choice) => actions.bookSlot(bookingSlot.id, student.id, choice, now)}

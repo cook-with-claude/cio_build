@@ -8,10 +8,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { addDays, formatLongDate, formatTime, minutesToTime } from '@/lib/dates'
+import { addDays, formatLongDate, formatTime, minutesToTime, timeToMinutes } from '@/lib/dates'
+import { DEFAULT_CUTOFF_TIME } from '@/lib/rules'
 
-// Every half hour from 7h00 to 21h30.
-const TIMES = Array.from({ length: 30 }, (_, i) => minutesToTime(7 * 60 + i * 30))
+// Every half hour from 7h00 to 21h30, plus the default cutoff (13h35) and the
+// minute just before it, so the cutoff can be shown live.
+const TIMES = [
+  ...Array.from({ length: 30 }, (_, i) => minutesToTime(7 * 60 + i * 30)),
+  minutesToTime(timeToMinutes(DEFAULT_CUTOFF_TIME) - 1),
+  DEFAULT_CUTOFF_TIME,
+].sort()
 
 // Demo-only tool: pretend it is another day or time, to show the cutoff and
 // no-same-day rules live during the presentation. Not part of the real app.

@@ -1,22 +1,18 @@
 // What the student side shows, computed from the demo state. Shared by the
 // student week view and the week title (in App), so both always agree.
 
-import { isSchoolDay, weekDays } from '@/lib/dates'
-import { daySlotTimes, isLocked, isWithinHorizon, sameWeekClosed, slotMinutesOn } from '@/lib/rules'
+import { weekDays } from '@/lib/dates'
+import { dayBookingBlock, daySlotTimes, slotMinutesOn } from '@/lib/rules'
 import { slotFits } from '@/lib/timetable'
 import { activeBookingForSlot, slotsInCell } from '@/state/useDemoStore'
 
-// True when a student could book `slot` right now.
+// True when a student could book `slot` right now (the day rules: the
+// student's level is checked when they book, see levelBookingBlock, so
+// Première and Seconde still see the slots before Toussaint).
+const isOpenAndFree = (state, slot) => slot.kind === 'open' && !activeBookingForSlot(state.bookings, slot.id)
+
 function isBookable(state, now, slot) {
-  const { bookings, settings } = state
-  return (
-    slot.kind === 'open' &&
-    isSchoolDay(slot.date) &&
-    !activeBookingForSlot(bookings, slot.id) &&
-    !isLocked(slot.date, now, settings) &&
-    !sameWeekClosed(slot.date, now, settings) &&
-    isWithinHorizon(slot.date, now, settings)
-  )
+  return isOpenAndFree(state, slot) && !dayBookingBlock(slot.date, now, state.settings, state.closedDays)
 }
 
 // Timetable experiment: true / false when the student has given their
@@ -62,13 +58,25 @@ function dayStatuses(state, studentId, now, date) {
 }
 
 // The short line under a day's name, or null.
-// Built only from what the cells already show, so it reveals nothing more
-// about her schedule (docs/rules.md, privacy). 'none-compatible': the
-// compatible-only switch hides every slot of the day.
+// Built from what the cells show and the public rules. One step further for
+// 'same-week': it says the day has a slot the student will see « Disponible »
+// tomorrow morning (and saw this morning), so it reveals nothing they can't
+// see anyway (docs/rules.md, privacy).
+// 'closed': past the day's cutoff. 'same-week': a day of this week after the
+// hour with a slot the student could take tomorrow (open, free, and fitting
+// their timetable if « Seulement les créneaux compatibles » is on); its
+// cutoff is at least a day away, or it would be 'closed', so tomorrow before
+// the hour it is bookable. Without such a slot, it reads like any day with
+// nothing to book. 'none-compatible': the compatible-only switch hides every
+// slot of the day.
 export function studentDayNote(state, studentId, now, date) {
-  // A day of this week after the cutoff hour reads « Réservations closes » too
-  // (same-week rule): the server refuses it.
-  if (isLocked(date, now, state.settings) || sameWeekClosed(date, now, state.settings)) return 'closed'
+  const block = dayBookingBlock(date, now, state.settings, state.closedDays)
+  if (block === 'closed') return block
+  if (block === 'same-week') {
+    const tomorrow = state.slots.filter((s) => s.date === date && isOpenAndFree(state, s))
+    if (tomorrow.some((s) => !(onlyCompatible(state) && !slotFitsStudent(state, s)))) return 'same-week'
+    if (tomorrow.length) return 'none-compatible'
+  }
   const statuses = dayStatuses(state, studentId, now, date)
   if (statuses.includes('available') || statuses.some((s) => s.startsWith('mine'))) return null
   const hiddenByFilter =

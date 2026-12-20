@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEMO_STUDENT_ID, buildSchedule, initialSettings } from '@/data/mockData'
-import { dayOffLabel, isSchoolDay, isSchoolDayIn, nextSchoolDay, toussaintEnd } from '@/lib/dates'
+import { addDays, dayOffLabel, isSchoolDay, isSchoolDayIn, nextSchoolDay, toussaintEnd } from '@/lib/dates'
 import { isLocked, lockMoment } from '@/lib/rules'
 import { dayHasEmptyCell, reducer } from '@/state/useDemoStore'
 import { studentCell } from '@/components/student/availability'
@@ -56,16 +56,15 @@ test('the next school day skips holidays', () => {
 
 test('the cutoff stays 2 calendar days before, even in a break', () => {
   // Monday 2 November locks on Saturday 31 October, the last day of the break.
-  assert.deepEqual(lockMoment('2026-11-02', initialSettings), { date: '2026-10-31', time: '15:00' })
+  assert.deepEqual(lockMoment('2026-11-02', initialSettings), { date: '2026-10-31', time: '13:35' })
   assert.equal(isLocked('2026-11-02', { date: '2026-10-28', time: '10:00' }, initialSettings), false)
-  assert.equal(isLocked('2026-11-02', { date: '2026-10-31', time: '14:59' }, initialSettings), false)
-  assert.equal(isLocked('2026-11-02', { date: '2026-10-31', time: '15:00' }, initialSettings), true)
+  assert.equal(isLocked('2026-11-02', { date: '2026-10-31', time: '13:34' }, initialSettings), false)
+  assert.equal(isLocked('2026-11-02', { date: '2026-10-31', time: '13:35' }, initialSettings), true)
 })
 
 test('the Toussaint break is marked once, and ends on Sunday 1 November 2026', () => {
   assert.equal(toussaintEnd('2026-09-14'), '2026-11-01')
   assert.equal(toussaintEnd('2027-06-30'), '2026-11-01') // same school year
-  assert.equal(toussaintEnd('2027-07-15'), null) // next year's calendar not added yet
 })
 
 // --- Summer and missing years -----------------------------------------------
@@ -80,9 +79,13 @@ const TWO_YEARS = [
   },
 ]
 
-test('in the summer, the Toussaint break is the coming year’s', () => {
+// These use their own calendars (TWO_YEARS), never the real one, so adding
+// next year to schoolCalendar.js breaks none of them (Codex #4 S3).
+test('in the summer, the Toussaint break is the coming year’s; after the last year, none', () => {
   assert.equal(toussaintEnd('2031-07-15', TWO_YEARS), '2031-11-02')
   assert.equal(toussaintEnd('2031-01-15', TWO_YEARS), null) // year A has none marked
+  assert.equal(toussaintEnd('2032-07-15', TWO_YEARS), null) // next year's calendar not added yet
+  assert.equal(toussaintEnd('2031-07-15', TWO_YEARS.slice(0, 1)), null) // the same summer, without year B
 })
 
 test('the summer between two listed years is a holiday', () => {
@@ -92,20 +95,25 @@ test('the summer between two listed years is a holiday', () => {
 })
 
 test('outside every listed year, no day is a school day (calendar not added yet)', () => {
-  assert.equal(dayOffLabel('2032-09-14', TWO_YEARS), null) // no label to show
+  // Said plainly, instead of an empty label (Codex #4 Q2).
+  assert.equal(dayOffLabel('2032-09-14', TWO_YEARS), 'Calendrier scolaire non disponible')
+  assert.equal(dayOffLabel('2030-09-10', TWO_YEARS), 'Calendrier scolaire non disponible')
   assert.equal(isSchoolDayIn('2032-09-14', TWO_YEARS), false) // a Tuesday after the last year
   assert.equal(isSchoolDayIn('2030-09-10', TWO_YEARS), false) // a Tuesday before the first
   assert.equal(isSchoolDayIn('2031-07-15', TWO_YEARS), false) // the summer in between
   assert.equal(isSchoolDayIn('2031-09-16', TWO_YEARS), true) // a Tuesday of year B
   assert.equal(isSchoolDay('2027-06-30'), true) // the last day of 2026-2027
-  assert.equal(isSchoolDay('2027-07-01'), false) // the next day: 2027-2028 isn't listed yet
+  assert.equal(isSchoolDay('2027-07-01'), false) // the next day: summer, listed or not
+  // The day after the last listed year, whichever it is.
+  assert.equal(isSchoolDay(addDays(SCHOOL_YEARS.at(-1).lastDay, 1)), false)
 })
 
 test('the next school day stops at the end of the listed years', () => {
   assert.equal(nextSchoolDay('2031-06-20', TWO_YEARS), '2031-06-23')
   assert.equal(nextSchoolDay('2031-06-27', TWO_YEARS), '2031-09-15') // over the summer
   assert.equal(nextSchoolDay('2032-06-25', TWO_YEARS), null)
-  assert.equal(nextSchoolDay('2027-06-30'), null)
+  assert.equal(nextSchoolDay('2031-06-27', TWO_YEARS.slice(0, 1)), null) // the same day, without year B
+  assert.equal(nextSchoolDay(SCHOOL_YEARS.at(-1).lastDay), null) // the real calendar's last day
 })
 
 test('the fake data still loads after the end of the school calendar', () => {

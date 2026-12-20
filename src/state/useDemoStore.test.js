@@ -25,7 +25,8 @@ const slot = (id, date, start, end, kind = 'open') => ({ id, date, start, end, k
 const makeState = ({ slots = [], bookings = [], settings = {} } = {}) => ({
   slots,
   bookings,
-  settings: { ...initialSettings, ...settings },
+  // 15:00, one of the hours she can pick (the default, 13:35, is tested in rules.test.js).
+  settings: { ...initialSettings, cutoffTime: '15:00', ...settings },
   messages: [],
   notifications: [],
 })
@@ -420,4 +421,32 @@ test('week type and switch do nothing without a timetable', () => {
   const state = makeState()
   assert.equal(reducer(state, { type: 'setWeekType', anchor: { weekStart: MON, type: 'Q2' } }), state)
   assert.equal(reducer(state, { type: 'setOnlyCompatible', value: true }), state)
+})
+
+// --- She changes her hour after a day has closed (Codex #4 B1) -----------------
+
+test('moving the hour later after Wednesday closed: no free cancellation, list time kept', () => {
+  // Wednesday locks on Monday at 15:00 (these tests' hour). At 16:00 she picks 18:00.
+  const monday4pm = { date: MON, time: '16:00' }
+  let state = reducer(cancelState(), { type: 'updateSettings', changes: { cutoffTime: '18:00' }, at: monday4pm })
+  assert.equal(state.settings.cutoffTime, '18:00')
+  assert.deepEqual(state.closedDays[WED], { closedAt: { date: MON, time: '15:00' }, listAt: { date: MON, time: '15:05' } })
+  assert.deepEqual(cutoffSummary(state, monday4pm).sentAt, { date: MON, time: '15:05' })
+  // Cancelling still needs a reason, and closes the slot.
+  assert.equal(cancel(state, { date: MON, time: '16:30' }), state, 'no reason: nothing happens')
+  state = cancel(state, { date: MON, time: '16:30' }, 'malade')
+  assert.equal(state.bookings[0].lateReason, 'malade')
+  assert.deepEqual(kindsOn(state, WED), [])
+})
+
+test('moving the hour earlier past the moment closes the day now, its list 5 minutes later', () => {
+  const monday2pm = { date: MON, time: '14:00' }
+  const state = reducer(cancelState(), { type: 'updateSettings', changes: { cutoffTime: '13:35' }, at: monday2pm })
+  assert.deepEqual(state.closedDays[WED], { closedAt: monday2pm, listAt: { date: MON, time: '14:05' } })
+  assert.deepEqual(cutoffSummary(state, monday2pm).sentAt, { date: MON, time: '14:05' })
+})
+
+test('other settings record no closure', () => {
+  const state = reducer(cancelState(), { type: 'updateSettings', changes: { approvalMode: true }, at: { date: MON, time: '16:00' } })
+  assert.deepEqual(state.closedDays ?? {}, {})
 })
