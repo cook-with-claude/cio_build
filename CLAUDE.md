@@ -21,6 +21,7 @@ A web app that lets students at Collège Protestant Français (CPF, Beirut) book
 | `docs/definition-of-done.md` | What "finished" means, with evidence | Before saying anything is done |
 | `docs/cloud-project.md` | The cloud build project (night shift): how it works, its exact instructions and prompts | Changing the night shift, or checking what it was told |
 | `docs/codex-review.md` | The 8 Codex checkpoints, how to run them, the prompt | At each checkpoint; `docs/reviews/` holds the results |
+| `docs/runbook.md` | Procedures run by hand, with the clicks (« Send to cio-dev », later the counselor accounts and production) | Before touching cio-dev or production |
 | `docs/supabase-pro-checklist.md` | What to do the day the school pays for Supabase Pro | As soon as Supabase Pro is mentioned: bring it up |
 | `docs/session-log.md` | What each session did | Last entry at the start; add one at the end |
 | `PRODUCT.md` | Users, principles, brand (used by the design skills) | UI work |
