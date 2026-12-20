@@ -4,6 +4,52 @@
 
 ---
 
+## 2026-12-20 · Session 34: Codex tooling, Codex checkpoint #2 handled
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** see what the night shift built; set Codex up; run and handle Codex checkpoint #2 on PR #39.
+
+**Done**
+- Codex setup (Nadim's order): `AGENTS.md` got a `## Code Review Rules` checklist; Supabase's two skills installed for Codex at user level on Nadim's PC (`docs/codex-review.md` has the command for Khaled). PR #40, merged.
+- Nadim decided: Codex reports only and may add a suggested fix (a diff); it doesn't change files or make branches (`docs/decisions.md`, 2026-12-20). Written into `AGENTS.md` and the prompt.
+- Codex checkpoint #2 came back (`docs/reviews/2026-12-20-database-schema.md`): 3 blocking + 7 should-fix + 3 questions. Each checked in the code; all real. Fixed in the (not yet applied) migration: deferred hold checks as `security definer` (B1, proven: the old code fails the new `22_commit_checks` test with `permission denied for schema private` on a throwaway branch, deleted after), late reason only with a student's cancellation (B2), one exact timetable shape (B3), week and account locks (S1, S2), domain checks (S3), requested longer appointments on the bell grid (S4), more tests (S6), LF line endings for SQL (S7). Deferred with a reason: S5 (with `copy_previous_week`), the two-connection race tests (with `book_slot`).
+- `code-reviewer` and `security-privacy-auditor` on the fixes: nothing blocking; their should-fix items applied (8 period starts only + a JS test against `PERIODS`, null = « À vérifier », counselor link only on the school's domain, lock tests, guard tests for future deferred checks and forced row-level security, `is_long_pair` helper).
+- `main` merged into the branch (PR #40). Checks: `npm test` 200/200 on Nadim's PC (the 2 Windows line-ending failures are gone); `npm run lint` 0 errors (4 old warnings); `npm run build` OK; CI database tests **242/242** on Postgres 17; Supabase advisors: INFO only.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- Codex reports, it doesn't fix (2026-12-20).
+
+**Known issues / notes**
+- PR #39 waits for Nadim's "merge". Nothing applied to `cio-dev`.
+- Two questions for Nadim (STATUS task 3): the Q1/Q2 reference week, and an emptied week counting as not prepared.
+
+---
+
+## 2026-12-20 · Session 33 (night shift): main tables and access rules
+
+**Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-npz70c`)
+
+**Plan:** STATUS task 3, third step of M1 (`docs/architecture.md` 19 "Build order": tables + row-level security + tests, **Codex checkpoint #2**). Rules involved: 2 (store only the listed minimum; free text only where allowed, with its length), 4 (bell grid, lunch, school days only), 6 (fake data only in tests), 9 (the database itself refuses a broken row, even past the functions).
+- **Changes:** one migration with the tables of architecture 5: `public.profiles`, `settings` (one row, 13:35, 25 min, approval on), `slots` (never two at once; a trigger keeps them on the bell grid, on school days, one length per week, and keeps a held slot open), `bookings` (every check constraint in the sketch, plus the request-id indexes), `slot_holds` (one appointment per slot; holds released when a booking stops being active; a check at commit that every active booking holds exactly the right slots), `timetables`; and in `private`: `config`, `counselors`, `days_closed`, `day_cancellations`, plus `private.is_school_day()`. Row-level security on everything. Browser rights: signed-in users may read their own profile, their own timetable and the settings, nothing else; no writes at all (writes come with the functions); signed-out visitors get nothing.
+- **Not in this step:** no function a browser can call (no `book_slot`, `my_bookings`, `my_role`, `list_bookable_slots`…), no sign-in trigger or hook, no counselor read access (they need `is_counselor()`: sign-in and roles step, Codex #3), no time rules (cutoff, same week: Codex #4), no outbox or job tables (M4), no calendar tables (M4b). Nothing is applied to `cio-dev`.
+- **Risks:** once applied to a hosted project, a table can only change through a new migration, so Codex #2 must review before `cio-dev`. The reference-data migration already refuses to re-run once `public.bookings` exists (until the generator calls `private.cancel_day`): unchanged, already in STATUS.
+- **Proof:** pgTAP tests: the forbidden rows straight into the tables (as the owner, past any function); one appointment per slot; holds released on cancel; a broken hold refused at commit; student A sees none of B's rows and can't write anything; signed-out sees nothing; an inventory of every browser right in `public` that fails on anything unexpected. Plus `npm test`, lint, build, Advisors in CI. Nothing for Nadim to click: no screen changes.
+
+**Done**
+- `supabase/migrations/20261220000000_main_tables.sql`: `public.profiles`, `settings` (one row: 25 min, 13:35, approval on, horizon fixed at 2 weeks), `slots`, `bookings`, `slot_holds`, `timetables`; `private.counselors`, `config`, `days_closed`, `day_cancellations`; helpers `private.is_clean_text`, `is_school_day`, `week_start`, `is_timetable_grid`; guards: slots on the bell grid / school days / one length per week / day and time never change / a held slot stays open; topic from the student's level list; holds freed when a booking ends; a commit-time check that every active booking holds exactly its slot (two in one bell period for a granted 50 min); a counselor row links only to the account with its exact address, and a counselor account never has a class.
+- Rights: signed-in users read their own profile, own timetable and the settings (only with a profile); nothing else, no writes; signed-out and `service_role` get nothing; `bookings` keeps a student-own policy as a second lock.
+- Tests: `20_tables` (113 checks: every forbidden row straight into the tables, hidden characters, deleting) and `21_access_rules` (29: A vs B, no profile, no user id, signed out, the policy alone, full inventories of rights, policies and functions). Checked that the inventories fail on a stray grant, that the hold check fires at a real commit, and, with two sessions, that booking and protecting the same slot at once never both succeed (both orders).
+- Results: `npm test` 199 (198 pass, 1 skipped = private Pronote PDF), lint 0 errors (4 old warnings), build OK, `npm run test:db` 194/194, Advisors: INFO only (RLS without policies on server-only tables, intended; unindexed foreign key on one-row `private.config`; unused new indexes).
+- Reviews: plan audited first (8 should-fix, all folded in). Then `code-reviewer` and `security-privacy-auditor` on the code: nothing blocking. Fixed: a race where a slot could be protected while a booking took it (`for share` in the hold check); more invisible characters and stacked accents refused; a counselor row could be linked to any account; timetables could hold words; a counselor profile could get a class; the fixture of `21` now passes the commit check; tests for deleting an account and a slot; `week_start` defined once; `int` as in the design. Left for later steps (in STATUS): a table-level lock for « one upcoming booking » (with `book_slot`), the sign-in trigger cleaning Google names (Codex #3).
+- `docs/architecture.md` 5: what was built and how it differs from the sketch (all stricter).
+
+**Known issues / notes**
+- **Codex checkpoint #2** on this branch before merging; nothing goes to `cio-dev` until it is handled.
+- Calendar changes are blocked until `private.cancel_day` exists (the generated migration refuses to run once `bookings` exists).
+
+---
+
 ## 2026-12-19 · Session 32: merges, keep-alive, Supabase quality checks
 
 **Who:** Nadim + Claude Code (local)
