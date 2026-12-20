@@ -7,7 +7,6 @@ import {
   isSchoolDay,
   minutesToTime,
   nextSchoolDay,
-  previousSchoolDay,
   startOfWeek,
   timeToMinutes,
   toussaintEnd,
@@ -78,19 +77,18 @@ export function weekSlotMinutes(slots, weekStart, settings) {
 export const slotMinutesOn = (slots, date, settings) => weekSlotMinutes(slots, startOfWeek(date), settings)
 
 // --- Cutoff ------------------------------------------------------------------
-// A day's bookings close at the cutoff time (15h00 by default), 2 calendar
-// days before the session. If that day is not a school day (weekend,
-// holiday), they close on the last school day before it:
-//   Monday and Tuesday -> Friday, Wednesday -> Monday, Thursday -> Tuesday,
-//   Friday -> Wednesday; after a break -> the last school day before it.
-// (Nadim, 2026-11-05; was the previous school day.)
+// A day's bookings close at the cutoff hour (her « Heure limite de
+// réservation », 13:35 by default), exactly 2 calendar days before the
+// session, even when that day is a weekend or a holiday:
+//   Monday -> Saturday, Tuesday -> Sunday, Wednesday -> Monday,
+//   Thursday -> Tuesday, Friday -> Wednesday.
+// (docs/rules.md rule 4: Nadim, 2026-12-02; hour: the counselor, 2026-12-18.)
+// The database's private.lock_moment / private.is_locked say the same
+// (supabase/migrations/…_time_rules.sql); test/rule-cases.json checks both.
 export const CUTOFF_DAYS_BEFORE = 2
 
-// The school day on which `date` locks.
-export function lockDay(date) {
-  const target = addDays(date, -CUTOFF_DAYS_BEFORE)
-  return isSchoolDay(target) ? target : previousSchoolDay(target)
-}
+// The day on which `date` locks (and its « Liste définitive » goes out).
+export const lockDay = (date) => addDays(date, -CUTOFF_DAYS_BEFORE)
 
 // The moment `date` locks: { date, time }.
 export function lockMoment(date, settings) {
@@ -99,10 +97,21 @@ export function lockMoment(date, settings) {
 
 // True once students can no longer book (or cancel freely) on `date`.
 // Also covers "no same-day bookings": today and past days are always locked.
+// `now.time` is "HH:MM": 13:34:59 still reads 13:34, so it agrees with the
+// database, which compares to the second.
 export function isLocked(date, now, settings) {
   if (date <= now.date) return true
   const lock = lockMoment(date, settings)
   return now.date > lock.date || (now.date === lock.date && now.time >= lock.time)
+}
+
+// Same-week rule (agreed with the counselor, 2026-12-02): a day of the current
+// calendar week (Monday–Sunday) can only be booked before the cutoff hour on
+// the day the student books. Later weeks can be booked at any hour; on a
+// weekend, the coming week is already a later week. Cancelling is never
+// limited by it.
+export function sameWeekClosed(date, now, settings) {
+  return startOfWeek(date) === startOfWeek(now.date) && now.time >= settings.cutoffTime
 }
 
 // True once the session has begun.
@@ -135,12 +144,22 @@ export function firstVisibleDate(date, settings) {
   return addDays(date, -settings.bookingHorizonWeeks * 7)
 }
 
-// Why students can't book an open slot on `date` right now, or null if they can:
-//   "closed"  today, a past day, or after the cutoff
-//   "too-far" beyond the booking horizon
-export function studentBookingBlock(date, now, settings) {
+// Why a student can't book an open slot on `date` right now, or null if they
+// can. The first reason that applies, in this order (the database's
+// private.booking_block gives the same answer, see test/rule-cases.json):
+//   "closed"          today, a past day, or past the 2-day cutoff
+//   "not-school-day"  a weekend, a holiday, or outside the listed school years
+//   "same-week"       a day of this week, after the cutoff hour
+//   "too-far"         beyond the booking horizon
+//   "terminale-only"  a Première or Seconde student before the end of the
+//                     Toussaint break (only when `level` is given; her
+//                     tooltip leaves it out, it is about the day)
+export function studentBookingBlock(date, now, settings, level) {
   if (isLocked(date, now, settings)) return 'closed'
+  if (!isSchoolDay(date)) return 'not-school-day'
+  if (sameWeekClosed(date, now, settings)) return 'same-week'
   if (!isWithinHorizon(date, now, settings)) return 'too-far'
+  if (level !== undefined && levelBookingBlock(level, now)) return 'terminale-only'
   return null
 }
 
@@ -149,31 +168,21 @@ export function studentBookingBlock(date, now, settings) {
 export const REMINDER_TIME = '07:00'
 export const reminderMoment = (slot) => ({ date: slot.date, time: REMINDER_TIME })
 
-// « Liste définitive »: she receives it a few minutes after the cutoff (15h05
-// with the default 15h00), so requests declined at the cutoff are final. It
-// covers every day that has just locked (on a Friday: Monday and Tuesday).
+// « Liste définitive »: day D's list reaches her 5 minutes after D's cutoff
+// (13:40 by default), on D − 2, whatever day of the week that is (Monday's on
+// Saturday, Tuesday's on Sunday; rule 4). One list per school day.
 export const SUMMARY_DELAY_MINUTES = 5
 
-// The school days whose bookings lock on `day` (none on a Thursday).
-export function daysLockingOn(day) {
-  const days = []
-  // lockDay never goes back in time from one day to the next, so the search
-  // stops at the first day that locks later than `day`.
-  for (let d = nextSchoolDay(day); lockDay(d) <= day; d = nextSchoolDay(d)) {
-    if (lockDay(d) === day) days.push(d)
-  }
-  return days
-}
-
-// The summary her preview shows: today's if some day locks today (before or
-// after it is sent), otherwise the next one.
-// -> { dates: ["YYYY-MM-DD", …], sentAt: { date, time } }
+// The summary her preview shows: today's if a school day locks today (before
+// or after it is sent), otherwise the next one; null once the listed school
+// years hold no more school day.
+// -> { dates: ["YYYY-MM-DD"], sentAt: { date, time } }
 export function nextSummary(now, settings) {
-  let day = now.date
-  while (!isSchoolDay(day) || daysLockingOn(day).length === 0) day = addDays(day, 1)
+  const date = nextSchoolDay(addDays(now.date, CUTOFF_DAYS_BEFORE - 1))
+  if (!date) return null
   return {
-    dates: daysLockingOn(day),
-    sentAt: { date: day, time: addMinutes(settings.cutoffTime, SUMMARY_DELAY_MINUTES) },
+    dates: [date],
+    sentAt: { date: lockDay(date), time: addMinutes(settings.cutoffTime, SUMMARY_DELAY_MINUTES) },
   }
 }
 

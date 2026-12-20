@@ -324,8 +324,11 @@ export function upcomingAppointments(state, today) {
 // the cutoff, before the summary is sent) and its late cancellations.
 // -> { sentAt, days: [{ date, confirmed, declined, lateCancellations }] },
 // each list [{ slot, student, … }] sorted by time.
+// null once the listed school years hold no more school day.
 export function cutoffSummary(state, now) {
-  const { dates, sentAt } = nextSummary(now, state.settings)
+  const next = nextSummary(now, state.settings)
+  if (!next) return null
+  const { dates, sentAt } = next
   const byTime = (a, b) => a.slot.start.localeCompare(b.slot.start)
   const onDate = (date, keep) =>
     state.bookings

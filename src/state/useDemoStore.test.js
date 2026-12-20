@@ -350,13 +350,14 @@ test('declining is done once, even if the clock moves again', () => {
 
 // --- Item 6: « Liste définitive » --------------------------------------------------
 
-test('on Friday, « Liste définitive » covers Monday and Tuesday', () => {
+test('on Sunday, « Liste définitive » covers Tuesday (one list per day, D − 2)', () => {
   let state = makeState({
     slots: [
       slot('a', TUE, '13:00', '13:30'),
       slot('b', TUE, '09:00', '09:30'),
-      slot('c', MON, '10:00', '10:30'),
+      slot('c', TUE, '10:00', '10:30'),
       slot('d', TUE, '11:00', '11:30'),
+      slot('m', MON, '10:00', '10:30'),
       slot('w', WED, '09:00', '09:30'),
     ],
     bookings: [
@@ -364,26 +365,25 @@ test('on Friday, « Liste définitive » covers Monday and Tuesday', () => {
       { id: 'b2', slotId: 'b', studentId: 'stu-3', topic: 'autre', topicOther: 'Année de césure', status: 'confirmed' },
       { id: 'b3', slotId: 'c', studentId: 'stu-4', topic: 'ucas', status: 'pending' },
       { id: 'bk', slotId: 'd', studentId: 'stu-1', topic: 'metiers', status: 'confirmed' },
-      { id: 'b5', slotId: 'w', studentId: 'stu-2', topic: 'aub', status: 'confirmed' }, // Wednesday: locks on Monday
+      { id: 'b4', slotId: 'm', studentId: 'stu-2', topic: 'aub', status: 'confirmed' }, // Monday: Saturday's list
+      { id: 'b5', slotId: 'w', studentId: 'stu-2', topic: 'aub', status: 'confirmed' }, // Wednesday: Monday's list
     ],
   })
-  const now = { date: LAST_FRI, time: '15:30' }
+  const now = { date: '2026-11-15', time: '15:30' }
   state = tick(state, now)
   state = cancel(state, now, 'controle')
   const summary = cutoffSummary(state, now)
-  assert.deepEqual(summary.sentAt, { date: LAST_FRI, time: '15:05' })
-  assert.deepEqual(summary.days.map((d) => d.date), [MON, TUE])
-  const [monday, tuesday] = summary.days
-  assert.deepEqual(monday.confirmed, [])
-  assert.deepEqual(monday.declined.map((d) => d.student.name), ['Élève Test 4'])
+  assert.deepEqual(summary.sentAt, { date: '2026-11-15', time: '15:05' })
+  assert.deepEqual(summary.days.map((d) => d.date), [TUE])
+  const [tuesday] = summary.days
   assert.deepEqual(tuesday.confirmed.map((c) => c.slot.start), ['09:00', '13:00'])
+  assert.deepEqual(tuesday.declined.map((d) => d.student.name), ['Élève Test 4'])
   assert.deepEqual(tuesday.lateCancellations.map((l) => [l.slot.start, l.reason]), [['11:00', 'controle']])
 
-  // The message: one heading per day, and each booking's topic (with the « Autre » text).
+  // The message: each booking's topic (with the « Autre » text), no day heading for one day.
   const { subject, body } = summaryMessage(summary)
-  assert.equal(subject, 'Liste définitive des rendez-vous du lundi 16 novembre et mardi 17 novembre')
-  assert.ok(body.includes('Lundi 16 novembre'))
-  assert.ok(body.includes('Mardi 17 novembre'))
+  assert.equal(subject, 'Liste définitive des rendez-vous du mardi 17 novembre')
+  assert.ok(!body.includes('Mardi 17 novembre'))
   assert.ok(body.includes('• 9h00 · Élève Test 3 · Première C · Année de césure (autre)'))
   assert.ok(body.includes('• 10h00 · Élève Test 4 · Seconde A · UCAS'))
 })

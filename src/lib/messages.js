@@ -192,11 +192,17 @@ export function terminaleOnlyNotice(now) {
 }
 
 // Tooltip on her side for an open slot that students can't book right now.
-// block: "closed" | "too-far" (see studentBookingBlock in rules.js).
+// block: a studentBookingBlock reason (rules.js), given without a level.
 export function bookingBlockHint(block, date, settings) {
   if (block === 'closed') {
     const lock = lockMoment(date, settings)
     return `Les élèves ne peuvent plus réserver ce créneau : les réservations pour ce jour sont closes depuis le ${formatLongDate(lock.date)} à ${formatTime(lock.time)}.`
   }
-  return `Pas encore visible par les élèves : ils peuvent réserver au plus ${settings.bookingHorizonWeeks} semaines à l’avance, donc à partir du ${formatLongDate(firstVisibleDate(date, settings))}.`
+  if (block === 'same-week') {
+    return `Les élèves ne peuvent plus réserver ce créneau aujourd’hui : pour la semaine en cours, les réservations ne sont possibles que jusqu’à ${formatTime(settings.cutoffTime)}.`
+  }
+  if (block === 'too-far') {
+    return `Pas encore visible par les élèves : ils peuvent réserver au plus ${settings.bookingHorizonWeeks} semaines à l’avance, donc à partir du ${formatLongDate(firstVisibleDate(date, settings))}.`
+  }
+  return null
 }

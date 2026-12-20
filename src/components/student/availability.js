@@ -2,7 +2,7 @@
 // student week view and the week title (in App), so both always agree.
 
 import { isSchoolDay, weekDays } from '@/lib/dates'
-import { daySlotTimes, isLocked, isWithinHorizon, slotMinutesOn } from '@/lib/rules'
+import { daySlotTimes, isLocked, isWithinHorizon, sameWeekClosed, slotMinutesOn } from '@/lib/rules'
 import { slotFits } from '@/lib/timetable'
 import { activeBookingForSlot, slotsInCell } from '@/state/useDemoStore'
 
@@ -14,6 +14,7 @@ function isBookable(state, now, slot) {
     isSchoolDay(slot.date) &&
     !activeBookingForSlot(bookings, slot.id) &&
     !isLocked(slot.date, now, settings) &&
+    !sameWeekClosed(slot.date, now, settings) &&
     isWithinHorizon(slot.date, now, settings)
   )
 }
@@ -65,7 +66,9 @@ function dayStatuses(state, studentId, now, date) {
 // about her schedule (docs/rules.md, privacy). 'none-compatible': the
 // compatible-only switch hides every slot of the day.
 export function studentDayNote(state, studentId, now, date) {
-  if (isLocked(date, now, state.settings)) return 'closed'
+  // A day of this week after the cutoff hour reads « Réservations closes » too
+  // (same-week rule): the server refuses it.
+  if (isLocked(date, now, state.settings) || sameWeekClosed(date, now, state.settings)) return 'closed'
   const statuses = dayStatuses(state, studentId, now, date)
   if (statuses.includes('available') || statuses.some((s) => s.startsWith('mine'))) return null
   const hiddenByFilter =

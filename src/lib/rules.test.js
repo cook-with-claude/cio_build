@@ -11,7 +11,6 @@ import {
   daySlotTimes,
   firstVisibleDate,
   isLocked,
-  daysLockingOn,
   isWithinHorizon,
   lastBookableDate,
   levelBookingBlock,
@@ -19,6 +18,7 @@ import {
   nextSummary,
   openToAllLevelsFrom,
   reminderMoment,
+  sameWeekClosed,
   studentBookingBlock,
   weekSlotMinutes,
 } from './rules.js'
@@ -101,61 +101,64 @@ test('protected time alone also marks a week as prepared', () => {
   assert.equal(weekSlotMinutes(slots, MON, settings), 20)
 })
 
-// --- Item 3: cutoff 2 days before, at 15h00 by default ----------------------
+// --- Item 3: cutoff 2 days before, at her hour -------------------------------
+// The shared examples (test/rule-cases.json, ruleCases.test.js) run the same
+// rules against the database; these are the JS-only details.
 
-test('the cutoff is 15h00 by default', () => {
-  assert.equal(settings.cutoffTime, '15:00')
+// The demo's settings still start at 15:00 (the 13:35 option comes with her
+// settings screen, M2/M3); the rule itself follows whatever hour is set.
+const at1335 = { ...settings, cutoffTime: '13:35' }
+
+test('bookings close at the cutoff hour, exactly 2 calendar days before (rule 4, 2026-12-02)', () => {
+  const closes = (date) => lockMoment(date, at1335)
+  assert.deepEqual(closes(MON), { date: '2026-11-14', time: '13:35' }) // Monday -> Saturday
+  assert.deepEqual(closes(TUE), { date: '2026-11-15', time: '13:35' }) // Tuesday -> Sunday
+  assert.deepEqual(closes(WED), { date: MON, time: '13:35' }) // Wednesday -> Monday
+  assert.deepEqual(closes(THU), { date: TUE, time: '13:35' }) // Thursday -> Tuesday
+  assert.deepEqual(closes(FRI), { date: WED, time: '13:35' }) // Friday -> Wednesday
 })
 
-// The expected results given by Nadim (2026-11-05), Beirut time.
-test('bookings close at 15h00, 2 days before (on the last school day if that is not one)', () => {
-  const closes = (date) => lockMoment(date, settings)
-  assert.deepEqual(closes(MON), { date: LAST_FRI, time: '15:00' }) // Monday -> Friday
-  assert.deepEqual(closes(TUE), { date: LAST_FRI, time: '15:00' }) // Tuesday -> Friday
-  assert.deepEqual(closes(WED), { date: MON, time: '15:00' }) // Wednesday -> Monday
-  assert.deepEqual(closes(THU), { date: TUE, time: '15:00' }) // Thursday -> Tuesday
-  assert.deepEqual(closes(FRI), { date: WED, time: '15:00' }) // Friday -> Wednesday
-})
-
-test('after a holiday, bookings close on the last school day before it', () => {
-  const closes = (date) => lockMoment(date, settings).date
-  // Mid-term break (Sat 24 October – Sun 1 November 2026):
-  assert.equal(closes('2026-11-02'), '2026-10-23') // Monday after the break -> Friday before it
-  assert.equal(closes('2026-11-03'), '2026-10-23') // Tuesday after the break -> Friday before it
-  assert.equal(closes('2026-11-04'), '2026-11-02') // Wednesday -> Monday, as usual
-  // Christmas break (19 December – 3 January): Monday 4 and Tuesday 5 January -> Friday 18 December.
-  assert.equal(closes('2027-01-04'), '2026-12-18')
-  assert.equal(closes('2027-01-05'), '2026-12-18')
-  // Armenian Christmas (Wednesday 6 January): Friday 8 January -> Tuesday 5 January.
-  assert.equal(closes('2027-01-08'), '2027-01-05')
+test('the cutoff falls on a holiday or a break day as it is, never moved', () => {
+  const closes = (date) => lockMoment(date, at1335).date
+  assert.equal(closes('2026-11-02'), '2026-10-31') // Monday after the mid-term break -> its last Saturday
+  assert.equal(closes('2027-01-04'), '2027-01-02') // Monday after Christmas -> Saturday 2 January
+  assert.equal(closes('2027-01-08'), '2027-01-06') // Friday 8 January -> Armenian Christmas
 })
 
 test('a day is still bookable just before its cutoff, locked at it', () => {
-  assert.equal(isLocked(WED, at(MON, '14:59'), settings), false)
-  assert.equal(isLocked(WED, at(MON, '15:00'), settings), true)
-  assert.equal(isLocked(MON, at(LAST_FRI, '14:59'), settings), false)
-  assert.equal(isLocked(MON, at(LAST_FRI, '15:00'), settings), true)
-  assert.equal(isLocked(TUE, at(LAST_FRI, '15:00'), settings), true)
-  assert.equal(isLocked(MON, at('2026-11-15', '10:00'), settings), true) // Sunday
+  assert.equal(isLocked(WED, at(MON, '13:34'), at1335), false)
+  assert.equal(isLocked(WED, at(MON, '13:35'), at1335), true)
+  assert.equal(isLocked(MON, at('2026-11-14', '13:34'), at1335), false) // Saturday
+  assert.equal(isLocked(MON, at('2026-11-14', '13:35'), at1335), true)
+  assert.equal(isLocked(TUE, at('2026-11-14', '21:00'), at1335), false) // Tuesday closes on Sunday
+  assert.equal(isLocked(TUE, at('2026-11-15', '13:35'), at1335), true)
 })
 
-test('tomorrow is always closed; two days ahead is bookable until 15h00', () => {
-  assert.equal(isLocked(TUE, at(MON, '07:00'), settings), true)
-  assert.equal(isLocked(THU, at(MON, '21:30'), settings), false)
+test('tomorrow is always closed; two days ahead is bookable until the cutoff hour', () => {
+  assert.equal(isLocked(TUE, at(MON, '07:00'), at1335), true)
+  assert.equal(isLocked(WED, at(MON, '07:00'), at1335), false)
 })
 
 test('no same-day bookings, even early in the morning', () => {
-  assert.equal(isLocked(MON, at(MON, '07:00'), settings), true)
+  assert.equal(isLocked(MON, at(MON, '00:00'), at1335), true)
 })
 
 test('past days are locked', () => {
-  assert.equal(isLocked(MON, at(TUE, '08:00'), settings), true)
+  assert.equal(isLocked(MON, at(TUE, '08:00'), at1335), true)
 })
 
 test('the cutoff follows the setting', () => {
   const noon = { ...settings, cutoffTime: '12:00' }
   assert.equal(isLocked(WED, at(MON, '11:59'), noon), false)
   assert.equal(isLocked(WED, at(MON, '12:00'), noon), true)
+})
+
+test('same-week rule: this week only before the cutoff hour, later weeks at any hour', () => {
+  assert.equal(sameWeekClosed(THU, at(MON, '13:34'), at1335), false)
+  assert.equal(sameWeekClosed(THU, at(MON, '13:35'), at1335), true)
+  assert.equal(sameWeekClosed(NEXT_MON, at(MON, '21:00'), at1335), false) // next week
+  assert.equal(sameWeekClosed(NEXT_MON, at('2026-11-22', '21:00'), at1335), false) // Sunday: next week is a later week
+  assert.equal(sameWeekClosed(THU, at(MON, '14:00'), settings), false) // follows her hour (15:00 here)
 })
 
 // --- Item 4: late cancellation -------------------------------------------------
@@ -180,43 +183,46 @@ test('students can book up to the horizon (2 weeks), not beyond', () => {
   assert.equal(firstVisibleDate('2026-12-01', settings), '2026-11-17')
 })
 
-test('why students cannot book an open slot: closed, too far, or nothing', () => {
+test('why students cannot book an open slot: the first reason that applies', () => {
   const now = at(MON, '15:00')
   assert.equal(studentBookingBlock(MON, now, settings), 'closed') // today
   assert.equal(studentBookingBlock(WED, now, settings), 'closed') // past the cutoff
-  assert.equal(studentBookingBlock(THU, now, settings), null)
+  assert.equal(studentBookingBlock('2026-11-21', now, settings), 'not-school-day') // Saturday
+  assert.equal(studentBookingBlock(THU, now, settings), 'same-week')
+  assert.equal(studentBookingBlock(THU, at(MON, '14:59'), settings), null)
+  assert.equal(studentBookingBlock(NEXT_MON, now, settings), null)
   assert.equal(studentBookingBlock('2026-12-01', now, settings), 'too-far')
+  // The level only counts when given (her tooltip is about the day).
+  const october = at('2026-10-19', '10:00')
+  assert.equal(studentBookingBlock('2026-10-22', october, settings), null)
+  assert.equal(studentBookingBlock('2026-10-22', october, settings, 'premiere'), 'terminale-only')
+  assert.equal(studentBookingBlock('2026-10-22', october, settings, 'terminale'), null)
 })
 
 test('the reminder goes out at 7h00 on the morning of the session', () => {
   assert.deepEqual(reminderMoment(slot(TUE, '13:00', '13:30')), { date: TUE, time: '07:00' })
 })
 
-test('the summary covers every day that has just locked', () => {
-  assert.deepEqual(daysLockingOn(LAST_FRI), [MON, TUE]) // on Friday: Monday and Tuesday
-  assert.deepEqual(daysLockingOn(MON), [WED])
-  assert.deepEqual(daysLockingOn(TUE), [THU])
-  assert.deepEqual(daysLockingOn(WED), [FRI])
-  assert.deepEqual(daysLockingOn(THU), []) // nothing locks on Thursday
-  assert.deepEqual(daysLockingOn('2026-12-18'), ['2027-01-04', '2027-01-05']) // before Christmas
+test('« Liste définitive »: one per school day, on D − 2 at cutoff + 5 min, weekends included', () => {
+  const sent = (date, time = '15:05') => ({ date, time })
+  // On a Saturday: Monday's; on a Sunday: Tuesday's.
+  assert.deepEqual(nextSummary(at('2026-11-21', '10:00'), settings), { dates: [NEXT_MON], sentAt: sent('2026-11-21') })
+  assert.deepEqual(nextSummary(at('2026-11-22', '10:00'), settings), { dates: ['2026-11-24'], sentAt: sent('2026-11-22') })
+  // Still today's after it is sent.
+  assert.deepEqual(nextSummary(at(MON, '18:00'), settings), { dates: [WED], sentAt: sent(MON) })
+  // Nothing goes out on a Thursday or a Friday (their D + 2 is a weekend day): the next is Saturday's.
+  assert.deepEqual(nextSummary(at(THU, '10:00'), settings), { dates: [NEXT_MON], sentAt: sent('2026-11-21') })
+  assert.deepEqual(nextSummary(at(LAST_FRI, '10:00'), settings), { dates: [MON], sentAt: sent('2026-11-14') })
+  // Follows her hour.
+  assert.deepEqual(nextSummary(at(MON, '10:00'), { ...settings, cutoffTime: '13:35' }).sentAt, sent(MON, '13:40'))
 })
 
-test('« Liste définitive » is sent 5 minutes after the cutoff (15h05)', () => {
-  assert.deepEqual(nextSummary(at(LAST_FRI, '10:00'), settings), {
-    dates: [MON, TUE],
-    sentAt: { date: LAST_FRI, time: '15:05' },
-  })
-  // Still today's summary after it is sent.
-  assert.deepEqual(nextSummary(at(MON, '18:00'), settings).dates, [WED])
-  assert.deepEqual(nextSummary(at(MON, '10:00'), { ...settings, cutoffTime: '17:00' }).sentAt, { date: MON, time: '17:05' })
-})
-
-test('on a Thursday or a weekend, the preview shows the next summary', () => {
-  assert.deepEqual(nextSummary(at(THU, '10:00'), settings), {
-    dates: ['2026-11-23', '2026-11-24'],
-    sentAt: { date: FRI, time: '15:05' },
-  })
-  assert.deepEqual(nextSummary(at('2026-11-15', '10:00'), settings).dates, [WED]) // Sunday -> Monday's
+test('« Liste définitive » over a break, and at the end of the school calendar', () => {
+  // Monday 4 January (back from Christmas): its list goes out on Saturday 2 January, during the break.
+  assert.deepEqual(nextSummary(at('2026-12-18', '16:00'), settings), { dates: ['2027-01-04'], sentAt: { date: '2027-01-02', time: '15:05' } })
+  // The last school day of the listed calendar (30 June 2027), then nothing.
+  assert.deepEqual(nextSummary(at('2027-06-28', '10:00'), settings).dates, ['2027-06-30'])
+  assert.equal(nextSummary(at('2027-06-29', '10:00'), settings), null)
 })
 
 // --- Who can book: Terminale only until the end of the Toussaint break -----

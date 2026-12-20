@@ -7,7 +7,6 @@ import {
   formatWeekRangeShort,
   nextSchoolDay,
   nowInBeirut,
-  previousSchoolDay,
   startOfWeek,
 } from './dates.js'
 
@@ -25,13 +24,10 @@ test('startOfWeek gives the Monday, also from a Sunday', () => {
 
 // Slot times inside her hours are tested in rules.test.js.
 
-test('school days skip the weekend in both directions', () => {
+test('the next school day skips the weekend', () => {
   assert.equal(nextSchoolDay('2026-11-02'), '2026-11-03') // Monday -> Tuesday
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-09') // Friday -> Monday
   assert.equal(nextSchoolDay('2026-11-07'), '2026-11-09') // Saturday -> Monday
-  assert.equal(previousSchoolDay('2026-11-09'), '2026-11-06') // Monday -> Friday
-  assert.equal(previousSchoolDay('2026-11-08'), '2026-11-06') // Sunday -> Friday
-  assert.equal(previousSchoolDay('2026-11-04'), '2026-11-03') // Wednesday -> Tuesday
 })
 
 test('times and weeks read the French way', () => {
@@ -52,4 +48,15 @@ test('the clock uses Beirut time, whatever the computer timezone', () => {
   assert.deepEqual(nowInBeirut(new Date('2026-11-02T21:30:00Z')), { date: '2026-11-02', time: '23:30' })
   // 22:30 UTC is already the next day in Beirut.
   assert.deepEqual(nowInBeirut(new Date('2026-11-02T22:30:00Z')), { date: '2026-11-03', time: '00:30' })
+  // Seconds are dropped, never rounded up: 13:34:59 is still 13:34 (the cutoff is at 13:35).
+  assert.deepEqual(nowInBeirut(new Date('2027-01-11T11:34:59Z')), { date: '2027-01-11', time: '13:34' })
+})
+
+test('the clock follows Beirut summer time (UTC+3), both switches', () => {
+  // Summer time starts on Sunday 28 March 2027 at midnight (clocks jump to 01:00).
+  assert.deepEqual(nowInBeirut(new Date('2027-03-27T21:59:00Z')), { date: '2027-03-27', time: '23:59' })
+  assert.deepEqual(nowInBeirut(new Date('2027-03-27T22:00:00Z')), { date: '2027-03-28', time: '01:00' })
+  // It ends on Sunday 25 October 2026 at midnight (back to 23:00 on Saturday).
+  assert.deepEqual(nowInBeirut(new Date('2026-10-24T20:59:00Z')), { date: '2026-10-24', time: '23:59' })
+  assert.deepEqual(nowInBeirut(new Date('2026-10-24T21:00:00Z')), { date: '2026-10-24', time: '23:00' })
 })
