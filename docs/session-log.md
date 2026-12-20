@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-20 · Session 34: Codex tooling, Codex checkpoint #2 handled
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** see what the night shift built; set Codex up; run and handle Codex checkpoint #2 on PR #39.
+
+**Done**
+- Codex setup (Nadim's order): `AGENTS.md` got a `## Code Review Rules` checklist; Supabase's two skills installed for Codex at user level on Nadim's PC (`docs/codex-review.md` has the command for Khaled). PR #40, merged.
+- Nadim decided: Codex reports only and may add a suggested fix (a diff); it doesn't change files or make branches (`docs/decisions.md`, 2026-12-20). Written into `AGENTS.md` and the prompt.
+- Codex checkpoint #2 came back (`docs/reviews/2026-12-20-database-schema.md`): 3 blocking + 7 should-fix + 3 questions. Each checked in the code; all real. Fixed in the (not yet applied) migration: deferred hold checks as `security definer` (B1, proven: the old code fails the new `22_commit_checks` test with `permission denied for schema private` on a throwaway branch, deleted after), late reason only with a student's cancellation (B2), one exact timetable shape (B3), week and account locks (S1, S2), domain checks (S3), requested longer appointments on the bell grid (S4), more tests (S6), LF line endings for SQL (S7). Deferred with a reason: S5 (with `copy_previous_week`), the two-connection race tests (with `book_slot`).
+- `code-reviewer` and `security-privacy-auditor` on the fixes: nothing blocking; their should-fix items applied (8 period starts only + a JS test against `PERIODS`, null = « À vérifier », counselor link only on the school's domain, lock tests, guard tests for future deferred checks and forced row-level security, `is_long_pair` helper).
+- `main` merged into the branch (PR #40). Checks: `npm test` 200/200 on Nadim's PC (the 2 Windows line-ending failures are gone); `npm run lint` 0 errors (4 old warnings); `npm run build` OK; CI database tests **242/242** on Postgres 17; Supabase advisors: INFO only.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- Codex reports, it doesn't fix (2026-12-20).
+
+**Known issues / notes**
+- PR #39 waits for Nadim's "merge". Nothing applied to `cio-dev`.
+- Two questions for Nadim (STATUS task 3): the Q1/Q2 reference week, and an emptied week counting as not prepared.
+
+---
+
 ## 2026-12-20 · Session 33 (night shift): main tables and access rules
 
 **Who:** Night shift (Claude Code cloud thread, branch `claude/project-thread-npz70c`)
