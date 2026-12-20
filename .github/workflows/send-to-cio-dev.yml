@@ -1,0 +1,154 @@
+# « Send to cio-dev »: puts the repo's database changes (supabase/migrations)
+# on the development project, cio-dev. Fake data only, ever.
+#
+# Why a GitHub button: Nadim's PC can't run the Supabase CLI (Windows Smart App
+# Control blocks it), so GitHub runs it. Nothing here runs by itself except the
+# weekly check, which only reads.
+#
+# How to use it: GitHub > Actions > « Send to cio-dev » > Run workflow, then pick
+#   - preview : shows which migrations would be applied; changes nothing (default)
+#   - send    : applies them to cio-dev, then compares the tables (Nadim's word
+#               only; never during a pending Codex checkpoint on those migrations)
+#   - check   : the weekly check, by hand
+# The weekly check (Monday morning) turns red if cio-dev holds a migration the
+# repo doesn't know, or if cio-dev's tables differ from what the repo's
+# migrations build (someone changed it in the dashboard). Migrations not sent
+# yet are only a note. It compares the public and private schemas; widen it
+# when the app adds triggers on auth.users or cron jobs (docs/roadmap.md).
+#
+# Setup, once (docs/runbook.md has the clicks):
+#   - GitHub environment « cio-dev », usable only from the main branch, holding:
+#       secret CIO_DEV_SUPABASE_ACCESS_TOKEN  a Supabase token limited to cio-dev
+#       secret CIO_DEV_DB_PASSWORD            optional: cio-dev's database password,
+#                                             only if the CLI asks for it
+#   - repository variable CIO_DEV_SUPABASE_URL (already there for the keep-alive)
+# Because the secrets live in an environment limited to main, a run from any
+# other branch gets no secrets: only reviewed, merged migrations can be sent.
+# The secrets reach only the steps that run the Supabase CLI.
+#
+# The repo is public, so these logs are public: the drift step prints only the
+# first words of each differing statement, never function bodies.
+#
+# Never point this at the production project: production is a separate
+# project under a CPF account, with its own procedure (docs/architecture.md).
+name: Send to cio-dev
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preview = show only · send = apply to cio-dev · check = drift check"
+        type: choice
+        options: [preview, send, check]
+        default: preview
+  schedule:
+    - cron: "41 6 * * 1" # Mondays 06:41 UTC (08:41 in Beirut in winter): the weekly check
+
+permissions:
+  contents: read
+
+# Never two runs against cio-dev at once; a second click waits for the first.
+concurrency:
+  group: cio-dev-database
+  cancel-in-progress: false
+
+jobs:
+  cio-dev:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cio-dev
+    env:
+      SUPABASE_TELEMETRY_DISABLED: "1"
+      SUPABASE_URL: ${{ vars.CIO_DEV_SUPABASE_URL }}
+      MODE: ${{ github.event_name == 'schedule' && 'check' || inputs.mode }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # No install scripts: no package code runs before the Supabase steps.
+      - run: npm ci --ignore-scripts
+
+      - name: Check the settings
+        env:
+          HAS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Missing the secret CIO_DEV_SUPABASE_ACCESS_TOKEN in the GitHub environment « cio-dev » (docs/runbook.md)."
+            exit 1
+          fi
+          ref="${SUPABASE_URL#https://}"
+          ref="${ref%%.*}"
+          if [[ ! "$ref" =~ ^[a-z]{20}$ ]]; then
+            echo "::error::The variable CIO_DEV_SUPABASE_URL doesn't look like https://<project ref>.supabase.co."
+            exit 1
+          fi
+          echo "PROJECT_REF=$ref" >> "$GITHUB_ENV"
+          echo "Mode: $MODE · project: $ref"
+
+      - name: Connect to cio-dev
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
+        run: |
+          npx supabase link --project-ref "$PROJECT_REF"
+          npx supabase migration list --linked
+
+      - name: Preview (changes nothing)
+        if: env.MODE == 'preview'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
+        run: npx supabase db push --linked --dry-run
+
+      - name: Send the migrations to cio-dev
+        if: env.MODE == 'send'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
+        run: |
+          npx supabase db push --linked --yes --skip-vault
+          echo "::notice::Migrations sent to cio-dev."
+
+      # Check mode: does cio-dev hold a migration the repo doesn't know (the
+      # dry run fails then)? Are some repo migrations not sent yet?
+      - name: Migrations waiting to be sent
+        id: waiting
+        if: env.MODE == 'check'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
+        run: |
+          if ! npx supabase db push --linked --dry-run > push.txt 2>&1; then
+            cat push.txt
+            echo "::error::cio-dev holds migrations that are not in the repo, or the check could not connect. Someone may have changed cio-dev outside the repo."
+            exit 1
+          fi
+          cat push.txt
+          if grep -qi "would push" push.txt; then
+            echo "::notice::Some migrations in the repo are not on cio-dev yet. Send them (mode send) when Nadim says so; the tables are compared then."
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Right after a send, and in the weekly check when nothing is waiting:
+      # cio-dev's tables must be exactly what the repo's migrations build.
+      - name: Compare cio-dev with the repo
+        if: env.MODE == 'send' || (env.MODE == 'check' && steps.waiting.outputs.pending == 'false')
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
+        run: |
+          npx supabase db diff --linked --schema public,private > drift.sql
+          if grep -Eqv '^[[:space:]]*(--.*)?$' drift.sql; then
+            echo "Differences (first words of each statement only; the logs are public):"
+            grep -Eio '^[[:space:]]*(create|alter|drop|grant|revoke|comment)[^(;]{0,80}' drift.sql || echo "(statements of another kind)"
+            echo "::error::cio-dev differs from the repo's migrations (changed in the dashboard?). Don't fix it by hand: undo the change, or write it as a new migration (docs/runbook.md)."
+            exit 1
+          fi
+          echo "cio-dev matches the repo."
