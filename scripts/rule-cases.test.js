@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { expandRuleCases, loadRuleCases } from '../test/ruleCases.js'
-import { RULE_CASES_TEST_FILE, renderRuleCasesTest } from './rule-cases.mjs'
+import { expandCancelCases, expandRuleCases, loadCancelCases, loadRuleCases } from '../test/ruleCases.js'
+import { CANCEL_CASES_TEST_FILE, RULE_CASES_TEST_FILE, renderCancelCasesTest, renderRuleCasesTest } from './rule-cases.mjs'
 
 test('the database test of the shared rule examples is up to date (npm run gen:rule-cases)', () => {
   assert.equal(readFileSync(RULE_CASES_TEST_FILE, 'utf8'), renderRuleCasesTest(loadRuleCases()))
@@ -70,4 +70,44 @@ test('a broken closure is refused', () => {
   ]) {
     assert.throws(() => expandRuleCases(group({ closed })), /closed/, JSON.stringify(closed))
   }
+})
+
+// --- Cancellations --------------------------------------------------------------
+
+test('the database test of the shared cancellation examples is up to date (npm run gen:rule-cases)', () => {
+  assert.equal(readFileSync(CANCEL_CASES_TEST_FILE, 'utf8'), renderCancelCasesTest(loadCancelCases()))
+})
+
+test('every shared cancellation example becomes one database check', () => {
+  const sql = renderCancelCasesTest(loadCancelCases())
+  const checks = sql.split('\n').filter((l) => l.startsWith('select is('))
+  assert.equal(checks.length, loadCancelCases().length)
+  assert.ok(sql.includes(`select plan(${checks.length});`))
+  assert.ok(checks[0].startsWith('select is(private.cancellation_kind('))
+})
+
+const cancelGroup = (extra) => ({
+  groups: [{ name: 'g', now: '2027-01-11T10:00:00+02:00', sessions: { '2027-01-13 08:40': 'free' }, ...extra }],
+})
+
+test('a broken cancellation example is refused, not silently skipped', () => {
+  assert.throws(() => expandCancelCases({ groups: [] }), /no groups/)
+  assert.throws(() => expandCancelCases(cancelGroup({ now: '2027-01-11 10:00' })), /now must/)
+  assert.throws(() => expandCancelCases(cancelGroup({ cutoff: '13:30' })), /not an hour she can pick/)
+  assert.throws(() => expandCancelCases(cancelGroup({ sessions: { '2027-01-13': 'free' } })), /must look like/)
+  assert.throws(() => expandCancelCases(cancelGroup({ sessions: { '2027-02-30 08:40': 'free' } })), /must look like/)
+  assert.throws(() => expandCancelCases(cancelGroup({ sessions: { '2027-01-13 8:40': 'free' } })), /must look like/)
+  assert.throws(() => expandCancelCases(cancelGroup({ sessions: { '2027-01-13 08:40': 'ok' } })), /unknown answer/)
+  assert.throws(() => expandCancelCases(cancelGroup({ sessions: {} })), /no sessions/)
+  assert.throws(() => expandCancelCases(cancelGroup({ days: {} })), /unknown field/)
+  const twice = { groups: [cancelGroup().groups[0], cancelGroup().groups[0]] }
+  assert.throws(() => expandCancelCases(twice), /used twice/)
+})
+
+test('a cancellation example\'s recorded closures go in and out around its check', () => {
+  const closed = { '2027-01-13': { at: '2027-01-11T10:00:00+02:00', listAt: '2027-01-11T10:05:00+02:00' } }
+  const sql = renderCancelCasesTest(expandCancelCases(cancelGroup({ closed, sessions: { '2027-01-13 08:40': 'late' } }))).split('\n')
+  const check = sql.findIndex((l) => l.startsWith('select is('))
+  assert.ok(sql[check - 1].startsWith('insert into private.days_closed'))
+  assert.equal(sql[check + 1], "delete from private.days_closed where day in ('2027-01-13'::date);")
 })

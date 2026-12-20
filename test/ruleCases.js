@@ -67,3 +67,42 @@ export function expandRuleCases(data) {
 }
 
 export const loadRuleCases = () => expandRuleCases(JSON.parse(readFileSync(RULE_CASES_FILE, 'utf8')))
+
+// --- Cancellations (test/cancel-cases.json) ------------------------------------
+// Each group: a moment, an optional hour and recorded closures, and for each
+// session ("YYYY-MM-DD HH:MM", its start) how a student can cancel it then.
+// Used by src/lib/cancelCases.test.js (cancellationKind) and
+// scripts/rule-cases.mjs (private.cancellation_kind).
+
+export const CANCEL_CASES_FILE = new URL('./cancel-cases.json', import.meta.url)
+export const CANCEL_ANSWERS = ['free', 'late', 'none']
+
+// -> [{ name, now, cutoff, closed, date, start, expect }], one per session of each group.
+export function expandCancelCases(data) {
+  if (!Array.isArray(data?.groups) || data.groups.length === 0) throw new Error('cancel-cases: no groups')
+  const names = new Set()
+  const cases = []
+  for (const group of data.groups) {
+    const g = { cutoff: DEFAULT_CUTOFF_TIME, closed: {}, ...group }
+    const where = `cancel-cases "${g.name}"`
+    const unknown = Object.keys(group).filter((k) => !['name', 'now', 'cutoff', 'closed', 'sessions'].includes(k))
+    if (unknown.length) throw new Error(`${where}: unknown field ${unknown.join(', ')}`)
+    if (typeof g.name !== 'string' || !g.name.trim() || /[$\\]/.test(g.name)) throw new Error(`${where}: bad name`)
+    if (names.has(g.name)) throw new Error(`${where}: the name is used twice`)
+    names.add(g.name)
+    if (!isInstant(g.now)) throw new Error(`${where}: now must look like 2027-01-11T10:00:00+02:00`)
+    if (!CUTOFF_TIMES.includes(g.cutoff)) throw new Error(`${where}: cutoff ${g.cutoff} is not an hour she can pick`)
+    checkClosed(g.closed, g.now, where)
+    const sessions = Object.entries(g.sessions ?? {})
+    if (sessions.length === 0) throw new Error(`${where}: no sessions`)
+    for (const [session, expect] of sessions) {
+      const m = /^(\S+) ([01]\d|2[0-3]):([0-5]\d)$/.exec(session)
+      if (!m || !isRealDate(m[1])) throw new Error(`${where}: ${session} must look like 2027-01-13 08:40`)
+      if (!CANCEL_ANSWERS.includes(expect)) throw new Error(`${where}: ${session}: unknown answer ${expect}`)
+      cases.push({ name: g.name, now: g.now, cutoff: g.cutoff, closed: g.closed, date: m[1], start: `${m[2]}:${m[3]}`, expect })
+    }
+  }
+  return cases
+}
+
+export const loadCancelCases = () => expandCancelCases(JSON.parse(readFileSync(CANCEL_CASES_FILE, 'utf8')))

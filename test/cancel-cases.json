@@ -1,0 +1,86 @@
+{
+  "about": [
+    "Shared examples of how a student can cancel (docs/architecture.md 14, Codex #4 S6).",
+    "Each group is one moment (`now`: an instant with its UTC offset, read in Beirut time by both sides),",
+    "an optional cutoff hour (`cutoff`, default 13:35) and optional days already recorded as closed",
+    "(`closed`, like private.days_closed: { day: { at, listAt } }),",
+    "and the answer expected for each session (\"YYYY-MM-DD HH:MM\", its start): free, late or none.",
+    "  free: before the day's cutoff (the slot reopens); late: from the cutoff until the session starts",
+    "  (a reason is required, the slot closes); none: the session has started.",
+    "src/lib/cancelCases.test.js runs them on cancellationKind (src/lib/rules.js); npm run gen:rule-cases writes",
+    "supabase/tests/database/32_cancel_cases.test.sql, which runs them on private.cancellation_kind,",
+    "the rule cancel_my_booking applies. After editing, run npm run gen:rule-cases."
+  ],
+  "groups": [
+    {
+      "name": "Monday 13:34:59, just before the cutoff",
+      "now": "2027-01-11T13:34:59+02:00",
+      "sessions": {
+        "2027-01-11 08:40": "none", "2027-01-11 13:35": "late", "2027-01-12 08:40": "late",
+        "2027-01-13 08:40": "free", "2027-01-14 08:40": "free"
+      }
+    },
+    {
+      "name": "Monday 13:35, the cutoff",
+      "now": "2027-01-11T13:35:00+02:00",
+      "sessions": {
+        "2027-01-11 13:35": "none", "2027-01-11 14:30": "late", "2027-01-13 08:40": "late",
+        "2027-01-13 14:30": "late", "2027-01-14 08:40": "free"
+      }
+    },
+    {
+      "name": "Wednesday, around the session's start",
+      "now": "2027-01-13T09:04:59+02:00",
+      "sessions": { "2027-01-13 08:40": "none", "2027-01-13 09:05": "late", "2027-01-15 08:40": "free" }
+    },
+    {
+      "name": "Wednesday 09:05, the session's start",
+      "now": "2027-01-13T09:05:00+02:00",
+      "sessions": { "2027-01-13 09:05": "none", "2027-01-13 09:35": "late" }
+    },
+    {
+      "name": "Saturday 13:35: Monday's cutoff falls on the weekend",
+      "now": "2027-01-16T13:35:00+02:00",
+      "sessions": { "2027-01-18 08:40": "late", "2027-01-19 08:40": "free" }
+    },
+    {
+      "name": "Sunday 13:34:59: Tuesday is still free",
+      "now": "2027-01-17T13:34:59+02:00",
+      "sessions": { "2027-01-18 14:30": "late", "2027-01-19 08:40": "free" }
+    },
+    {
+      "name": "midnight Beirut, Tuesday 00:00",
+      "now": "2027-01-11T22:00:00Z",
+      "sessions": { "2027-01-12 08:40": "late", "2027-01-13 08:40": "late", "2027-01-14 08:40": "free" }
+    },
+    {
+      "name": "hour set to 15:00: Tuesday 14:00",
+      "now": "2027-01-12T14:00:00+02:00",
+      "cutoff": "15:00",
+      "sessions": { "2027-01-14 08:40": "free", "2027-01-15 08:40": "free" }
+    },
+    {
+      "name": "Thursday closed at 13:35, then the hour moved to 15:00: Tuesday 14:00",
+      "now": "2027-01-12T14:00:00+02:00",
+      "cutoff": "15:00",
+      "closed": { "2027-01-14": { "at": "2027-01-12T13:35:00+02:00", "listAt": "2027-01-12T13:40:00+02:00" } },
+      "sessions": { "2027-01-14 08:40": "late", "2027-01-14 14:30": "late", "2027-01-15 08:40": "free" }
+    },
+    {
+      "name": "the hour moved earlier to 12:00: Tuesday 12:00",
+      "now": "2027-01-12T12:00:00+02:00",
+      "cutoff": "12:00",
+      "sessions": { "2027-01-14 08:40": "late", "2027-01-15 08:40": "free" }
+    },
+    {
+      "name": "summer time starts (UTC+3 from 28 March): Sunday 13:34:59",
+      "now": "2027-03-28T13:34:59+03:00",
+      "sessions": { "2027-03-30 08:40": "free" }
+    },
+    {
+      "name": "summer time starts (UTC+3 from 28 March): Sunday 13:35",
+      "now": "2027-03-28T10:35:00Z",
+      "sessions": { "2027-03-30 08:40": "late" }
+    }
+  ]
+}
