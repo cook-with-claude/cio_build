@@ -121,13 +121,13 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 
   13:35 is the default « Heure limite » (was 15:00): the cutoff and the same-week rule both follow her setting. "Horizon": students can book up to **today + 14 days**, so from a Monday or a Tuesday only the first days of the week after are open (confirmed by Nadim, 2026-12-03).
   - **Confirmed by the counselor (2026-12-18):** she gets the Monday list on Saturday and the Tuesday list on Sunday (e-mail + app), breaks included; she uses them to plan her week.
-  - **For the design:** a short student note when a day is closed for this reason (e.g. « Pour cette semaine, réservation possible jusqu'à 13 h 35 »); her lock tooltips (item 11) get this reason too.
+  - **DECIDED (Nadim, 2026-12-20, Codex #4):** a day closed for this reason reads « Réservable demain avant 13h35 » (her hour) for students, only when it has a slot they could take tomorrow; « Réservations closes » stays for days past their cutoff. Her lock tooltips (item 11) give this reason too. If she moves the hour earlier past the moment, the day closes when she saves and its list goes 5 minutes later.
 - **DECIDED:** times are in Asia/Beirut. **(Updated 2026-10-24/26)** Bookable windows follow the school bells, 7:45–15:00, every school day (Monday–Friday) (bell grid, 2026-10-30). See `rules.md` for her full hours.
 - **DECIDED (2026-10-24/26):** automatic messages are signed « La conseillère d'orientation ». « le bureau du CIO » stays when referring to the office.
 - **DECIDED (2026-10-28):** one upcoming booking per student.
 - **DECIDED (2026-10-28):** booking horizon of 2 weeks ahead, i.e. up to today + 14 days (confirmed by Nadim, 2026-12-03).
 - **DECIDED (2026-11-05):** from the start of the school year until the end of the Toussaint break (from the school calendar), only Terminale students can book; then Première and Seconde too. Checked on the day the student books. Première and Seconde students still see the slots, with a kind message. Where the level comes from: see Sign-in and accounts (picked by the student in the pilot; OPEN for the launch).
-- **DECIDED (2026-10-28):** school holidays and breaks come from the official CPF calendar, kept in `src/data/schoolCalendar.js` and updated every year. Nothing can be opened or booked on them; she can still close a slot that was set before.
+- **DECIDED (2026-10-28):** school holidays and breaks come from the official CPF calendar, kept in `src/data/schoolCalendar.js` and updated every year. Nothing can be opened or booked on them; she can still close a slot that was set before. Days after the last listed school year read « Calendrier scolaire non disponible » until the next calendar is added (Nadim, 2026-12-20).
 
 ## NOT in V1 (don't build, even partially)
 - Statistics dashboard for the counselor (planned later, with Bklit UI).
