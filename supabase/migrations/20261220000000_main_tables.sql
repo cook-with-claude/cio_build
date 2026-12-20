@@ -17,6 +17,15 @@
 -- (cutoff, same week: Codex #4), the outbox and job tables (M4), the calendar
 -- tables (M4b).
 
+-- --- Locks ------------------------------------------------------------------------
+-- Two triggers below take a transaction lock (released at commit) with the
+-- two-number form of pg_advisory_xact_lock, so they never meet the one-number
+-- day lock of architecture 7.5:
+--   (1, days since 2000-01-03)  a week's slot length (slots_guard), taken after the day locks;
+--   (2, hash of the user id)    an account's counselor link vs its class (counselors_guard, profiles_guard).
+-- After the wait, the trigger's next query sees what the other transaction
+-- committed (each query of a plpgsql function takes a fresh snapshot).
+
 -- --- Helpers (private: never callable from the browser) ------------------------
 
 -- Free text that rule 2 allows (« Autre », a typed name...): 1 to max_chars
@@ -115,8 +124,9 @@ create index slots_copy_batch on public.slots (copy_batch) where copy_batch is n
 -- same length as the other slots of its week (Monday-Sunday). A slot's day and
 -- time never change afterwards (she closes it and opens another), and a slot
 -- that an appointment holds stays open.
--- The counselor functions also choose the week's length under the settings
--- lock; this trigger is the second lock.
+-- The counselor functions choose the week's length; this trigger is the second
+-- lock. It locks the week first, so two transactions opening the first slots of
+-- an empty week (on different days) can't pick two lengths (Codex 2026-12-20 S1).
 create function private.slots_guard()
 returns trigger
 language plpgsql
@@ -149,6 +159,7 @@ begin
   end if;
 
   week_monday := private.week_start(new.date);
+  perform pg_advisory_xact_lock(1, week_monday - date '2000-01-03');
   if exists (
     select 1 from public.slots o
      where o.date between week_monday and week_monday + 6
@@ -209,8 +220,11 @@ create table public.bookings (
   check (long_status is distinct from 'granted' or status in ('confirmed', 'cancelled')),
 
   -- Who cancelled, and why (a late-cancellation reason only from the student).
+  -- "is not distinct from": with "=", a reason on a booking nobody cancelled
+  -- (cancelled_by empty) would give "unknown", which a check lets through
+  -- (Codex 2026-12-20 B2).
   check ((status = 'cancelled') = (cancelled_by is not null)),
-  check (late_reason is null or cancelled_by = 'student'),
+  check (late_reason is null or cancelled_by is not distinct from 'student'),
   check (not auto_accepted or (source = 'online' and status in ('confirmed', 'cancelled'))),
 
   -- In-person meetings: no account, no request step, no student's own words.
@@ -293,8 +307,11 @@ create trigger bookings_free_holds
 -- Checked at commit: an active booking holds position 1 = its own slot (open,
 -- same day and start); a granted longer appointment also holds position 2, the
 -- next 25-minute slot in the same bell period, and ends with it; otherwise it
--- ends with its first slot and holds nothing else. An inactive booking holds
--- nothing. The functions do all this; this is the second lock.
+-- ends with its first slot and holds nothing else. A longer appointment still
+-- waiting for her answer must be possible on the bell grid: a 25-minute first
+-- slot whose next 25-minute start is in the same bell period (whether that next
+-- slot is open and free is book_slot's check, at the time). An inactive booking
+-- holds nothing. The functions do all this; this is the second lock.
 create function private.check_booking_holds(p_booking uuid)
 returns void
 language plpgsql
@@ -359,13 +376,32 @@ begin
     end if;
   elsif has_second or b.end_time <> first.end_time then
     raise exception 'booking_holds_invalid';
+  elsif b.long_status = 'requested'
+        and (first.end_time - first.start_time <> interval '25 minutes'
+             or not exists (select 1
+                              from private.slot_starts a
+                              join private.slot_starts c
+                                on c.slot_minutes = a.slot_minutes and c.period_start = a.period_start
+                             where a.slot_minutes = 25
+                               and a.start_time = first.start_time
+                               and c.start_time = first.end_time)) then
+    raise exception 'booking_holds_invalid';
   end if;
 end
 $$;
 
+-- The two commit-time checks run with the owner's rights (security definer).
+-- On Postgres 17 a deferred check runs as whoever is the current user at
+-- commit: once a server function (security definer) has returned, that is the
+-- student's own role, which may not read these tables or run
+-- check_booking_holds. Without this, every booking made through a function
+-- would fail at commit (Codex 2026-12-20 B1; Postgres 18 changed the rule).
+-- Trigger functions can't be called directly, and no browser role may run
+-- them (revoked at the end).
 create function private.bookings_holds_check()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
@@ -382,6 +418,7 @@ create constraint trigger bookings_holds_check
 create function private.slot_holds_check()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
@@ -400,10 +437,17 @@ create constraint trigger slot_holds_check
   deferrable initially deferred
   for each row execute function private.slot_holds_check();
 
--- A timetable grid holds no words: at most the two week types Q1 and Q2 at the
--- top, short keys below (days, periods), and only yes/no or numbers as values,
--- never a string, so no subject, teacher, room or note can be stored (rule 2).
--- save_my_timetable will check the exact shape; this is the second lock.
+-- A timetable grid holds no words (rule 2), in exactly one shape:
+--   { "Q1": W, "Q2": W }                 both week types, nothing else
+--   W = { "1": D, ..., "5": D }          Monday (1) to Friday (5), nothing else
+--   D = { "07:45": true, ... }           1 to 12 periods, keyed by their start time
+--                                        (HH:MM), true = class, false = free
+-- The period starts are those of PERIODS in src/lib/timetable.js. A cell the
+-- student hasn't checked (« À vérifier ») is saved as class, as it counts in
+-- the demo. Keys are only a week type, a weekday number or a time, and values
+-- only yes/no, so no subject, teacher, room or note fits anywhere
+-- (Codex 2026-12-20 B3). save_my_timetable builds this shape; this is the
+-- second lock. CASE keeps each test from running on the wrong JSON type.
 create function private.is_timetable_grid(g jsonb)
 returns boolean
 language sql
@@ -411,17 +455,32 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select jsonb_typeof(g) = 'object'
-     and octet_length(g::text) <= 4096
-     and g - 'Q1' - 'Q2' = '{}'::jsonb
-     and not jsonb_path_exists(g, '$.** ? (@.type() == "string" || @.type() == "null")')
-     and not jsonb_path_exists(g, '$.** ? (@.type() == "object").keyvalue() ? (!(@.key like_regex "^[A-Za-z0-9_-]{1,12}$"))')
+  select case
+    when jsonb_typeof(g) is distinct from 'object' or octet_length(g::text) > 4096 then false
+    when not (g ?& array['Q1', 'Q2'] and g - 'Q1' - 'Q2' = '{}'::jsonb) then false
+    else not exists (
+      select 1 from jsonb_each(g) w
+       where case
+         when jsonb_typeof(w.value) <> 'object' then true
+         when not (w.value ?& array['1', '2', '3', '4', '5']
+                   and w.value - '1' - '2' - '3' - '4' - '5' = '{}'::jsonb) then true
+         else exists (
+           select 1 from jsonb_each(w.value) d
+            where case
+              when jsonb_typeof(d.value) <> 'object' or d.value = '{}'::jsonb then true
+              else (select count(*) > 12
+                           or bool_or(p.key !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                                      or jsonb_typeof(p.value) <> 'boolean')
+                      from jsonb_each(d.value) p)
+            end)
+       end)
+  end
 $$;
 
 -- --- public.timetables: the student's own class / no-class grid ----------------
 -- Only which periods they have class, per week type (rule 2): never the PDF,
--- subjects, teachers or rooms. save_my_timetable will check the exact shape;
--- the table already refuses anything but a small object.
+-- subjects, teachers or rooms. The table refuses any other shape
+-- (is_timetable_grid above).
 create table public.timetables (
   student_id  uuid primary key references public.profiles (id) on delete cascade,
   school_year text not null check (school_year ~ '^\d{4}-\d{4}$'),
@@ -456,6 +515,9 @@ begin
     raise exception 'counselor_user_id_locked';
   end if;
   if new.user_id is not null then
+    -- The account lock: linking it here and giving it a class (profiles_guard)
+    -- never run at the same time, so each sees the other (Codex 2026-12-20 S2).
+    perform pg_advisory_xact_lock(2, hashtext(new.user_id::text));
     -- Only the account with exactly this address can be linked to it.
     if not exists (select 1 from auth.users u
                     where u.id = new.user_id and lower(u.email) = new.email) then
@@ -483,9 +545,11 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.class_name is not null
-     and exists (select 1 from private.counselors c where c.user_id = new.id) then
-    raise exception 'counselor_has_class';
+  if new.class_name is not null then
+    perform pg_advisory_xact_lock(2, hashtext(new.id::text));  -- the account lock (counselors_guard)
+    if exists (select 1 from private.counselors c where c.user_id = new.id) then
+      raise exception 'counselor_has_class';
+    end if;
   end if;
   return new;
 end
@@ -497,14 +561,18 @@ create trigger profiles_guard
 
 -- The server's settings for this environment, one row, written by the runbook
 -- (the real values never go in the repo). Her e-mails go to one counselor
--- account only, which can't be removed while it is named here.
+-- account only, which can't be removed while it is named here, and which is on
+-- the school's own domain: a typo can't send students' names outside
+-- (Codex 2026-12-20 S3). The maintainers' and sender addresses come with the
+-- e-mails (M4).
 create table private.config (
   id                     boolean primary key default true check (id),
   allowed_domain         text not null
                          check (allowed_domain ~ '^[a-z0-9-]+(\.[a-z0-9-]+)+$'),
   counselor_notify_email text not null references private.counselors (email) on delete restrict,
   maintenance            boolean not null default false,
-  updated_at             timestamptz not null default now()
+  updated_at             timestamptz not null default now(),
+  check (split_part(counselor_notify_email, '@', 2) = allowed_domain)
 );
 
 -- Days whose cutoff has passed: a closed day stays closed, and its « Liste

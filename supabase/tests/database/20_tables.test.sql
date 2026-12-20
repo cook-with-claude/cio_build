@@ -11,12 +11,22 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(113);
+select plan(143);
 
 -- The commit-time hold check runs at the end of each statement in this file,
 -- so each test shows its own result (a booking and its hold go in together,
 -- in one statement).
 set constraints all immediate;
+
+-- A full timetable grid in the stored shape (is_timetable_grid): both week
+-- types, Monday to Friday, the 8 periods of PERIODS in src/lib/timetable.js.
+create function pg_temp.grid() returns jsonb language sql as $f$
+  select jsonb_build_object('Q1', w, 'Q2', w)
+    from (select jsonb_object_agg(wd::text, p) w
+            from generate_series(1, 5) wd,
+                 (select jsonb_object_agg(t, false) p
+                    from unnest(array['07:45', '08:40', '10:05', '11:00', '11:55', '12:50', '13:35', '14:30']) t) x) y
+$f$;
 
 -- Fake accounts (sign-in itself comes later, Codex #3).
 insert into auth.users (id, email) values
@@ -231,11 +241,32 @@ select lives_ok($$
     insert into public.bookings (id, student_id, slot_id, date, start_time, end_time, topic, status,
                                  long_status, long_reason, long_reason_other, request_id)
     values ('b0000000-0000-4000-8000-000000000008', '00000000-0000-4000-8000-00000000000b',
-            'a0000000-0000-4000-8000-000000000008', '2027-01-11', '12:25', '12:50', 'sat', 'pending',
+            'a0000000-0000-4000-8000-000000000003', '2027-01-11', '10:05', '10:30', 'sat', 'pending',
             'requested', 'autre', 'Deux dossiers', gen_random_uuid())
     returning id, slot_id)
   insert into public.slot_holds (slot_id, booking_id, position) select slot_id, id, 1 from b
 $$, 'bookings: a requested longer time holds only the first slot (the next one stays bookable)');
+select throws_ok($$
+  with b as (
+    insert into public.bookings (student_id, slot_id, date, start_time, end_time, topic, status,
+                                 long_status, long_reason, request_id)
+    values ('00000000-0000-4000-8000-00000000000b', 'a0000000-0000-4000-8000-000000000008',
+            '2027-01-11', '12:25', '12:50', 'sat', 'pending', 'requested', 'dossier', gen_random_uuid())
+    returning id, slot_id)
+  insert into public.slot_holds (slot_id, booking_id, position) select slot_id, id, 1 from b
+$$, 'P0001', 'booking_holds_invalid',
+  'bookings: a longer time can''t be requested where it could never be granted (12:25, next slot across the 12:50 bell)');
+select throws_ok($$
+  with b as (
+    insert into public.bookings (student_id, slot_id, date, start_time, end_time, topic, status,
+                                 long_status, long_reason, request_id)
+    select '00000000-0000-4000-8000-00000000000b', s.id, s.date, s.start_time, s.end_time, 'sat', 'pending',
+           'requested', 'dossier', gen_random_uuid()
+      from public.slots s where s.date = '2027-01-18'
+    returning id, slot_id)
+  insert into public.slot_holds (slot_id, booking_id, position) select slot_id, id, 1 from b
+$$, 'P0001', 'booking_holds_invalid',
+  'bookings: a longer time can''t be requested in a week of 30-minute slots (only two 25-minute slots make one)');
 
 -- Releasing, protecting, removing.
 select lives_ok($$
@@ -258,6 +289,32 @@ select throws_ok($$
 select throws_ok($$
   delete from public.slots where id = 'a0000000-0000-4000-8000-000000000007' $$,
   '23503', null, 'slots: a held slot can''t be removed');
+select throws_ok($$
+  delete from public.slot_holds where slot_id = 'a0000000-0000-4000-8000-000000000007' $$,
+  'P0001', 'booking_holds_invalid', 'holds: removing one hold of an active appointment is refused');
+select throws_ok($$
+  update public.slot_holds set slot_id = 'a0000000-0000-4000-8000-000000000002'
+   where slot_id = 'a0000000-0000-4000-8000-000000000007' $$,
+  'P0001', 'booking_holds_invalid', 'holds: moving a hold of an active appointment to another slot is refused');
+select lives_ok($$
+  update public.bookings set status = 'cancelled', cancelled_by = 'counselor'
+   where id = 'b0000000-0000-4000-8000-000000000006' $$,
+  'bookings: a granted 50-minute appointment can be cancelled');
+select is_empty($$ select 1 from public.slot_holds where booking_id = 'b0000000-0000-4000-8000-000000000006' $$,
+  'bookings: a cancelled 50-minute appointment frees both its slots');
+select lives_ok($$
+  with b as (
+    insert into public.bookings (id, student_id, slot_id, date, start_time, end_time, topic, status, request_id)
+    values ('b0000000-0000-4000-8000-000000000009', '00000000-0000-4000-8000-00000000000a',
+            'a0000000-0000-4000-8000-000000000002', '2027-01-11', '09:05', '09:30', 'ucas', 'pending', gen_random_uuid())
+    returning id, slot_id)
+  insert into public.slot_holds (slot_id, booking_id, position) select slot_id, id, 1 from b
+$$, 'bookings: a request (pending) holds its slot');
+select lives_ok($$
+  update public.bookings set status = 'refused' where id = 'b0000000-0000-4000-8000-000000000009' $$,
+  'bookings: a request can be refused');
+select is_empty($$ select 1 from public.slot_holds where booking_id = 'b0000000-0000-4000-8000-000000000009' $$,
+  'bookings: a refused request frees its slot');
 select lives_ok($$
   update public.slots set kind = 'open' where id = 'a0000000-0000-4000-8000-000000000004' $$,
   'slots: a free protected slot can be opened');
@@ -336,6 +393,18 @@ select throws_ok($$ select pg_temp.try_shape(row('00000000-0000-4000-8000-000000
   '23514', null, 'shape: a cancellation always says who cancelled');
 select throws_ok($$ select pg_temp.try_shape(row('00000000-0000-4000-8000-00000000000a', 'online', 'parcoursup', null, null, 'counselor', 'malade', null, null, null, null, null)::shape) $$,
   '23514', null, 'shape: a late-cancellation reason only comes with a student''s cancellation');
+select throws_ok($$ select pg_temp.try_shape(row('00000000-0000-4000-8000-00000000000a', 'online', 'parcoursup', null, 'refused', null, 'malade', null, null, null, null, null)::shape) $$,
+  '23514', null, 'shape: a refused request carries no late-cancellation reason');
+select throws_ok($$
+  insert into public.bookings (student_id, slot_id, date, start_time, end_time, topic, status, late_reason, request_id)
+  values ('00000000-0000-4000-8000-00000000000a', 'a0000000-0000-4000-8000-000000000003',
+          '2027-01-11', '10:05', '10:30', 'parcoursup', 'confirmed', 'malade', gen_random_uuid()) $$,
+  '23514', null, 'shape: a confirmed booking carries no late-cancellation reason');
+select throws_ok($$
+  insert into public.bookings (student_id, slot_id, date, start_time, end_time, topic, status, late_reason, request_id)
+  values ('00000000-0000-4000-8000-00000000000a', 'a0000000-0000-4000-8000-000000000003',
+          '2027-01-11', '10:05', '10:30', 'parcoursup', 'pending', 'controle', gen_random_uuid()) $$,
+  '23514', null, 'shape: a pending request carries no late-cancellation reason');
 select throws_ok($$ select pg_temp.try_shape(row('00000000-0000-4000-8000-00000000000a', 'online', 'parcoursup', null, null, 'student', 'fatigue', null, null, null, null, null)::shape) $$,
   '23514', null, 'shape: a late-cancellation reason outside the fixed list is refused');
 select throws_ok($$ select pg_temp.try_shape(row(null, 'in_person', null, null, null, 'counselor', null, null, null, null, null, true)::shape) $$,
@@ -349,6 +418,19 @@ select throws_ok($$
   values ('00000000-0000-4000-8000-00000000000a', '2027-01-11', '10:05', '10:30', 'parcoursup', 'cancelled', 'student',
           'c0000000-0000-4000-8000-000000000001') $$,
   '23505', null, 'bookings: the same request id twice for one student is refused (a retry books nothing new)');
+select lives_ok($$
+  insert into public.bookings (student_id, date, start_time, end_time, topic, status, cancelled_by, request_id)
+  values ('00000000-0000-4000-8000-00000000000b', '2027-01-11', '10:05', '10:30', 'sat', 'cancelled', 'student',
+          'c0000000-0000-4000-8000-000000000001') $$,
+  'bookings: two students may happen to send the same request id (each student has their own)');
+select lives_ok($$
+  insert into public.bookings (source, date, start_time, end_time, status, cancelled_by, request_id)
+  values ('in_person', '2027-01-11', '10:05', '10:30', 'cancelled', 'counselor', 'c0000000-0000-4000-8000-000000000002') $$,
+  'bookings: an in-person meeting with its request id');
+select throws_ok($$
+  insert into public.bookings (source, date, start_time, end_time, status, cancelled_by, request_id)
+  values ('in_person', '2027-01-11', '10:05', '10:30', 'cancelled', 'counselor', 'c0000000-0000-4000-8000-000000000002') $$,
+  '23505', null, 'bookings: the same in-person request id twice is refused (her retry records nothing new)');
 
 -- --- Counselor accounts and the server's settings (private) -------------------------
 
@@ -387,6 +469,10 @@ select throws_ok($$
 select throws_ok($$
   insert into private.config (allowed_domain, counselor_notify_email) values ('Example.Test', 'conseillere.test@example.test') $$,
   '23514', null, 'config: the allowed domain is lowercase');
+insert into private.counselors (email) values ('conseillere.test@autre-ecole.test');
+select throws_ok($$
+  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@autre-ecole.test') $$,
+  '23514', null, 'config: her notification address must be on the school''s domain');
 select lives_ok($$
   insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test') $$,
   'config: one row with the allowed domain and her notification address');
@@ -395,6 +481,8 @@ select throws_ok($$
   '23505', null, 'config: a second row is refused');
 select throws_ok($$ delete from private.counselors where email = 'conseillere.test@example.test' $$,
   '23503', null, 'counselors: the account named as her notification address can''t be removed');
+select throws_ok($$ update private.config set counselor_notify_email = 'conseillere.test@autre-ecole.test' $$,
+  '23514', null, 'config: her notification address can''t be changed to one outside the school''s domain');
 
 -- --- Timetables: only a small grid, never a document --------------------------------
 
@@ -402,28 +490,46 @@ select throws_ok($$
   insert into public.timetables (student_id, school_year, weeks)
   values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '["Maths", "Physique"]') $$,
   '23514', null, 'timetables: anything but a grid object is refused');
+
+create function pg_temp.grid_ok(g jsonb) returns boolean language sql as $f$ select private.is_timetable_grid(g) $f$;
+select ok(pg_temp.grid_ok(pg_temp.grid()),
+  'timetables: the full grid (Q1 and Q2, Monday to Friday, the 8 periods of timetable.js) has the stored shape');
+select ok(not pg_temp.grid_ok('{"Q1": {"Maths": {"Salle12": true}}}'),
+  'timetables: a subject and a room as keys are refused (Codex''s example)');
+select ok(not pg_temp.grid_ok(pg_temp.grid() - 'Q2'),
+  'timetables: a grid with only one week type is refused');
+select ok(not pg_temp.grid_ok(pg_temp.grid() || '{"note": true}'),
+  'timetables: anything but Q1 and Q2 at the top is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,6}', '{"08:40": true}')),
+  'timetables: a sixth day is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1}', (pg_temp.grid() -> 'Q1') - '5')),
+  'timetables: a week with a day missing is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,Maths}', 'true')),
+  'timetables: a word as a period key is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,25:00}', 'true')),
+  'timetables: a period key that is not a real time is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', '"Maths"')),
+  'timetables: a word as a value is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', '12')),
+  'timetables: a number as a value is refused (yes/no only)');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', '{"salle": true}')),
+  'timetables: nesting below a period is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1}', '{}')),
+  'timetables: an empty day is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1}',
+            (select jsonb_object_agg(to_char(timestamp '2000-01-01 07:00' + i * interval '30 minutes', 'HH24:MI'), true)
+               from generate_series(0, 12) i))),
+  'timetables: more than 12 periods in a day is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', 'null')),
+  'timetables: an empty value is refused');
 select throws_ok($$
   insert into public.timetables (student_id, school_year, weeks)
-  values ('00000000-0000-4000-8000-00000000000a', '2026-2027',
-          jsonb_build_object('Q1', (select jsonb_object_agg('p' || i, true) from generate_series(1, 600) i))) $$,
-  '23514', null, 'timetables: an oversized grid is refused');
-select throws_ok($$
-  insert into public.timetables (student_id, school_year, weeks)
-  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {"lun": {"p1": "Maths"}}}') $$,
-  '23514', null, 'timetables: a word (a subject) inside the grid is refused');
-select throws_ok($$
-  insert into public.timetables (student_id, school_year, weeks)
-  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {}, "note": true}') $$,
-  '23514', null, 'timetables: anything but the week types Q1 and Q2 at the top is refused');
-select throws_ok($$
-  insert into public.timetables (student_id, school_year, weeks)
-  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {"M. Dupont salle 12": true}}') $$,
-  '23514', null, 'timetables: a key with words in it (a teacher, a room) is refused');
+  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {"Maths": {"Salle12": true}}}') $$,
+  '23514', null, 'timetables: the table itself refuses a grid of another shape');
 select lives_ok($$
   insert into public.timetables (student_id, school_year, weeks)
-  values ('00000000-0000-4000-8000-00000000000a', '2026-2027',
-          '{"Q1": {"lun": {"p1": true, "p2": false}, "mar": [1, 2]}, "Q2": {}}') $$,
-  'timetables: a small yes/no grid is accepted');
+  values ('00000000-0000-4000-8000-00000000000a', '2026-2027', jsonb_set(pg_temp.grid(), '{Q2,3,10:05}', 'true')) $$,
+  'timetables: a student''s grid in the stored shape is accepted');
 
 -- --- Free text: nothing hidden ------------------------------------------------------
 
@@ -453,6 +559,13 @@ select lives_ok($$ delete from public.slots where id = 'a0000000-0000-4000-8000-
 select ok(
   (select slot_id is null and status = 'cancelled' from public.bookings where id = 'b0000000-0000-4000-8000-000000000001'),
   'deleting: a cancelled booking on that slot stays, without its slot');
+select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-00000000000a' $$,
+  'deleting: the account of a student with a saved timetable can be deleted');
+select ok(
+  not exists (select 1 from public.profiles where id = '00000000-0000-4000-8000-00000000000a')
+  and not exists (select 1 from public.timetables where student_id = '00000000-0000-4000-8000-00000000000a')
+  and not exists (select 1 from public.bookings where student_id = '00000000-0000-4000-8000-00000000000a'),
+  'deleting: its profile, timetable and bookings go with it');
 
 -- --- School days (official calendar) -------------------------------------------------
 

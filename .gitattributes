@@ -1,0 +1,5 @@
+# SQL files keep LF line endings on every PC, Windows included: the generator
+# (npm run gen:reference) writes LF, and its test compares the committed files
+# byte for byte, so a CRLF checkout made the test fail for no reason
+# (Codex 2026-12-20 S7).
+*.sql text eol=lf

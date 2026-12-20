@@ -40,9 +40,14 @@ insert into public.slot_holds (slot_id, booking_id, position) values
   ('a0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-00000000000b', 1),
   ('a0000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-0000000000ff', 1);
 
-insert into public.timetables (student_id, school_year, weeks) values
-  ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {}, "Q2": {}}'),
-  ('00000000-0000-4000-8000-00000000000b', '2026-2027', '{"Q1": {}, "Q2": {}}');
+-- Each a full grid in the stored shape (private.is_timetable_grid).
+insert into public.timetables (student_id, school_year, weeks)
+select s.id, '2026-2027', jsonb_build_object('Q1', w, 'Q2', w)
+  from (values ('00000000-0000-4000-8000-00000000000a'::uuid), ('00000000-0000-4000-8000-00000000000b'::uuid)) s (id),
+       (select jsonb_object_agg(wd::text, p) w
+          from generate_series(1, 5) wd,
+               (select jsonb_object_agg(t, false) p
+                  from unnest(array['07:45', '08:40', '10:05', '11:00', '11:55', '12:50', '13:35', '14:30']) t) x) y;
 
 insert into private.counselors (email) values ('conseillere.test@example.test');
 
@@ -59,7 +64,8 @@ select results_eq(
        from pg_class c
        join pg_namespace n on n.oid = c.relnamespace
       cross join (values ('anon'), ('authenticated'), ('service_role')) r (rolname)
-      cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) p (priv)
+      cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER'),
+                      ('MAINTAIN')) p (priv)  -- MAINTAIN: new in Postgres 17 (VACUUM, ANALYZE, REFRESH...)
       where n.nspname = 'public'
         and c.relkind in ('r', 'p', 'v', 'm', 'f')
         and (has_table_privilege(r.rolname, c.oid, p.priv)
