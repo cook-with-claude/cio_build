@@ -207,3 +207,14 @@ test('lunch is always free, whatever the cell says', () => {
   const t = setCell(blankTimetable('free'), 'Q1', 1, '12:50', 'busy')
   assert.equal(slotFits(t, anchor, slot('2026-11-16', '13:00', '13:30')), true)
 })
+
+// The database refuses a saved timetable whose period keys aren't exactly these
+// starts (private.is_timetable_grid, Codex 2026-12-20 B3). If PERIODS changes, a
+// new migration must redefine that function; point this test at it.
+test('the database accepts exactly the starts of PERIODS as timetable keys', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261220000000_main_tables.sql', import.meta.url), 'utf8')
+  const list = sql.match(/<> all \(array\[([^\]]+)\]\)\s*-- PERIODS/)
+  assert.ok(list, 'the list of periods in is_timetable_grid')
+  const starts = [...list[1].matchAll(/'(\d\d:\d\d)'/g)].map((m) => m[1])
+  assert.deepEqual(starts, PERIODS.map((p) => p.start))
+})

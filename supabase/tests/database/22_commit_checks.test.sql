@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(8);
+select plan(10);
 
 -- Deferred, as in a real transaction (the other files switch to immediate).
 set constraints all deferred;
@@ -65,6 +65,25 @@ select ok(
      from pg_proc p
     where p.oid in ('private.bookings_holds_check'::regproc, 'private.slot_holds_check'::regproc)),
   'the two commit-time checks run with the owner''s rights'
+);
+
+-- Guards for the next deferred check someone adds (an outbox, a job table...).
+select is_empty(
+  $$ select t.tgname::text
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       join pg_proc p on p.oid = t.tgfoid
+      where n.nspname in ('public', 'private')
+        and t.tgdeferrable and not t.tgisinternal
+        and not p.prosecdef $$,
+  'every deferred check in public and private runs with the owner''s rights (else it fails at the student''s commit)'
+);
+select is_empty(
+  $$ select c.relname::text
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('public', 'private') and c.relforcerowsecurity $$,
+  'no table forces row-level security on its owner (the checks read the tables as the owner)'
 );
 
 -- --- Student A, signed in -----------------------------------------------------------

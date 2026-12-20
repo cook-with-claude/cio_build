@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(143);
+select plan(151);
 
 -- The commit-time hold check runs at the end of each statement in this file,
 -- so each test shows its own result (a booking and its hold go in together,
@@ -34,7 +34,8 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000b', 'eleve.test2@example.test'),
   ('00000000-0000-4000-8000-00000000000c', 'eleve.test3@example.test'),
   ('00000000-0000-4000-8000-00000000000d', 'conseillere.test@example.test'),
-  ('00000000-0000-4000-8000-00000000000e', 'autre.test@example.test');
+  ('00000000-0000-4000-8000-00000000000e', 'autre.test@example.test'),
+  ('00000000-0000-4000-8000-00000000000f', 'conseillere.test@autre-ecole.test');
 
 -- --- Settings: exactly one row, only her allowed values ------------------------
 
@@ -68,6 +69,12 @@ select lives_ok($$
     ('00000000-0000-4000-8000-00000000000b', 'eleve.test2@example.test', 'Élève Test 2', 'Première A', 'premiere', '2026-2027'),
     ('00000000-0000-4000-8000-00000000000c', 'eleve.test3@example.test', 'Élève Test 3', null, null, null)
 $$, 'profiles: students with a class, and one whose class is not known yet');
+select ok(
+  exists (select 1 from pg_locks l
+           where l.pid = pg_backend_pid() and l.locktype = 'advisory' and l.objsubid = 2
+             and l.classid = 2
+             and l.objid::bigint = (hashtext('00000000-0000-4000-8000-00000000000a')::bigint + 4294967296) % 4294967296),
+  'profiles: giving an account a class takes that account''s lock (so it can''t be linked as a counselor at the same time)');
 select throws_ok($$
   insert into public.profiles (id, email, full_name)
   values ('00000000-0000-4000-8000-00000000000e', 'Autre.Test@example.test', 'Autre Test') $$,
@@ -99,6 +106,11 @@ select lives_ok($$
     ('a0000000-0000-4000-8000-000000000008', '2027-01-11', '12:25', '12:50', 'open'),
     ('a0000000-0000-4000-8000-000000000009', '2027-01-11', '12:50', '13:15', 'open')
 $$, 'slots: 25-minute slots on the bell grid of a school day are accepted');
+select ok(
+  exists (select 1 from pg_locks l
+           where l.pid = pg_backend_pid() and l.locktype = 'advisory' and l.objsubid = 2
+             and l.classid = 1 and l.objid::bigint = date '2027-01-11' - date '2000-01-03'),
+  'slots: creating a slot takes its week''s lock (so two transactions can''t pick two lengths)');
 select throws_ok($$
   insert into public.slots (date, start_time, end_time, kind) values ('2027-01-11', '08:40', '09:05', 'open') $$,
   '23P01', null, 'slots: a second slot at the same time is refused (never two at once)');
@@ -433,15 +445,47 @@ select throws_ok($$
   '23505', null, 'bookings: the same in-person request id twice is refused (her retry records nothing new)');
 
 -- --- Counselor accounts and the server's settings (private) -------------------------
+-- The runbook's order: her addresses, then the config row, then (at her first
+-- sign-in) the link to her account.
 
 select lives_ok($$ insert into private.counselors (email) values ('conseillere.test@example.test') $$,
   'counselors: an address is stored before its first sign-in');
 select throws_ok($$ insert into private.counselors (email) values ('Bureau.Test@example.test') $$,
   '23514', null, 'counselors: an address with capitals is refused');
+select throws_ok($$
+  update private.counselors set user_id = '00000000-0000-4000-8000-00000000000d'
+   where email = 'conseillere.test@example.test' $$,
+  'P0001', 'counselor_domain', 'counselors: no account is linked before the config row says the school''s domain');
+select throws_ok($$
+  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'inconnue@example.test') $$,
+  '23503', null, 'config: her notification address must be one of the counselor accounts');
+select throws_ok($$
+  insert into private.config (allowed_domain, counselor_notify_email) values ('Example.Test', 'conseillere.test@example.test') $$,
+  '23514', null, 'config: the allowed domain is lowercase');
+insert into private.counselors (email) values ('conseillere.test@autre-ecole.test');
+select throws_ok($$
+  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@autre-ecole.test') $$,
+  '23514', null, 'config: her notification address must be on the school''s domain');
+select lives_ok($$
+  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test') $$,
+  'config: one row with the allowed domain and her notification address');
+select throws_ok($$
+  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test') $$,
+  '23505', null, 'config: a second row is refused');
 select lives_ok($$
   update private.counselors set user_id = '00000000-0000-4000-8000-00000000000d'
    where email = 'conseillere.test@example.test' $$,
   'counselors: its user id is filled in once it signs in');
+select ok(
+  exists (select 1 from pg_locks l
+           where l.pid = pg_backend_pid() and l.locktype = 'advisory' and l.objsubid = 2
+             and l.classid = 2
+             and l.objid::bigint = (hashtext('00000000-0000-4000-8000-00000000000d')::bigint + 4294967296) % 4294967296),
+  'counselors: linking an account takes that account''s lock (so a class can''t be given at the same time)');
+select throws_ok($$
+  update private.counselors set user_id = '00000000-0000-4000-8000-00000000000f'
+   where email = 'conseillere.test@autre-ecole.test' $$,
+  'P0001', 'counselor_domain', 'counselors: an address outside the school''s domain is never linked to an account');
 select throws_ok($$
   update private.counselors set user_id = '00000000-0000-4000-8000-00000000000e'
    where email = 'conseillere.test@example.test' $$,
@@ -463,22 +507,6 @@ select throws_ok($$
   update public.profiles set class_name = 'Terminale B', level = 'terminale', class_year = '2026-2027'
    where id = '00000000-0000-4000-8000-00000000000d' $$,
   'P0001', 'counselor_has_class', 'profiles: a counselor account never gets a class (so it can never book as a student)');
-select throws_ok($$
-  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'inconnue@example.test') $$,
-  '23503', null, 'config: her notification address must be one of the counselor accounts');
-select throws_ok($$
-  insert into private.config (allowed_domain, counselor_notify_email) values ('Example.Test', 'conseillere.test@example.test') $$,
-  '23514', null, 'config: the allowed domain is lowercase');
-insert into private.counselors (email) values ('conseillere.test@autre-ecole.test');
-select throws_ok($$
-  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@autre-ecole.test') $$,
-  '23514', null, 'config: her notification address must be on the school''s domain');
-select lives_ok($$
-  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test') $$,
-  'config: one row with the allowed domain and her notification address');
-select throws_ok($$
-  insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test') $$,
-  '23505', null, 'config: a second row is refused');
 select throws_ok($$ delete from private.counselors where email = 'conseillere.test@example.test' $$,
   '23503', null, 'counselors: the account named as her notification address can''t be removed');
 select throws_ok($$ update private.config set counselor_notify_email = 'conseillere.test@autre-ecole.test' $$,
@@ -494,8 +522,18 @@ select throws_ok($$
 create function pg_temp.grid_ok(g jsonb) returns boolean language sql as $f$ select private.is_timetable_grid(g) $f$;
 select ok(pg_temp.grid_ok(pg_temp.grid()),
   'timetables: the full grid (Q1 and Q2, Monday to Friday, the 8 periods of timetable.js) has the stored shape');
+select ok(pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', 'null')),
+  'timetables: a cell still « À vérifier » (null) is kept as such');
+select ok(pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1}', '{"08:40": true}')),
+  'timetables: a day with only some of the periods is accepted');
 select ok(not pg_temp.grid_ok('{"Q1": {"Maths": {"Salle12": true}}}'),
-  'timetables: a subject and a room as keys are refused (Codex''s example)');
+  'timetables: Codex''s example (a subject and a room as keys) is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,Maths}', '{"Salle12": true}')),
+  'timetables: a subject as a day key, in an otherwise full grid, is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,Salle12}', 'true')),
+  'timetables: a room as a period key is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,09:00}', 'true')),
+  'timetables: a time that is not a period start is refused (only the 8 periods)');
 select ok(not pg_temp.grid_ok(pg_temp.grid() - 'Q2'),
   'timetables: a grid with only one week type is refused');
 select ok(not pg_temp.grid_ok(pg_temp.grid() || '{"note": true}'),
@@ -504,24 +542,18 @@ select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,6}', '{"08:40": tru
   'timetables: a sixth day is refused');
 select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1}', (pg_temp.grid() -> 'Q1') - '5')),
   'timetables: a week with a day missing is refused');
-select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,Maths}', 'true')),
-  'timetables: a word as a period key is refused');
-select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,25:00}', 'true')),
-  'timetables: a period key that is not a real time is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1}', '[]')),
+  'timetables: a week given as a list is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1}', '5')),
+  'timetables: a day given as a number is refused');
+select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1}', '{}')),
+  'timetables: an empty day is refused');
 select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', '"Maths"')),
   'timetables: a word as a value is refused');
 select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', '12')),
-  'timetables: a number as a value is refused (yes/no only)');
+  'timetables: a number as a value is refused (yes / no / to check only)');
 select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', '{"salle": true}')),
   'timetables: nesting below a period is refused');
-select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1}', '{}')),
-  'timetables: an empty day is refused');
-select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1}',
-            (select jsonb_object_agg(to_char(timestamp '2000-01-01 07:00' + i * interval '30 minutes', 'HH24:MI'), true)
-               from generate_series(0, 12) i))),
-  'timetables: more than 12 periods in a day is refused');
-select ok(not pg_temp.grid_ok(jsonb_set(pg_temp.grid(), '{Q1,1,07:45}', 'null')),
-  'timetables: an empty value is refused');
 select throws_ok($$
   insert into public.timetables (student_id, school_year, weeks)
   values ('00000000-0000-4000-8000-00000000000a', '2026-2027', '{"Q1": {"Maths": {"Salle12": true}}}') $$,

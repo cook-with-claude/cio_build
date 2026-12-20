@@ -24,7 +24,9 @@
 --   (1, days since 2000-01-03)  a week's slot length (slots_guard), taken after the day locks;
 --   (2, hash of the user id)    an account's counselor link vs its class (counselors_guard, profiles_guard).
 -- After the wait, the trigger's next query sees what the other transaction
--- committed (each query of a plpgsql function takes a fresh snapshot).
+-- committed: each query of a plpgsql function takes a fresh snapshot at the
+-- default isolation level (read committed), which every function here uses.
+-- A function run in repeatable read or serializable would not see it: don't.
 
 -- --- Helpers (private: never callable from the browser) ------------------------
 
@@ -304,6 +306,25 @@ create trigger bookings_free_holds
   when (old.status in ('pending', 'confirmed') and new.status not in ('pending', 'confirmed'))
   execute function private.bookings_free_holds();
 
+-- Two 25-minute slots in a row between the same bells: the only shape of a
+-- longer appointment (the counselor, 2026-12-18). first_start and next_start
+-- are both 25-minute starts of one bell period, next_start right after.
+create function private.is_long_pair(first_start time, next_start time)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select next_start = first_start + interval '25 minutes'
+     and exists (select 1
+                   from private.slot_starts a
+                   join private.slot_starts c
+                     on c.slot_minutes = a.slot_minutes and c.period_start = a.period_start
+                  where a.slot_minutes = 25
+                    and a.start_time = first_start
+                    and c.start_time = next_start)
+$$;
+
 -- Checked at commit: an active booking holds position 1 = its own slot (open,
 -- same day and start); a granted longer appointment also holds position 2, the
 -- next 25-minute slot in the same bell period, and ends with it; otherwise it
@@ -365,26 +386,14 @@ begin
        or b.end_time <> second.end_time
        or first.end_time - first.start_time <> interval '25 minutes'
        or second.end_time - second.start_time <> interval '25 minutes'
-       or not exists (select 1
-                        from private.slot_starts a
-                        join private.slot_starts c
-                          on c.slot_minutes = a.slot_minutes and c.period_start = a.period_start
-                       where a.slot_minutes = 25
-                         and a.start_time = first.start_time
-                         and c.start_time = second.start_time) then
+       or not private.is_long_pair(first.start_time, second.start_time) then
       raise exception 'booking_holds_invalid';
     end if;
   elsif has_second or b.end_time <> first.end_time then
     raise exception 'booking_holds_invalid';
   elsif b.long_status = 'requested'
         and (first.end_time - first.start_time <> interval '25 minutes'
-             or not exists (select 1
-                              from private.slot_starts a
-                              join private.slot_starts c
-                                on c.slot_minutes = a.slot_minutes and c.period_start = a.period_start
-                             where a.slot_minutes = 25
-                               and a.start_time = first.start_time
-                               and c.start_time = first.end_time)) then
+             or not private.is_long_pair(first.start_time, first.end_time)) then
     raise exception 'booking_holds_invalid';
   end if;
 end
@@ -440,14 +449,19 @@ create constraint trigger slot_holds_check
 -- A timetable grid holds no words (rule 2), in exactly one shape:
 --   { "Q1": W, "Q2": W }                 both week types, nothing else
 --   W = { "1": D, ..., "5": D }          Monday (1) to Friday (5), nothing else
---   D = { "07:45": true, ... }           1 to 12 periods, keyed by their start time
---                                        (HH:MM), true = class, false = free
--- The period starts are those of PERIODS in src/lib/timetable.js. A cell the
--- student hasn't checked (« À vérifier ») is saved as class, as it counts in
--- the demo. Keys are only a week type, a weekday number or a time, and values
--- only yes/no, so no subject, teacher, room or note fits anywhere
--- (Codex 2026-12-20 B3). save_my_timetable builds this shape; this is the
--- second lock. CASE keeps each test from running on the wrong JSON type.
+--   D = { "07:45": true, ... }           some of the 8 school periods, keyed by
+--                                        their start (exactly the starts of PERIODS
+--                                        in src/lib/timetable.js; a unit test there
+--                                        compares the two), true = class,
+--                                        false = free, null = « À vérifier » (a
+--                                        reading the student hasn't checked yet,
+--                                        kept so the demo's « N à vérifier » badge
+--                                        still shows on another device)
+-- Keys are only a week type, a weekday number or a period start, and values
+-- only yes / no / to check, so no subject, teacher, room or note fits anywhere
+-- (Codex 2026-12-20 B3). The largest such grid is about 2 KB, so no size cap is
+-- needed. save_my_timetable builds this shape; this is the second lock. CASE
+-- keeps each test from running on the wrong JSON type.
 create function private.is_timetable_grid(g jsonb)
 returns boolean
 language sql
@@ -456,7 +470,7 @@ parallel safe
 set search_path = ''
 as $$
   select case
-    when jsonb_typeof(g) is distinct from 'object' or octet_length(g::text) > 4096 then false
+    when jsonb_typeof(g) is distinct from 'object' then false
     when not (g ?& array['Q1', 'Q2'] and g - 'Q1' - 'Q2' = '{}'::jsonb) then false
     else not exists (
       select 1 from jsonb_each(g) w
@@ -468,10 +482,10 @@ as $$
            select 1 from jsonb_each(w.value) d
             where case
               when jsonb_typeof(d.value) <> 'object' or d.value = '{}'::jsonb then true
-              else (select count(*) > 12
-                           or bool_or(p.key !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-                                      or jsonb_typeof(p.value) <> 'boolean')
-                      from jsonb_each(d.value) p)
+              else exists (select 1 from jsonb_each(d.value) p
+                            where p.key <> all (array['07:45', '08:40', '10:05', '11:00',
+                                                      '11:55', '12:50', '13:35', '14:30'])  -- PERIODS
+                               or jsonb_typeof(p.value) not in ('boolean', 'null'))
             end)
        end)
   end
@@ -522,6 +536,13 @@ begin
     if not exists (select 1 from auth.users u
                     where u.id = new.user_id and lower(u.email) = new.email) then
       raise exception 'counselor_email_mismatch';
+    end if;
+    -- And only an address on the school's domain: a runbook typo (a personal
+    -- address) can never become a counselor account. So the config row is
+    -- written before any account is linked (security audit, 2026-12-20).
+    if not exists (select 1 from private.config c
+                    where split_part(new.email, '@', 2) = c.allowed_domain) then
+      raise exception 'counselor_domain';
     end if;
     -- Counselor accounts never have a class (the runbook clears it first).
     if exists (select 1 from public.profiles p
@@ -593,6 +614,8 @@ create table private.day_cancellations (
 );
 
 -- --- Rights and row-level security --------------------------------------------
+-- Never "force" row-level security on these tables: the commit-time checks and
+-- the guards read them as the owner, who skips it (22_commit_checks checks it).
 
 alter table public.profiles   enable row level security;
 alter table public.settings   enable row level security;
@@ -657,5 +680,6 @@ revoke execute on function
   private.counselors_guard(),
   private.profiles_guard(),
   private.week_start(date),
-  private.is_timetable_grid(jsonb)
+  private.is_timetable_grid(jsonb),
+  private.is_long_pair(time, time)
   from public, anon, authenticated, service_role;
