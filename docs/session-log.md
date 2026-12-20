@@ -20,9 +20,11 @@
 **Decisions** (Nadim's, also copied to `docs/decisions.md`)
 - Codex reports, it doesn't fix (2026-12-20).
 
+- Later the same session (Nadim's orders): PR #39 merged; decisions recorded (Q1/Q2 once per school year for everyone; an emptied week is not prepared), PR #41 merged. « Send to cio-dev » built (PR #42, `docs/runbook.md`): GitHub environment `cio-dev` (main only, no admin bypass), token in it (scoped to cio-dev: project settings read, database, database token access and migrations read-write, connection pooling read; 90 days; set from Nadim's clipboard, never printed). Preview, then send: the 3 migrations are on cio-dev, comparison clean. Drift test: a hand-made `grant select on public.slots to anon` turned the check red with that exact statement; revoked, green again. `database` CI job now required on `main` (Nadim's yes). Night-shift instructions on claude.ai: the « Send to cio-dev » sentence added (via Nadim's browser); `docs/cloud-project.md` synced with the live text (it lacked the merge exception).
+
 **Known issues / notes**
-- PR #39 waits for Nadim's "merge". Nothing applied to `cio-dev`.
-- Two questions for Nadim (STATUS task 3): the Q1/Q2 reference week, and an emptied week counting as not prepared.
+- The Supabase CLI warns that `--linked` becomes `--remote` in v4 (we pin 3.7.0): switch the workflow when upgrading.
+- Renew the cio-dev token before ~2027-03-20 (runbook steps 2–3).
 
 ---
 

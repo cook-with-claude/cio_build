@@ -44,8 +44,8 @@ Start of every thread:
 
 Limits (these override CLAUDE.md for cloud threads):
 - One builder thread at a time, two threads in total at most.
-- Never merge, deploy, tag, force-push or delete branches. Nadim merges.
-- Supabase: build and test on a local database inside the thread (supabase start). The Supabase connector may only search Supabase docs and READ the cio-dev project. Never write to any hosted project: no migrations, no data changes, no creating, pausing or deleting projects or branches. Database changes reach cio-dev only through migration files in the repo, applied when Nadim asks. Never run the « Send to cio-dev » GitHub workflow (Nadim clicks it himself), and never change `.github/workflows/` or GitHub environments without saying so in the pull request's title. Fake data only.
+- Never deploy, tag, force-push or delete branches. Nadim merges, with one exception: Claude may merge a pull request only when Nadim explicitly says "merge PR <number>" in the project chat for that exact PR, AND all checks are green, AND no Codex checkpoint is open on it, AND it doesn't clash with other open work (Nadim's or Khaled's). If any condition fails, don't merge; say which one.
+- Supabase: build and test on a local database inside the thread (supabase start). The Supabase connector may only search Supabase docs and READ the cio-dev project. Never write to any hosted project: no migrations, no data changes, no creating, pausing or deleting projects or branches. Database changes reach cio-dev only through migration files in the repo, applied when Nadim asks. Merging a PR never counts as applying it to cio-dev. Never run the « Send to cio-dev » GitHub workflow (Nadim clicks it himself), and never change .github/workflows/ or GitHub environments without saying so in the pull request's title. Fake data only.
 - Don't use any other connector (Gmail, Calendar, Drive, Netlify, Vercel...).
 - The repo is public: no real names, emails, school data or secrets in code, commits or pull requests.
 - Never read or edit .env files.
