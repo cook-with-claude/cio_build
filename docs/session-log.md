@@ -4,6 +4,21 @@
 
 ---
 
+## 2026-12-20 · Session 35 (daytime cloud thread): the time rules (cutoff and same week)
+
+**Who:** Claude Code cloud thread (branch `claude/project-thread-dfubg4`), in place of tonight's night-shift step
+
+**Plan:** STATUS task 3, next M1 step after PR #39 (`docs/architecture.md` 7.3 and 14, "Build order": time functions with the new cutoff and same-week rules, in JS and SQL, with shared examples, **Codex checkpoint #4**). Rules involved: 4 (Asia/Beirut; no same-day; cutoff at her hour exactly 2 calendar days before, weekends and holidays included; same-week rule; horizon today + 14 days; official calendar), the Terminale-only rule until the end of the Toussaint break, 9 (the server is the referee: the SQL functions are what `book_slot` will call).
+- **JS (`src/lib/rules.js`, `dates.js`):** a day locks at the cutoff hour exactly 2 calendar days before (no more "last school day before"); new `sameWeekClosed`; `studentBookingBlock` gives every reason in one order (`closed`, `not-school-day`, `same-week`, `too-far`, `terminale-only`); `isSchoolDay` is false outside every listed school year (architecture 7.2), so `nextSchoolDay` stops at the end of the calendar instead of looping; `previousSchoolDay` and `daysLockingOn` go (day D's « Liste définitive » is simply D − 2, on any day of the week).
+- **Screens (no new look):** a day of the current week is shown « Réservations closes » after the cutoff hour, as the server will refuse it; her tooltip on such a slot gets one new sentence. Nothing else changes on screen.
+- **SQL (new migration):** `private.now_local()` (the database clock in Beirut, read when called, not at the start of the transaction), `lock_moment`, `is_locked` (also reads `days_closed`, so a listed day never reopens), `same_week_closed`, `within_horizon`, `toussaint_end`, `level_blocked`, and `booking_block` (all reasons, same order as the JS). Private, never callable from the browser. No browser function yet: `book_slot` is the next step.
+- **Shared examples:** `test/rule-cases.json` (the `v1-scope.md` table, 13:34 / 13:35 / 13:36, another hour, midnight, both summer-time switches, holidays, after a break, Toussaint, the end of the school year). A JS test runs them on `rules.js`; a generator writes a database test that runs the same cases on the SQL; `npm test` fails if that file is out of date. Plus hand-written SQL tests (a closed day stays closed when she moves the hour later, the clock is read live, null level).
+- **Not in this step:** `book_slot`, `list_bookable_slots`, the tick, `update_settings`, the 13:35 option in her settings screen and the demo's other old behaviours (M2/M3). Nothing is applied to `cio-dev`.
+- **Risks:** a migration is permanent once applied to a hosted project, so Codex #4 reviews before `cio-dev`. Time-zone data: Node and Postgres each carry their own copy; the summer-time cases prove they agree today.
+- **Proof:** `npm test`, lint, build, `npm run test:db`, Advisors (CI). Nothing to click for Nadim beyond the PR: the visible change is a lock on same-week days after 13:35 in the local app.
+
+---
+
 ## 2026-12-20 · Session 34: Codex tooling, Codex checkpoint #2 handled
 
 **Who:** Nadim + Claude Code (local)
