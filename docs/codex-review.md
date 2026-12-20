@@ -14,6 +14,12 @@
 
 Claude Code stops at each one, says "Codex checkpoint", and waits.
 
+## Codex setup (once per person)
+- Codex reads `AGENTS.md`, not `CLAUDE.md`. `AGENTS.md` points it to the briefing and holds the **Code Review Rules** checklist, which Codex applies to every review, `/review` included.
+- Install Supabase's two official skills for Codex, at user level (nothing is added to the repo): `npx skills add supabase/agent-skills -g -a codex -s '*' -y`. They land in `~/.agents/skills`. Nadim installed them on 2026-12-20; Khaled, run it once.
+- For a checkpoint, choose the strongest model and the highest reasoning level Codex offers, and paste the full prompt below (not just `/review`).
+- Not used on purpose: Codex's automatic review of every pull request (it uses the ChatGPT plan's limits on night-shift and Dependabot PRs), OpenAI's Codex plugin inside Claude Code (Claude would then choose what Codex looks at), and database or mail connectors (a reviewer only needs the code).
+
 ## How
 1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name.
 2. Nadim or Khaled opens Codex on that branch and pastes the prompt below, filling in the two brackets.
