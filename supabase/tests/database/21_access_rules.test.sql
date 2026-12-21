@@ -90,8 +90,11 @@ select results_eq(
   'row-level security policies: only these four, all read-only, all for signed-in users'
 );
 
-select is_empty(
-  $$ select p.oid::regprocedure::text
+select results_eq(
+  $$ select p.oid::regprocedure::text collate "default",
+            has_function_privilege('anon', p.oid, 'execute'),
+            has_function_privilege('authenticated', p.oid, 'execute'),
+            has_function_privilege('service_role', p.oid, 'execute')
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private')
@@ -99,8 +102,11 @@ select is_empty(
              or has_function_privilege('authenticated', p.oid, 'execute')
              or has_function_privilege('service_role', p.oid, 'execute'))
         and not exists (select 1 from pg_depend d
-                         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e') $$,
-  'no browser role can run any function in public or private yet (they come with the next steps)'
+                         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+      order by 1 $$,
+  $$ values ('book_slot(uuid,text,text,text,text,uuid)', false, true, false),
+            ('cancel_my_booking(uuid,text)', false, true, false) $$,
+  'only signed-in users can run a function, and only the two student functions (each checks the caller)'
 );
 
 select ok(

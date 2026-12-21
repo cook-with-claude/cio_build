@@ -2,6 +2,13 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-21: Codex checkpoint #4 answers (`book_slot`)
+Nadim's answers to the questions of `docs/reviews/2026-12-21-book-slot.md`:
+- **The daily limit counts bookings, not attempts** (Q1): at most 5 successful bookings per student per 24 hours, cancelled ones included; a refused attempt sends no e-mail and isn't counted. Only the wording of the 2026-12-08 entry changes.
+- **A second tap with other choices gets the first booking back, as it is** (Q2): its real topic and length are in the answer, and the screen shows what comes back.
+- **Accepted: an id of a slot deleted since gets « créneau indisponible »** where a slot still there gets the day's answer (the leftover of B5; the student only has that id from an earlier week view).
+- **Emoji that carry a hidden variation selector (❤️, ☺️, ✌️) stay refused in free text** (as `private.is_clean_text` has done since Codex #2), and the screen now says so: « Ce texte contient un caractère non accepté. » (new sentence approved).
+
 ## 2026-12-21: Codex reviews offline, from the local folder
 - **Codex runs in Local mode on the project folder, with the branch checked out, and its prompt tells it to work offline** (no `gh`, no fetch, no GitHub sign-in; it compares with `origin/main`). Why: the reviewers use Codex accounts that can't sign in to the project's GitHub, and Codex kept asking. Saying no already worked, because it fell back to the copy on the PC, but that copy could be older than the pull request. So Claude Code fetches and checks that the local branch matches the PR's latest commit before each review. Written into `docs/codex-review.md` (Nadim).
 
@@ -121,7 +128,7 @@ CPF IT answered our e-mail of the same day in writing (reply to all, administrat
 - **The timetable follows the account** (Nadim, replaces choice 9's "on the device"): saved with the student's account so a timetable imported on a laptop is there on the phone. Only the class / no class grid; only the student can read it, not the counselor; deleted at year end. Allowed by `docs/rules.md` (2026-10-30).
 - **A student can book again from the end of their session** (Q10, Nadim).
 - **Before they can book, students still see the slots** (Q11, Nadim): Première/Seconde before Toussaint, an account with no known class (should not happen; safety net), and a student who already holds a booking, with their own booking on top.
-- **The remaining design choices approved** (Nadim): 8, 10, 12–16, 18–20 as recommended in `docs/architecture.md` section 17, including the limit of 5 booking attempts per student per 24 hours.
+- **The remaining design choices approved** (Nadim): 8, 10, 12–16, 18–20 as recommended in `docs/architecture.md` section 17, including the limit of 5 bookings per student per 24 hours (successful bookings, cancelled ones included; refused attempts don't count: wording fixed 2026-12-21).
 - **Production dashboard: CPF IT only** (Q8, Nadim). The builders work on the development project with fake data.
 - **The counselor has several sign-in accounts** (Nadim): her own CPF account and the CIO office's shared addresses, all acting as the one counselor. Real addresses only in `CLAUDE.local.md`. Replaces "exactly one account" (choice 7).
 - **Bookings go into her existing work calendar** (Nadim), not a separate « Rendez-vous CIO » calendar (replaces choice 21's proposal). Events are created private, so people she shares with see only « Occupé ». **Both her work and personal calendars are read, free/busy only**, close to immediately (every minute).

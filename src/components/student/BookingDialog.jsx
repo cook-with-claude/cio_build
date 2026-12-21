@@ -17,6 +17,7 @@ import MessagePreview from '@/components/MessagePreview'
 import { formatLongDate, formatTime } from '@/lib/dates'
 import { lockMoment } from '@/lib/rules'
 import { confirmationMessage, slotMoment } from '@/lib/messages'
+import { charCount } from '@/lib/text'
 import { OTHER_TOPIC, OTHER_TOPIC_MAX_LENGTH, topicError, topicsFor } from '@/lib/topics'
 
 // Booking flow for one slot: pick a topic (required; the list depends on the
@@ -152,7 +153,7 @@ export default function BookingDialog({ slot, student, settings, closedDays, exi
                     className="h-11 md:h-9"
                   />
                   <p id="topic-other-count" className="self-end text-xs text-muted-foreground tabular-nums">
-                    {otherText.length}/{OTHER_TOPIC_MAX_LENGTH} caractères
+                    {charCount(otherText)}/{OTHER_TOPIC_MAX_LENGTH} caractères
                   </p>
                 </div>
               )}
