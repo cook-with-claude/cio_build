@@ -13,8 +13,9 @@
 -- What this file lets Supabase keep on an account (rule 2): the name and the
 -- address. The photo link and everything else Google sends is dropped before it
 -- is stored, and an account can't be changed afterwards (address, password,
--- phone, free "metadata"). Sign-in times, IP address and browser are Supabase's
--- own records (choice 17.13; docs/runbook.md turns its audit table off).
+-- phone, free "metadata", second sign-in step). Its audit table, which copies the
+-- name and address at every sign-in, stays empty. Sign-in times, IP address and
+-- browser stay in Supabase's own records (choice 17.13).
 --
 -- Roles: a counselor account is one whose address the runbook stored in
 -- private.counselors; everyone else on the school's domain is a student
@@ -131,7 +132,8 @@ $$;
 -- --- The name (rule 2) ------------------------------------------------------------------
 -- The name Google gives, made acceptable to profiles.full_name
 -- (private.is_clean_text): line breaks and odd spaces become one space,
--- invisible characters go, 200 characters at most. If nothing usable is left,
+-- invisible characters go (the same lists as private.is_clean_text: keep them in
+-- step), 200 characters at most. If nothing usable is left,
 -- a name made from the address (« eleve.test1@... » gives « eleve test1 »), so
 -- the counselor still knows who it is; failing that, « Compte CPF ». It always
 -- returns an acceptable name: a strange name never blocks a sign-in.
@@ -242,6 +244,43 @@ create trigger users_before_update
   before update on auth.users
   for each row execute function private.users_before_update();
 
+-- No second sign-in step (an authenticator app, a passkey): each one stores a
+-- name the user types, of any length, and a passkey would be another way in than
+-- Google. Supabase accepts authenticator apps by default.
+create function private.no_extra_sign_in()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'account_locked';
+end
+$$;
+
+create trigger no_mfa
+  before insert on auth.mfa_factors
+  for each row execute function private.no_extra_sign_in();
+create trigger no_passkey
+  before insert on auth.webauthn_credentials
+  for each row execute function private.no_extra_sign_in();
+
+-- Supabase's audit table copies the name and address at every sign-in, and
+-- deleting the account leaves them there. Its rows are dropped, silently, so
+-- sign-in goes on.
+create function private.no_audit_row()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  return null;
+end
+$$;
+
+create trigger no_audit_row
+  before insert on auth.audit_log_entries
+  for each row execute function private.no_audit_row();
+
 -- The Google account behind it (auth.identities), rewritten by Supabase at
 -- every sign-in. Three checks, on paths the hook doesn't see (it only runs for a
 -- new account):
@@ -307,14 +346,26 @@ create trigger profiles_email_guard
 
 -- --- Roles ----------------------------------------------------------------------------------
 -- A counselor account: linked, or its address is stored and not linked yet
--- (the runbook ran while she was signing in: it is still hers).
+-- (the runbook ran while she was signing in: it is still hers). Not linked yet,
+-- the address must also be the one Google gave at the last sign-in: a student
+-- whose account once had that address, before IT renamed them, isn't her.
+create function private.google_address(account uuid)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select lower(i.identity_data ->> 'email') from auth.identities i where i.user_id = account and i.provider = 'google'
+$$;
+
 create function private.is_counselor_account(p public.profiles)
 returns boolean
 language sql
 stable
 set search_path = ''
 as $$
-  select exists (select 1 from private.counselors c where c.user_id = p.id or c.email = p.email)
+  select exists (select 1 from private.counselors c where c.user_id = p.id
+                     or (c.user_id is null and c.email = p.email and private.google_address(p.id) = c.email))
 $$;
 
 -- As before (book_slot step), with the one definition above.
@@ -376,10 +427,11 @@ $$;
 -- For the runbook: links every stored counselor address whose account already
 -- exists (she tried the app before her address was stored), and clears the
 -- class it may have picked. Safe to run again. An address linked to another
--- account is never touched (counselors_guard). Returns each address and
--- whether it is linked now.
+-- account is never touched (counselors_guard), nor is an account that has been
+-- renamed since (google_address). Returns each address, whether it is linked
+-- now, and the name on that account, so the person running it sees who it is.
 create function private.link_counselors()
-returns table (address text, linked boolean)
+returns table (address text, linked boolean, account_name text)
 language plpgsql
 set search_path = ''
 as $$
@@ -391,13 +443,18 @@ begin
       from private.counselors c
       join auth.users u on lower(u.email) = c.email
      where c.user_id is null
+       and private.google_address(u.id) = c.email
      order by c.email
   loop
     update public.profiles p set class_name = null, level = null, class_year = null
      where p.id = found_account.id;
     update private.counselors c set user_id = found_account.id where c.email = found_account.email;
   end loop;
-  return query select c.email, c.user_id is not null from private.counselors c order by c.email;
+  return query
+    select c.email, c.user_id is not null, p.full_name
+      from private.counselors c
+      left join public.profiles p on p.id = c.user_id
+     order by c.email;
 end
 $$;
 
@@ -474,7 +531,9 @@ $$;
 
 -- A student picks their class, once per school year (option c). Sending the
 -- same class again changes nothing (a double tap, a lost reply); another one
--- is refused: a mistake is corrected by the runbook. Returns the class, level
+-- is refused: a mistake is corrected by the runbook. Only once the school year
+-- has started (no_school_year before): in July a student would pick last
+-- year's class and be stuck with it until the next summer. Returns the class, level
 -- and year now on their profile.
 -- Errors: not_signed_in, no_profile, not_school_account, not_a_student,
 -- class_already_set, class_invalid, no_school_year.
@@ -501,6 +560,9 @@ begin
     raise exception '%', refusal;
   end if;
   today := private.now_local()::date;
+  if not exists (select 1 from private.school_years y where today between y.first_day and y.last_day) then
+    raise exception 'no_school_year';
+  end if;
 
   if profile.class_year = private.current_school_year(today) then
     if profile.class_name is distinct from p_class then
@@ -526,7 +588,10 @@ revoke execute on function
   private.users_before_insert(),
   private.users_after_insert(),
   private.users_before_update(),
+  private.no_extra_sign_in(),
+  private.no_audit_row(),
   private.identities_guard(),
+  private.google_address(uuid),
   private.profiles_email_guard(),
   private.is_counselor_account(public.profiles),
   private.is_counselor(),

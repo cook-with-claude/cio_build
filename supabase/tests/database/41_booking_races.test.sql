@@ -30,7 +30,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(69);
+select plan(75);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -564,6 +564,29 @@ select lives_ok($t$ select pg_temp.exec('auth', $q$
   'service 15: it can create an account');
 select is((select full_name || '/' || email from public.profiles where id = '00000000-0000-4000-9000-000000000034'),
   'Élève Course 34/eleve.course34@example.test', 'service 15: and the account has its profile');
+-- What the service does next, and again at every later sign-in.
+select is((select t.a from extensions.dblink('auth', $q$ select private.before_user_created(
+             '{"user": {"email": "eleve.course99@example.test", "app_metadata": {"provider": "google"},
+               "user_metadata": {"email_verified": true, "custom_claims": {"hd": "example.test"}}}}')::text $q$) as t(a text)), '{}',
+  'service 15: it can call the hook');
+select lives_ok($t$ select pg_temp.exec('auth', $q$
+  insert into auth.identities (user_id, provider, provider_id, identity_data)
+  values ('00000000-0000-4000-9000-000000000034', 'google', 'g-course34',
+          '{"sub": "g-course34", "email": "eleve.course34@example.test", "custom_claims": {"hd": "example.test"}}') $q$) $t$,
+  'service 15: it can attach the Google account');
+select lives_ok($t$ select pg_temp.exec('auth', $q$
+  update auth.identities set last_sign_in_at = now(), identity_data = identity_data || '{"picture": "x"}'
+   where user_id = '00000000-0000-4000-9000-000000000034' $q$) $t$,
+  'service 15: it can update the Google account at a later sign-in');
+select lives_ok($t$ select pg_temp.exec('auth', $q$
+  update auth.users set last_sign_in_at = now(), raw_user_meta_data = '{"picture": "x"}'
+   where id = '00000000-0000-4000-9000-000000000034' $q$) $t$,
+  'service 15: and the account itself');
+select lives_ok($t$ select pg_temp.exec('auth', $q$
+  insert into auth.audit_log_entries (id, payload) values ('00000000-0000-4000-9000-0000000000a1', '{}') $q$) $t$,
+  'service 15: writing to the audit table is no error');
+select is_empty($$ select 1 from auth.audit_log_entries where id = '00000000-0000-4000-9000-0000000000a1' $$,
+  'service 15: but nothing is kept');
 select throws_ok($t$ select * from extensions.dblink('auth', 'select count(*) from private.counselors') as t(n int) $t$,
   '42501', null, 'service 15: it can''t read the counselor accounts');
 

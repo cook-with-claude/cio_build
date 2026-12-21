@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(103);
+select plan(112);
 
 create or replace function private.now_moment()
 returns timestamptz
@@ -133,7 +133,7 @@ select is(private.clean_name(E'q\u0323\u0307\u0308\u030A', 'eleve.test@example.t
 select is(private.clean_name(null, '._.@example.test'), 'Compte CPF', 'name: nothing usable at all');
 select is(char_length(private.clean_name(repeat('ab ', 300), 'a@example.test')), 200, 'name: cut at 200 characters');
 select is(private.clean_name(repeat('a', 199) || ' b', 'a@example.test'), repeat('a', 199), 'name: no space left at the cut');
--- Every character of Unicode's first planes that a name could hold, one by one.
+-- Every character of Unicode's first plane (nearly all writing) that a name could hold, one by one.
 select is_empty($$
   select to_hex(n) from generate_series(1, 65535) n
    where n not between 55296 and 57343
@@ -165,6 +165,14 @@ select is((select raw_user_meta_data from auth.users where id = pg_temp.uid('01'
   'and the free "metadata" (text, photo) is not stored');
 select throws_ok($$ update public.profiles set email = 'conseillere.test@example.test' where id = pg_temp.uid('01') $$,
   'P0001', 'profile_email_mismatch', 'a profile''s address is always its account''s');
+
+select throws_ok($$ insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+                    values (gen_random_uuid(), pg_temp.uid('01'), 'texte libre', 'totp', 'unverified', now(), now()) $$,
+  'P0001', 'account_locked', 'locked: no authenticator app (its name would be free text)');
+select throws_ok($$ insert into auth.webauthn_credentials (user_id, credential_id, public_key) values (pg_temp.uid('01'), 'x', 'x') $$,
+  'P0001', 'account_locked', 'locked: no passkey');
+insert into auth.audit_log_entries (id, payload) values (gen_random_uuid(), '{"actor_username": "eleve.un@example.test"}');
+select is_empty($$ select 1 from auth.audit_log_entries $$, 'the audit table, which copies names and addresses, stays empty');
 
 -- --- The Google account behind it, at each sign-in -----------------------------------------------------
 
@@ -222,13 +230,35 @@ set local role authenticated;
 select is(public.my_role(), 'counselor', 'my_role: an address stored but not linked yet is already a counselor''s');
 reset role;
 select results_eq($$ select * from private.link_counselors() $$,
-  $$ values ('bureau.test@example.test', false), ('conseillere.test@example.test', true), ('orientation.test@example.test', true) $$,
-  'link_counselors: links the existing account; an address that never signed in waits');
+  $$ values ('bureau.test@example.test', false, null), ('conseillere.test@example.test', true, 'Conseillère Test'),
+            ('orientation.test@example.test', true, 'Orientation Test') $$,
+  'link_counselors: links the existing account and says whose it is; an address that never signed in waits');
 select ok((select class_name is null and level is null and class_year is null from public.profiles where id = pg_temp.uid('03')),
   'link_counselors: and clears the class it had picked');
 select lives_ok($$ select * from private.link_counselors() $$, 'link_counselors: running it again is harmless');
 select throws_ok($$ select private.assign_class(pg_temp.uid('03'), 'Terminale T', '2027-01-11') $$, 'P0001', 'not_a_student',
   'assign_class: never a class for a counselor account');
+
+-- A student had an address, IT renamed them, and the address became a
+-- counselor's: the student keeps their account and never gets her role.
+select pg_temp.sign_up('04', 'accueil.test@example.test', 'Élève Test 4');
+update auth.identities set identity_data = identity_data || '{"email": "eleve.quatre@example.test"}' where user_id = pg_temp.uid('04');
+insert into private.counselors (email) values ('accueil.test@example.test');
+select pg_temp.act_as('04');
+set local role authenticated;
+select is(public.my_role(), 'student', 'a renamed student doesn''t become a counselor through their old address');
+reset role;
+select is((select linked from private.link_counselors() where address = 'accueil.test@example.test'), false,
+  'and link_counselors doesn''t link them');
+-- She keeps the role if IT renames her own address.
+update auth.identities set identity_data = identity_data || '{"email": "conseillere.renommee@example.test"}' where user_id = pg_temp.uid('c1');
+select pg_temp.act_as('c1');
+set local role authenticated;
+select is(public.my_role(), 'counselor', 'a counselor whose address IT renamed keeps her role');
+reset role;
+
+create temporary table year_days as select first_day, last_day from private.school_years where name = '2026-2027';
+grant select on pg_temp.year_days to authenticated;
 
 -- --- The class, once per school year (option c) ---------------------------------------------------------------
 
@@ -252,6 +282,13 @@ update public.profiles set class_year = '2025-2026' where id = pg_temp.uid('01')
 set local role authenticated;
 select is(public.choose_my_class('Terminale T') ->> 'class_year', '2026-2027', 'a class from last year is picked again');
 select pg_temp.act_as('02');
+select set_config('test.now', (select first_day - 1 || ' 10:00' from pg_temp.year_days), true);
+select throws_ok($$ select public.choose_my_class('Terminale T') $$, 'P0001', 'no_school_year',
+  'before the first day of school: too early (in summer they would pick last year''s class)');
+select set_config('test.now', (select last_day + 1 || ' 10:00' from pg_temp.year_days), true);
+select throws_ok($$ select public.choose_my_class('Terminale T') $$, 'P0001', 'no_school_year', 'after the last day: too late');
+select set_config('test.now', (select first_day || ' 07:00' from pg_temp.year_days), true);
+select is(public.choose_my_class('Seconde T') ->> 'class_year', '2026-2027', 'from the first day on, it works');
 select set_config('test.now', '2035-01-10 10:00', true);
 select throws_ok($$ select public.choose_my_class('Terminale T') $$, 'P0001', 'no_school_year', 'no listed school year: no class');
 select set_config('test.now', '2027-01-11 10:00', true);

@@ -19,17 +19,20 @@
 
 **Done**
 - Migration `20261222000000_sign_in.sql` (not applied to any hosted project). What it does and why: `docs/architecture.md` 4.1 to 4.3, « Built ». It refuses to run where accounts already exist.
-- Tests: `50_sign_in` (new, 103 checks); `41_booking_races` 59 → 69 (two classes picked at once; creating and deleting an account as Supabase's own database user); inventories in 11, 21, 31; fixtures in 20, 21, 22, 40, 41 now write their accounts with triggers off.
+- Tests: `50_sign_in` (new, 112 checks); `41_booking_races` 59 → 75 (two classes picked at once; deleting an account, a first and a later sign-in as Supabase's own database user); inventories in 11, 21, 31; fixtures in 20, 21, 22, 40, 41 now write their accounts with triggers off.
 - `supabase/config.jsonc`: the hook and Google are on for local work; the key's names (`SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` / `_SECRET`) are only needed for a real local sign-in.
 - Tried with Supabase's real sign-in program (v2.199.0) against a fake Google on a throw-away stack, not in CI. It showed two things SQL tests can't: the hook only sees new accounts (so `identities_guard` re-checks each sign-in), and Supabase attaches a new Google account to an old one with the same address (now refused, `account_conflict`).
 - Proved the tests bite: no `hd` check, no lock in `choose_my_class`, a second Google account allowed, two `@` accepted: each one turns a test red.
 - `docs/runbook.md`: « Sign-in, once per project », its SQL run as written on the local database.
-- REVIEWS_AND_RESULTS
+- Reviews. `security-privacy-auditor`: two holes, both fixed and tested: a student could store unlimited free text as the name of an "authenticator app"; and a student whose old address, renamed by IT, later became a counselor's would have become a counselor. Also fixed: the audit table is kept empty by a trigger instead of a click to remember. `code-reviewer`: nothing blocking; fixed: a class picked in the summer would have been last year's, for the whole new year (now refused before the first day of school: Claude's choice, for Codex and Nadim to confirm); later sign-ins tested as the service's own user; runbook lines for a renamed counselor. The real sign-in program was run again after the fixes.
+- Results: `npm test` 450 (449 pass, 1 skipped = private Pronote PDF), lint 0 errors (old warnings), build OK, `npm run test:db` 813/813, Advisors INFO only.
 
 **Known issues / notes**
 - **Codex checkpoint #3** on this branch before merging; nothing goes to `cio-dev` before.
 - **Blocked:** a real sign-in needs a Google key made inside the school's Google Workspace (CPF owner account).
 - **For Nadim:** sessions never end by themselves (architecture 4.1, point 5).
+- **For Nadim, privacy:** Supabase's sign-in logs (not the database) show names and addresses, at least locally: to check on `cio-dev` (architecture 15).
+- `.env.example` doesn't list the two Google key names (night-shift rule: never edit `.env` files); `supabase/README.md` does.
 - To check on `cio-dev`: whether the dashboard's hook list shows a function of the `private` schema (documentation says any schema; not seen on screen).
 - To ask IT: do all accounts, students' and hers, share one Google domain; can students edit their Google name (the first one is kept).
 - A teacher's account counts as a student and can pick a class: already an OPEN item for the launch (`docs/v1-scope.md`).

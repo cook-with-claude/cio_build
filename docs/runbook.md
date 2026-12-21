@@ -69,7 +69,7 @@ insert into private.counselors (email) values
   ('bureau.test@example.test');
 -- The school's domain, the one address that gets her e-mails (one of the lines
 -- above), and who may sign in: true = the testers below only (cio-dev);
--- false = every account of the school (production).
+-- false = every account of the school (production). Never false on cio-dev.
 insert into private.config (allowed_domain, counselor_notify_email, testers_only)
 values ('example.test', 'conseillere.test@example.test', true);
 -- cio-dev only: everyone allowed to try it, the test counselor accounts included.
@@ -86,19 +86,22 @@ select * from private.link_counselors();
 commit;
 ```
 
-Success: the last result lists each counselor address with `linked = false`; it turns true by itself at that account's first sign-in.
+Success: the last result lists each counselor address with `linked = false`; it turns true by itself at that account's first sign-in. If an address is already linked, `account_name` says to whom. **Not her name? Stop and ask IT:** the address belonged to someone else before.
 
 ### 3. Supabase: open the Google door, and only that one
 
 1. Supabase › **Authentication** › **Hooks** › « Before User Created » › type Postgres, schema `private`, function `before_user_created` › **enable**.
-2. **Authentication** › **Sign In / Providers**: **Google** on, with the client ID and secret of step 1. **Everything else off**: Email, Phone, anonymous sign-ins, manual linking, passkeys. (« Allow new users to sign up » stays on: the hook decides who.)
+2. **Authentication** › **Sign In / Providers**: **Google** on, with the client ID and secret of step 1. **Everything else off**: Email, Phone, anonymous sign-ins, manual linking, passkeys, and MFA (authenticator app, phone). (« Allow new users to sign up » stays on: the hook decides who.)
 3. **Authentication** › **URL Configuration**: the site's exact address, no `*` (cio-dev only: the Vercel preview addresses too).
-4. **Authentication** › **Audit Logs**: turn on « Disable writing auth audit logs to project database ». Otherwise a table keeps each person's name and address at every sign-in, and the year-end deletion doesn't empty it.
+4. Don't set a mail server (« SMTP ») in Supabase's sign-in settings: the app's e-mails go another way, and Supabase would use it to write to addresses anyone types.
+
+(Supabase's audit table, which would copy each name and address at every sign-in, is kept empty by the database itself. Nothing to click.)
 
 ### 4. Check it (5 minutes; the sign-in button comes with M2)
 
 - A tester's school account gets in, and lands on the student screen; a test counselor account on hers.
 - A personal Gmail account is refused.
+- cio-dev only: Supabase › **Logs** › **Auth**, after a tester's sign-in: do the lines show the person's name or address? Tell Claude (`docs/architecture.md`, 15).
 - Before the pilot, on production: **one real student account and each counselor account** (does Google send the school's domain for all of them?).
 
 ### Corrections (SQL Editor; replace the example values)
@@ -110,5 +113,6 @@ Success: the last result lists each counselor address with `linked = false`; it 
 | A new counselor account | `insert into private.counselors (email) values ('nouvelle.test@example.test');` then `select * from private.link_counselors();` (this also clears the class that account may have picked) |
 | A counselor account leaves | If it gets her e-mails, first name another one: `update private.config set counselor_notify_email = 'bureau.test@example.test';` Then `delete from private.counselors where email = 'conseillere.test@example.test';` **and** delete the account (next line), or it would become a student's |
 | Delete an account | `delete from auth.users where email = 'eleve.test1@example.test';` **This also deletes its bookings.** It can sign in again and start fresh |
-| « account_conflict » in the sign-in logs | IT gave an existing address to another person, or recreated someone's Google account. Check with IT, then delete the old account (line above) and have the person sign in again |
+| « account_conflict » in the sign-in logs | IT gave an existing address to another person, or recreated someone's Google account. Check with IT. **First:** is the address in `private.counselors`? If the new person isn't a counselor, remove it from there (« A counselor account leaves »), or they would become one. Then delete the old account (line above) and have the person sign in again |
+| IT renames a counselor's address | Nothing: the old one keeps working in the app. To switch to the new one: the lines of « A counselor account leaves », then « A new counselor account » |
 | A tester who leaves (cio-dev) | `delete from private.testers where email = 'eleve.test1@example.test';` **and** delete the account: the list is only checked at the first sign-in |

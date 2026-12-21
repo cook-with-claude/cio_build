@@ -68,6 +68,9 @@ insert into public.profiles (id, email, full_name, class_name, level, class_year
 -- The runbook's order: her address, the config row, then the link.
 insert into private.counselors (email) values ('conseillere.test@example.test'), ('eleve.c4@example.test');
 insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test');
+insert into auth.identities (user_id, provider, provider_id, identity_data)
+select id, 'google', 'g-c4', '{"email": "eleve.c4@example.test", "custom_claims": {"hd": "example.test"}}'
+  from auth.users where email = 'eleve.c4@example.test';
 update private.counselors set user_id = '00000000-0000-4000-8000-0000000000e5' where email = 'conseillere.test@example.test';
 
 -- --- Her slots ----------------------------------------------------------------------
