@@ -17,12 +17,13 @@ Claude Code stops at each one, says "Codex checkpoint", and waits.
 ## Codex setup (once per person)
 - Codex reads `AGENTS.md`, not `CLAUDE.md`. `AGENTS.md` points it to the briefing and holds the **Code Review Rules** checklist, which Codex applies to every review, `/review` included.
 - Install Supabase's two official skills for Codex, at user level (nothing is added to the repo): `npx skills add supabase/agent-skills -g -a codex -s '*' -y`. They land in `~/.agents/skills`. Nadim installed them on 2026-12-20; Khaled, run it once.
+- **Run Codex in Local mode, on the project folder** (the Codex app's « Local », or `codex` in a terminal opened in the folder), not Cloud mode. Cloud mode needs a GitHub sign-in; Local mode reads the code already on the PC, so it works with any Codex account. If Codex still asks to sign in to GitHub, say no. _(Nadim, 2026-12-21)_
 - For a checkpoint, choose the strongest model and the highest reasoning level Codex offers, and paste the full prompt below (not just `/review`).
 - Not used on purpose: Codex's automatic review of every pull request (it uses the ChatGPT plan's limits on night-shift and Dependabot PRs), OpenAI's Codex plugin inside Claude Code (Claude would then choose what Codex looks at), and database or mail connectors (a reviewer only needs the code).
 
 ## How
-1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name.
-2. Nadim or Khaled opens Codex on that branch and pastes the prompt below, filling in the two brackets.
+1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name. On the reviewer's PC, Claude Code (or the reviewer) downloads the latest code (`git fetch`), checks out the branch (`git switch <branch>`) and checks that its last commit is the pull request's latest one, so Codex never reviews an old copy.
+2. Nadim or Khaled opens Codex in Local mode on the project folder and pastes the prompt below, filling in the brackets.
 3. Save Codex's answer as `docs/reviews/YYYY-MM-DD-<topic>.md` (copy-paste is fine).
 4. Back in Claude Code: "Codex review is in `docs/reviews/…`, go through it". Claude checks each finding in the code or with a test, fixes the real ones, and explains any it disagrees with. Nadim decides the disagreements.
 5. Merge only after that.
@@ -30,6 +31,8 @@ Claude Code stops at each one, says "Codex checkpoint", and waits.
 ## Prompt to paste in Codex
 ```
 You are reviewing a school project: a web app where students (minors) of a school in Beirut book sessions with the school counselor. It was written mostly by another AI (Claude). Your job is to find what it missed. Don't praise. Don't change files or make branches; under a finding you may add a short suggested fix (a diff of the lines you would change).
+
+Work offline, from this local folder only. The branch [BRANCH] is already checked out here. Do not use gh, do not fetch or push, and do not sign in to GitHub. To see the change, run: git diff origin/main...HEAD (and git log origin/main..HEAD for the commits).
 
 Read first: CLAUDE.md, docs/rules.md, docs/v1-scope.md, docs/definition-of-done.md (and docs/architecture.md if it exists).
 

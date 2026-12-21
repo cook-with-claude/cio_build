@@ -2,6 +2,9 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-21: Codex reviews offline, from the local folder
+- **Codex runs in Local mode on the project folder, with the branch checked out, and its prompt tells it to work offline** (no `gh`, no fetch, no GitHub sign-in; it compares with `origin/main`). Why: the reviewers use Codex accounts that can't sign in to the project's GitHub, and Codex kept asking. Saying no already worked, because it fell back to the copy on the PC, but that copy could be older than the pull request. So Claude Code fetches and checks that the local branch matches the PR's latest commit before each review. Written into `docs/codex-review.md` (Nadim).
+
 ## 2026-12-20: Codex checkpoint #4 answers (time rules)
 Nadim's answers to Codex's questions on the time rules (`docs/reviews/2026-12-20-time-rules.md`):
 - **Moving the cutoff hour earlier, past the moment, closes the day at once; its « Liste définitive » goes 5 minutes later** (Q1). Example: hour 15:00; at 14:00 on Monday she picks 13:35: Wednesday closes at 14:00 and its list is due at 14:05 (not the overdue 13:40). `update_settings` records it in `private.days_closed`; moving the hour back afterwards doesn't reopen it. Completes « a closed day stays closed » (architecture decision 19).
