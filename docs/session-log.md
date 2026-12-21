@@ -17,6 +17,24 @@
 - **Rules involved:** 1, 2, 6, 9. **Risks:** a trigger that fails blocks every sign-in, so it is tried with the real Supabase sign-in program against a fake Google, not only with SQL; a migration is permanent once applied, so Codex #3 reviews it first.
 - **Proof:** database tests (hook, triggers, roles, classes, deletion as the sign-in service's own database user), then the real sign-in program locally. Nadim clicks nothing on screen.
 
+**Done**
+- Migration `20261222000000_sign_in.sql` (not applied to any hosted project). What it does and why: `docs/architecture.md` 4.1 to 4.3, « Built ». It refuses to run where accounts already exist.
+- Tests: `50_sign_in` (new, 103 checks); `41_booking_races` 59 → 69 (two classes picked at once; creating and deleting an account as Supabase's own database user); inventories in 11, 21, 31; fixtures in 20, 21, 22, 40, 41 now write their accounts with triggers off.
+- `supabase/config.jsonc`: the hook and Google are on for local work; the key's names (`SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` / `_SECRET`) are only needed for a real local sign-in.
+- Tried with Supabase's real sign-in program (v2.199.0) against a fake Google on a throw-away stack, not in CI. It showed two things SQL tests can't: the hook only sees new accounts (so `identities_guard` re-checks each sign-in), and Supabase attaches a new Google account to an old one with the same address (now refused, `account_conflict`).
+- Proved the tests bite: no `hd` check, no lock in `choose_my_class`, a second Google account allowed, two `@` accepted: each one turns a test red.
+- `docs/runbook.md`: « Sign-in, once per project », its SQL run as written on the local database.
+- REVIEWS_AND_RESULTS
+
+**Known issues / notes**
+- **Codex checkpoint #3** on this branch before merging; nothing goes to `cio-dev` before.
+- **Blocked:** a real sign-in needs a Google key made inside the school's Google Workspace (CPF owner account).
+- **For Nadim:** sessions never end by themselves (architecture 4.1, point 5).
+- To check on `cio-dev`: whether the dashboard's hook list shows a function of the `private` schema (documentation says any schema; not seen on screen).
+- To ask IT: do all accounts, students' and hers, share one Google domain; can students edit their Google name (the first one is kept).
+- A teacher's account counts as a student and can pick a class: already an OPEN item for the launch (`docs/v1-scope.md`).
+- The weekly drift check still ignores the `auth` triggers (`docs/roadmap.md`, Parked): it needs a workflow change, left for Nadim to order.
+
 ---
 
 ## 2026-12-21 · Session 37: Codex checkpoint #4 on `book_slot` handled

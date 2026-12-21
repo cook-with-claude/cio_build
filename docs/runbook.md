@@ -1,6 +1,6 @@
 # Runbook
 
-_Step-by-step procedures that someone runs by hand, with the exact clicks. Real addresses and secrets never go in this file (public repo): they are typed in at the moment, per environment. More sections come with M1 (counselor accounts, `private.config`) and M5 (production)._
+_Step-by-step procedures that someone runs by hand, with the exact clicks. Real addresses and secrets never go in this file (public repo): they are typed in at the moment, per environment. More sections come with M5 (production)._
 
 ## cio-dev: « Send to cio-dev » (development database only)
 
@@ -41,3 +41,74 @@ Supabase › Access Tokens › delete it (it stops working at once), then make a
 ### One-time test of the drift check (after the first `send`)
 
 To prove the weekly check really catches a hand-made change: in the cio-dev dashboard, SQL editor, run a harmless change (Claude Code gives the exact line, e.g. a comment on a table), then run the workflow in `check` mode: it must turn **red**. Undo the change, run `check` again: **green**.
+
+## Sign-in: once per project (cio-dev, later production)
+
+**When:** after the sign-in migration (`20261222000000_sign_in.sql`) is on that project (« Send to cio-dev », `send`), and only once Codex checkpoint #3 is handled. The migration refuses to run if the project already has accounts. Until these steps are done, **nobody** can sign in: every lock is closed by default.
+
+**Order matters:** 1 → 2 → 3. Never do step 3 before step 2.
+
+### 1. Google: a sign-in key for the app
+
+Needs a Google Cloud project **inside the school's Google Workspace** (only then does « Interne » exist), so it waits for the CPF owner account. One key (« OAuth client ») per project: never the same one for cio-dev and production.
+
+1. [Google Cloud console](https://console.cloud.google.com) › the CPF project › **Google Auth Platform** › **Audience** : **Internal** (« Interne »).
+2. **Data access**: only `openid`, `email` and `profile` for sign-in.
+3. **Clients** › **Create client** › type **Web application**. In « Authorized redirect URIs », one line only: `https://<project ref>.supabase.co/auth/v1/callback`.
+4. Keep the client ID and the secret for step 3. Never paste the secret in a chat or a file.
+
+### 2. The database: domain, counselor accounts, classes
+
+Supabase › the project › **SQL Editor** › paste, **replace every example value**, **Run**. The real addresses are in `CLAUDE.local.md`. **On cio-dev: testers only, never the counselor's real addresses.**
+
+```sql
+begin;
+-- The counselor accounts (lowercase), stored before their first sign-in.
+insert into private.counselors (email) values
+  ('conseillere.test@example.test'),
+  ('bureau.test@example.test');
+-- The school's domain, the one address that gets her e-mails (one of the lines
+-- above), and who may sign in: true = the testers below only (cio-dev);
+-- false = every account of the school (production).
+insert into private.config (allowed_domain, counselor_notify_email, testers_only)
+values ('example.test', 'conseillere.test@example.test', true);
+-- cio-dev only: everyone allowed to try it, the test counselor accounts included.
+insert into private.testers (email) values
+  ('conseillere.test@example.test'),
+  ('eleve.test1@example.test');
+-- The classes students pick from: terminale, premiere or seconde.
+insert into private.classes (name, level) values
+  ('Terminale T', 'terminale'),
+  ('Première T', 'premiere'),
+  ('Seconde T', 'seconde');
+-- Links the counselor accounts that have already signed in (none, the first time).
+select * from private.link_counselors();
+commit;
+```
+
+Success: the last result lists each counselor address with `linked = false`; it turns true by itself at that account's first sign-in.
+
+### 3. Supabase: open the Google door, and only that one
+
+1. Supabase › **Authentication** › **Hooks** › « Before User Created » › type Postgres, schema `private`, function `before_user_created` › **enable**.
+2. **Authentication** › **Sign In / Providers**: **Google** on, with the client ID and secret of step 1. **Everything else off**: Email, Phone, anonymous sign-ins, manual linking, passkeys. (« Allow new users to sign up » stays on: the hook decides who.)
+3. **Authentication** › **URL Configuration**: the site's exact address, no `*` (cio-dev only: the Vercel preview addresses too).
+4. **Authentication** › **Audit Logs**: turn on « Disable writing auth audit logs to project database ». Otherwise a table keeps each person's name and address at every sign-in, and the year-end deletion doesn't empty it.
+
+### 4. Check it (5 minutes; the sign-in button comes with M2)
+
+- A tester's school account gets in, and lands on the student screen; a test counselor account on hers.
+- A personal Gmail account is refused.
+- Before the pilot, on production: **one real student account and each counselor account** (does Google send the school's domain for all of them?).
+
+### Corrections (SQL Editor; replace the example values)
+
+| Situation | Line |
+|---|---|
+| A student picked the wrong class | `select private.assign_class((select id from public.profiles where email = 'eleve.test1@example.test'), 'Première T', private.now_local()::date);` |
+| A new class in the list | `insert into private.classes (name, level) values ('Seconde U', 'seconde');` |
+| A new counselor account | `insert into private.counselors (email) values ('nouvelle.test@example.test');` then `select * from private.link_counselors();` (this also clears the class that account may have picked) |
+| A counselor account leaves | If it gets her e-mails, first name another one: `update private.config set counselor_notify_email = 'bureau.test@example.test';` Then `delete from private.counselors where email = 'conseillere.test@example.test';` **and** delete the account (next line), or it would become a student's |
+| Delete an account | `delete from auth.users where email = 'eleve.test1@example.test';` **This also deletes its bookings.** It can sign in again and start fresh |
+| « account_conflict » in the sign-in logs | IT gave an existing address to another person, or recreated someone's Google account. Check with IT, then delete the old account (line above) and have the person sign in again |
+| A tester who leaves (cio-dev) | `delete from private.testers where email = 'eleve.test1@example.test';` **and** delete the account: the list is only checked at the first sign-in |

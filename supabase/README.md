@@ -8,10 +8,12 @@ The database side of the CIO booking app (Phase 2). Design: `docs/architecture.m
 | Database changes, one file per change, applied in order | `migrations/` |
 | The calendar, topics and bell grid, copied from the app's JS files | `migrations/*_reference_data.sql`, written by `npm run gen:reference` (never by hand) |
 | Database tests (pgTAP) | `tests/database/*.test.sql` |
+| Who may sign in (hook, triggers on Supabase's `auth` tables), roles, classes | `migrations/*_sign_in.sql`; switching it on per project: `docs/runbook.md` |
 | Fake data for local and CI databases | `seed.sql` |
 | Supabase's security and performance checks (the dashboard's Advisors) on the local database; CI fails on any warning | `npm run db:advisors` |
 
 ## Rules
+- **An account in `auth.users` is checked and gets its profile by triggers.** A test that needs plain accounts writes them with `set local session_replication_role = replica;` around that one statement (see `20_tables`); `50_sign_in` tests the real path.
 - **Every database change is a migration file here.** Never by hand in a dashboard.
 - **Migrations reach the hosted projects (`cio-dev`, later production) only when Nadim asks**, with `supabase db push --remote`. Without `--remote`, `db push` only touches the local database.
 - **Never run `supabase config push` yet.** It would copy this local file's settings to the hosted project, including sign-in return addresses that point at `localhost` (sign-in there would break). The hosted settings get their own values when sign-in is built.
