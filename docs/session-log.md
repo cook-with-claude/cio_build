@@ -6,7 +6,7 @@
 
 ## 2026-12-21 · Session 37: Codex checkpoint #4 on `book_slot` handled
 
-**Who:** Nadim + Claude Code (local), on branch `claude/project-thread-wmjhmn` (PR #47)
+**Who:** Nadim + Claude Code (local), on branch `claude/project-thread-wmjhmn` (PR #47), then `docs/codex-offline-prompt` (PR #49) and `docs/wrap-up-session-37`
 
 **Plan:** Nadim ran Codex in Local mode (no GitHub sign-in: PR #49 writes that into `docs/codex-review.md`). Check each finding of `docs/reviews/2026-12-21-book-slot.md` in the code, fix the real ones, prove them with tests. Rules: 2 (store the minimum: one new private table of request ids), 4 (time: the October clock change, the cutoff and session start after a wait), 9 (the server is the referee: the domain check, maintenance, the text check). Risk: the database tests can't run on Nadim's PC (no Docker), so the SQL is proven by CI after a push.
 
@@ -21,7 +21,12 @@
 
 **Decisions** (Nadim's, also in `docs/decisions.md`)
 - Q1 count bookings, not attempts; Q2 keep the first booking; the B5 leftover accepted; emoji with a hidden selector stay refused, with « Ce texte contient un caractère non accepté. »
-- Push to the PR #47 branch so CI runs the database tests.
+- Push to the PR #47 branch so CI runs the database tests; then « merge all »: **PR #47 merged** (`9ded005`, CI: 683 database checks pass, Advisors clean) and **PR #49 merged** (`bc45114`: Codex in Local mode with an offline prompt, `docs/codex-review.md`; both entries kept in `docs/decisions.md` after a small clash).
+
+**Known issues / notes**
+- cio-dev still lacks the time rules and `book_slot`: « Send to cio-dev » on Nadim's click (explained this session).
+- PR #48 (night-shift readiness proposals) still open, for Nadim to read.
+- Wrap-up: STATUS (next: sign-in and roles, Codex #3), roadmap M1 progress, `docs/v1-scope.md` (« Autre » refuses hidden characters, Nadim's decision).
 
 ---
 
