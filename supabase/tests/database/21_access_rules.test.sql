@@ -13,10 +13,14 @@ select plan(29);
 
 -- --- Fake data, written as the owner ----------------------------------------------
 
+-- (Written past sign-in, whose triggers are switched off for this statement
+-- only: 50_sign_in tests them.)
+set local session_replication_role = replica;
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000a', 'eleve.test1@example.test'),
   ('00000000-0000-4000-8000-00000000000b', 'eleve.test2@example.test'),
   ('00000000-0000-4000-8000-00000000000c', 'sans.profil@example.test');
+set local session_replication_role = origin;
 
 insert into public.profiles (id, email, full_name, class_name, level, class_year) values
   ('00000000-0000-4000-8000-00000000000a', 'eleve.test1@example.test', 'Élève Test 1', 'Terminale B', 'terminale', '2026-2027'),
@@ -105,8 +109,11 @@ select results_eq(
                          where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
       order by 1 $$,
   $$ values ('book_slot(uuid,text,text,text,text,uuid)', false, true, false),
-            ('cancel_my_booking(uuid,text)', false, true, false) $$,
-  'only signed-in users can run a function, and only the two student functions (each checks the caller)'
+            ('cancel_my_booking(uuid,text)', false, true, false),
+            ('choose_my_class(text)', false, true, false),
+            ('list_classes()', false, true, false),
+            ('my_role()', false, true, false) $$,
+  'only signed-in users can run a function, and only these (each checks the caller)'
 );
 
 select ok(

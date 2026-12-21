@@ -30,7 +30,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(59);
+select plan(69);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -170,6 +170,7 @@ create function pg_temp.cleanup_sql() returns text language sql as $f$
     delete from private.config
      where allowed_domain = 'example.test' and counselor_notify_email = 'conseillere.course@example.test';
     delete from private.counselors where email = 'conseillere.course@example.test';
+    delete from private.classes where name in ('Terminale Course', 'Seconde Course');
     delete from auth.users
      where id in (select format('00000000-0000-4000-9000-0000000000%s', lpad(n::text, 2, '0'))::uuid
                     from generate_series(1, 40) n);
@@ -205,22 +206,26 @@ select pg_temp.exec('setup', $q$
 $q$);
 
 select pg_temp.exec('setup', $q$
+  -- Accounts written past sign-in, its triggers switched off for this
+  -- statement (50_sign_in tests them). 30: the counselor account of the
+  -- counselor/class race.
+  set session_replication_role = replica;
   insert into auth.users (id, email)
   select format('00000000-0000-4000-9000-0000000000%s', lpad(n::text, 2, '0'))::uuid,
-         format('eleve.course%s@example.test', n)
+         case when n = 30 then 'conseillere.course@example.test' else format('eleve.course%s@example.test', n) end
     from generate_series(1, 40) n;
+  set session_replication_role = origin;
   insert into public.profiles (id, email, full_name, class_name, level, class_year)
   select format('00000000-0000-4000-9000-0000000000%s', lpad(n::text, 2, '0'))::uuid,
          format('eleve.course%s@example.test', n), format('Élève Course %s', n), 'Terminale B', 'terminale', '2026-2027'
     from generate_series(1, 40) n
    where n <> 30;
-  -- 30: the counselor account of the counselor/class race (no class)
-  update auth.users set email = 'conseillere.course@example.test' where id = '00000000-0000-4000-9000-000000000030';
   insert into public.profiles (id, email, full_name)
   values ('00000000-0000-4000-9000-000000000030', 'conseillere.course@example.test', 'Conseillère Course');
   insert into private.counselors (email) values ('conseillere.course@example.test');
-  insert into private.config (allowed_domain, counselor_notify_email)
-  select 'example.test', 'conseillere.course@example.test'
+  insert into private.classes (name, level) values ('Terminale Course', 'terminale'), ('Seconde Course', 'seconde');
+  insert into private.config (allowed_domain, counselor_notify_email, testers_only)
+  select 'example.test', 'conseillere.course@example.test', false
    where not exists (select 1 from private.config);
 
   insert into public.slots (id, date, start_time, end_time, kind) values
@@ -518,6 +523,49 @@ select pg_temp.exec('h1', 'commit');
 select is(pg_temp.result('s37'), 'ok:pending', 'race 13: the booking that started first goes through');
 select is(pg_temp.result('w1'), 'ok', 'race 13: then the switch is on');
 select pg_temp.exec('setup', 'update private.config set maintenance = false');
+
+-- --- 14. Two different classes picked at once (sign-in step, Codex #3) ---------------------------
+
+select pg_temp.exec('setup', $q$ update public.profiles set class_name = null, level = null, class_year = null
+                                  where id = '00000000-0000-4000-9000-000000000038' $q$);
+select pg_temp.open('s38', '00000000-0000-4000-9000-000000000038', '2027-01-11 10:00');
+select pg_temp.open('s38b', '00000000-0000-4000-9000-000000000038', '2027-01-11 10:00');
+select pg_temp.exec('s38', 'begin');
+select pg_temp.exec('s38', $q$ do $d$ begin perform public.choose_my_class('Seconde Course'); end $d$ $q$);
+select pg_temp.send('s38b', $q$ select public.choose_my_class('Terminale Course')::text $q$);
+select ok(pg_temp.is_waiting('s38b', 's38'), 'race 14: a second class picked from another tab waits for the first');
+select pg_temp.exec('s38', 'commit');
+select is(pg_temp.result('s38b'), 'class_already_set', 'race 14: then is refused: class_already_set');
+select is((select class_name || '/' || level from public.profiles where id = '00000000-0000-4000-9000-000000000038'),
+  'Seconde Course/seconde', 'race 14: the first class stays');
+
+-- --- 15. As Supabase's own sign-in service (role supabase_auth_admin) -------------------------
+-- The other files write accounts as the database owner. The service has far
+-- fewer rights: deleting an account must still remove everything behind it,
+-- and creating one must still make the profile.
+
+select extensions.dblink_connect('auth', format('host=%s port=%s dbname=%s user=supabase_auth_admin password=postgres',
+                                                host(inet_server_addr()), inet_server_port(), current_database()));
+select is((select t.u from extensions.dblink('auth', 'select current_user::text') as t(u text)), 'supabase_auth_admin',
+  'service 15: connected as the sign-in service');
+select is((select count(*)::int from public.slot_holds h join public.bookings b on b.id = h.booking_id
+            where b.student_id = '00000000-0000-4000-9000-000000000034'), 1, 'service 15: student 34 holds a slot');
+select lives_ok($t$ select pg_temp.exec('auth', $q$ delete from auth.users where id = '00000000-0000-4000-9000-000000000034' $q$) $t$,
+  'service 15: it can delete the account of a student who holds a booking');
+select ok(
+  not exists (select 1 from public.profiles where id = '00000000-0000-4000-9000-000000000034')
+  and not exists (select 1 from public.bookings where student_id = '00000000-0000-4000-9000-000000000034')
+  and not exists (select 1 from public.slot_holds where slot_id = 'a9000000-0000-4000-8000-000000000023'),
+  'service 15: the profile, the booking and its hold are gone (the slot is free again)');
+select lives_ok($t$ select pg_temp.exec('auth', $q$
+  insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
+  values ('00000000-0000-4000-9000-000000000034', 'eleve.course34@example.test', '{"provider": "google", "providers": ["google"]}',
+          '{"full_name": "Élève Course 34", "email_verified": true, "picture": "https://photo.example.test/a.jpg", "custom_claims": {"hd": "example.test"}}') $q$) $t$,
+  'service 15: it can create an account');
+select is((select full_name || '/' || email from public.profiles where id = '00000000-0000-4000-9000-000000000034'),
+  'Élève Course 34/eleve.course34@example.test', 'service 15: and the account has its profile');
+select throws_ok($t$ select * from extensions.dblink('auth', 'select count(*) from private.counselors') as t(n int) $t$,
+  '42501', null, 'service 15: it can''t read the counselor accounts');
 
 -- --- Clean up -------------------------------------------------------------------------------------
 

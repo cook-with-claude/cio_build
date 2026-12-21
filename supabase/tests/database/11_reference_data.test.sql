@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(33);
+select plan(35);
 
 -- --- The private schema is closed to the browser -----------------------------
 
@@ -44,6 +44,26 @@ select is_empty(
         and (has_function_privilege('anon', p.oid, 'execute')
              or has_function_privilege('authenticated', p.oid, 'execute')) $$,
   'browser roles cannot run any function in private (each function migration must revoke it)'
+);
+
+-- Supabase's sign-in service enters private for one thing: the hook.
+select results_eq(
+  $$ select p.proname::text collate "default"
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private' and has_function_privilege('supabase_auth_admin', p.oid, 'execute') $$,
+  $$ values ('before_user_created') $$,
+  'Supabase''s sign-in service can run the hook in private, and nothing else'
+);
+select is_empty(
+  $$ select c.relname
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('private', 'public')
+        and c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and (has_table_privilege('supabase_auth_admin', c.oid, 'select, insert, update, delete, truncate, references, trigger')
+             or has_any_column_privilege('supabase_auth_admin', c.oid, 'select, insert, update, references')) $$,
+  'and it has no right on any of the app''s tables'
 );
 
 select is_empty(

@@ -43,12 +43,16 @@ select set_config('test.now', '2027-01-11 10:00', true);
 -- e5 E: a counselor account; f6 F: a student who booked a lot; 07 G: no profile
 -- ee X: an address off the school's domain (sign-in refuses it: the database checks it too)
 
+-- (Written past sign-in, whose triggers are switched off for this statement
+-- only: 50_sign_in tests them.)
+set local session_replication_role = replica;
 insert into auth.users (id, email)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test'
   from unnest(array['a1', 'b2', 'c3', 'd4', 'f6', '07', '08', '09', '10', '11', '12', '13', '14', 'aa',
                     'b3', 'b4', 'b5', 'b6', 'f7', 'c4']) k;
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000ee', 'externe.ee@autre.test');
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000e5', 'conseillere.test@example.test');
+set local session_replication_role = origin;
 
 insert into public.profiles (id, email, full_name, class_name, level, class_year)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test',

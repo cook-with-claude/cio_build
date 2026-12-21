@@ -4,6 +4,21 @@
 
 ---
 
+## 2026-12-22 · Night shift: sign-in and roles (Codex checkpoint #3)
+
+**Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-4agcu3`
+
+**Plan:** STATUS task 3, the next M1 step (architecture 4.1–4.3). Database side only: no screen (the sign-in screen is M2), no new library, nothing applied to `cio-dev`.
+- **Who gets in** (one check, `private.sign_in_refusal`, asked twice: by the "Before User Created" hook, and again by a trigger on `auth.users`): Google only; an address exactly on `allowed_domain`; Google's own `hd` value equal to it; and, while `private.config.testers_only` is on (the default, so forgetting it closes the door), an address on the testers' list. A trigger on `auth.identities` checks `hd` again at every sign-in.
+- **What is kept** (rule 2): the photo link and everything else Google sends beyond the name is dropped before it is stored; an account's address, password, phone and metadata can't be changed afterwards.
+- **The profile** is created by a trigger: lowercase address, a cleaned name (or one made from the address if nothing usable is left), and the link to a stored counselor address. `profiles.email` can't differ from the account's address.
+- **Roles:** `private.is_counselor()`, `public.my_role()`, `private.link_counselors()` (runbook, for an account that already exists).
+- **Class** (option c, decided for the pilot): `private.classes` (the fixed list, filled by the runbook: real class names can't be in this public repo), `private.assign_class`, `public.list_classes()`, `public.choose_my_class()` (once per school year).
+- **Rules involved:** 1, 2, 6, 9. **Risks:** a trigger that fails blocks every sign-in, so it is tried with the real Supabase sign-in program against a fake Google, not only with SQL; a migration is permanent once applied, so Codex #3 reviews it first.
+- **Proof:** database tests (hook, triggers, roles, classes, deletion as the sign-in service's own database user), then the real sign-in program locally. Nadim clicks nothing on screen.
+
+---
+
 ## 2026-12-21 · Session 37: Codex checkpoint #4 on `book_slot` handled
 
 **Who:** Nadim + Claude Code (local), on branch `claude/project-thread-wmjhmn` (PR #47), then `docs/codex-offline-prompt` (PR #49) and `docs/wrap-up-session-37`

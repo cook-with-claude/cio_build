@@ -155,7 +155,9 @@ select results_eq(
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('private', 'public') and p.prosecdef
       order by 1 $$,
-  $$ values ('book_slot'), ('bookings_holds_check'), ('cancel_my_booking'), ('slot_holds_check') $$,
+  $$ values ('before_user_created'), ('book_slot'), ('bookings_holds_check'), ('cancel_my_booking'),
+            ('choose_my_class'), ('identities_guard'), ('list_classes'), ('my_role'), ('slot_holds_check'),
+            ('users_after_insert'), ('users_before_insert') $$,
   'only the listed functions run with the owner''s rights (security definer)'
 );
 
