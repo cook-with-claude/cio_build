@@ -9,6 +9,9 @@ Nadim's answers to the questions of `docs/reviews/2026-12-21-book-slot.md`:
 - **Accepted: an id of a slot deleted since gets « créneau indisponible »** where a slot still there gets the day's answer (the leftover of B5; the student only has that id from an earlier week view).
 - **Emoji that carry a hidden variation selector (❤️, ☺️, ✌️) stay refused in free text** (as `private.is_clean_text` has done since Codex #2), and the screen now says so: « Ce texte contient un caractère non accepté. » (new sentence approved).
 
+## 2026-12-21: Codex reviews offline, from the local folder
+- **Codex runs in Local mode on the project folder, with the branch checked out, and its prompt tells it to work offline** (no `gh`, no fetch, no GitHub sign-in; it compares with `origin/main`). Why: the reviewers use Codex accounts that can't sign in to the project's GitHub, and Codex kept asking. Saying no already worked, because it fell back to the copy on the PC, but that copy could be older than the pull request. So Claude Code fetches and checks that the local branch matches the PR's latest commit before each review. Written into `docs/codex-review.md` (Nadim).
+
 ## 2026-12-20: Codex checkpoint #4 answers (time rules)
 Nadim's answers to Codex's questions on the time rules (`docs/reviews/2026-12-20-time-rules.md`):
 - **Moving the cutoff hour earlier, past the moment, closes the day at once; its « Liste définitive » goes 5 minutes later** (Q1). Example: hour 15:00; at 14:00 on Monday she picks 13:35: Wednesday closes at 14:00 and its list is due at 14:05 (not the overdue 13:40). `update_settings` records it in `private.days_closed`; moving the hour back afterwards doesn't reopen it. Completes « a closed day stays closed » (architecture decision 19).
