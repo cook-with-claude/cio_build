@@ -18,6 +18,11 @@ select plan(151);
 -- in one statement).
 set constraints all immediate;
 
+-- The same few fake students hold many bookings here, one shape at a time, so
+-- the « one upcoming booking » trigger (book_slot step) is switched off for
+-- this file only (rolled back with it); 40_book_slot tests that trigger.
+alter table public.bookings disable trigger bookings_one_upcoming;
+
 -- A full timetable grid in the stored shape (is_timetable_grid): both week
 -- types, Monday to Friday, the 8 periods of PERIODS in src/lib/timetable.js.
 create function pg_temp.grid() returns jsonb language sql as $f$
