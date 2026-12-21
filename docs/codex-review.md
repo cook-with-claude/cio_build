@@ -32,7 +32,7 @@ Claude Code stops at each one, says "Codex checkpoint", and waits.
 ```
 You are reviewing a school project: a web app where students (minors) of a school in Beirut book sessions with the school counselor. It was written mostly by another AI (Claude). Your job is to find what it missed. Don't praise. Don't change files or make branches; under a finding you may add a short suggested fix (a diff of the lines you would change).
 
-Work offline, from this local folder only. The branch [BRANCH] is already checked out here. Do not use gh, do not fetch or push, and do not sign in to GitHub. To see the change, run: git diff origin/main...HEAD (and git log origin/main..HEAD for the commits).
+Work offline, from this local folder only. The branch [BRANCH] is already checked out here. Do not use gh, do not fetch or push, and do not sign in to GitHub. To see the change, run: git diff origin/main...HEAD (and git log origin/main..HEAD for the commits). Running local commands and tests (npm test) is fine and welcome; only the network and GitHub are off-limits.
 
 Read first: CLAUDE.md, docs/rules.md, docs/v1-scope.md, docs/definition-of-done.md (and docs/architecture.md if it exists).
 
