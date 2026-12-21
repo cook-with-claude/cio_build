@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-21 · Session 37: Codex checkpoint #4 on `book_slot` handled
+
+**Who:** Nadim + Claude Code (local), on branch `claude/project-thread-wmjhmn` (PR #47)
+
+**Plan:** Nadim ran Codex in Local mode (no GitHub sign-in: PR #49 writes that into `docs/codex-review.md`). Check each finding of `docs/reviews/2026-12-21-book-slot.md` in the code, fix the real ones, prove them with tests. Rules: 2 (store the minimum: one new private table of request ids), 4 (time: the October clock change, the cutoff and session start after a wait), 9 (the server is the referee: the domain check, maintenance, the text check). Risk: the database tests can't run on Nadim's PC (no Docker), so the SQL is proven by CI after a push.
+
+**Done**
+- Codex's review saved as written, with notes per finding: 5 blocking + 9 should-fix, all real except S3 (no failure, documented) and one point of S5 (a hosted database refuses the test's password); B3 only against a writer outside the lock order, fixed anyway.
+- `20261221000000_book_slot.sql` (not applied anywhere yet, so edited in place): one clock instant (`private.now_moment()`, B2); the caller checked first, domain included (`private.account_refusal`, new error `not_school_account`, B4); the day's rules before "open and free" (B5); second-tap ids kept (`private.booking_retries`, B1); cancellation locks its slots before the clock (B3); the trigger also runs on a move to another day (S1); config row locked first (S2); `private.trim_text` (S7); a waiting longer time dropped on any cancellation (S8).
+- Tests: `40_book_slot` 97 → 128 checks; `41_booking_races` 38 → 59 (blocked-by checks with `pg_blocking_pids`, timeouts, exact-id clean-up, one run at a time, 4 new races); new generated `33_text_cases` (29 texts); `31_time_rules` guards `now_moment`.
+- JS: `src/lib/text.js` (the twins of the SQL text functions) used by `topicError` and the « Autre » counter; `src/lib/textCases.test.js`; one renderer for the three generated files (S9: `30` and `32` unchanged byte for byte).
+- Docs: architecture 7.3b, 7.4 (`not_school_account`), 7.5 (lock order with the config row), 14; `supabase/README.md`.
+- Reviewers: `security-privacy-auditor` (nothing blocking; 3 should-fix fixed: retry ids capped at 5 per booking, no-config test, unlinked counselor address), `code-reviewer` (1 blocking fixed: a `select` sent through `dblink_exec` in races 10-11; small points fixed).
+- Results here: `npm test` 450/450, lint 0 errors (4 old warnings), build OK, generated files up to date. Database tests: CI, after the push.
+
+**Decisions** (Nadim's, also in `docs/decisions.md`)
+- Q1 count bookings, not attempts; Q2 keep the first booking; the B5 leftover accepted; emoji with a hidden selector stay refused, with « Ce texte contient un caractère non accepté. »
+- Push to the PR #47 branch so CI runs the database tests.
+
+---
+
 ## 2026-12-21 · Night shift: `book_slot` and `cancel_my_booking` (Codex checkpoint #4)
 
 **Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-wmjhmn`

@@ -43,16 +43,17 @@ select is(
   'and its end (back to UTC+2 on 25 October 2026, the hour 23:00-00:00 seen twice)'
 );
 
--- Only now_local() reads the clock: every rule takes "now" as an argument, so
--- book_slot reads it once, after its locks, for every rule of the call.
+-- Only now_moment() reads the clock (now_local() is Beirut's time read from
+-- it, Codex #4 B2): every rule takes "now" as an argument, so book_slot reads
+-- it once, after its locks, for every rule of the call.
 select is_empty(
   $$ select p.proname
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('private', 'public')
-        and p.proname <> 'now_local'
+        and p.proname <> 'now_moment'
         and p.prosrc ~* '(now\s*\(|current_date|current_time|localtime|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday)' $$,
-  'no function but now_local reads the clock (book_slot and the tick will pass it on too)'
+  'no function but now_moment reads the clock (book_slot and the tick will pass it on too)'
 );
 
 -- --- The cutoff moment -------------------------------------------------------------

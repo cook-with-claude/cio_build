@@ -1,0 +1,41 @@
+{
+  "about": [
+    "Shared examples of the free text a student or the counselor may type (docs/architecture.md 14, Codex #4 S7):",
+    "« Autre » (25 characters), a longer-time reason (30), a name for an in-person meeting (40).",
+    "Each case: the text as typed, the limit, and whether it is accepted once trimmed at both ends.",
+    "src/lib/textCases.test.js runs them on trimText and isCleanText (src/lib/text.js); npm run gen:rule-cases writes",
+    "supabase/tests/database/33_text_cases.test.sql, which runs them on private.trim_text and private.is_clean_text.",
+    "After editing, run npm run gen:rule-cases."
+  ],
+  "cases": [
+    { "name": "ordinary words", "text": "Stage d'été", "max": 25, "ok": true },
+    { "name": "25 letters", "text": "aaaaaaaaaaaaaaaaaaaaaaaaa", "max": 25, "ok": true },
+    { "name": "26 letters", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaa", "max": 25, "ok": false },
+    { "name": "30 letters, a longer-time reason", "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "max": 30, "ok": true },
+    { "name": "31 letters, a longer-time reason", "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "max": 30, "ok": false },
+    { "name": "13 emoji count 13, not 26", "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀", "max": 25, "ok": true },
+    { "name": "25 emoji", "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "max": 25, "ok": true },
+    { "name": "26 emoji", "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "max": 25, "ok": false },
+    { "name": "spaces around the words are trimmed", "text": "  Stage  ", "max": 25, "ok": true },
+    { "name": "25 letters with spaces around", "text": "  aaaaaaaaaaaaaaaaaaaaaaaaa  ", "max": 25, "ok": true },
+    { "name": "non-breaking spaces around are trimmed", "text": "\u00a0Stage\u00a0", "max": 25, "ok": true },
+    { "name": "a non-breaking space inside", "text": "Stage\u00a0d'été", "max": 25, "ok": true },
+    { "name": "a byte order mark in front is trimmed", "text": "\ufeffStage", "max": 25, "ok": true },
+    { "name": "a line break around is trimmed", "text": "\nStage\r\n", "max": 25, "ok": true },
+    { "name": "spaces only", "text": "   ", "max": 25, "ok": false },
+    { "name": "nothing", "text": "", "max": 25, "ok": false },
+    { "name": "a line break inside", "text": "Stage\nété", "max": 25, "ok": false },
+    { "name": "a tab inside", "text": "Stage\tété", "max": 25, "ok": false },
+    { "name": "a zero-width space inside a word", "text": "Sta\u200bge", "max": 25, "ok": false },
+    { "name": "a direction mark", "text": "Stage\u200e", "max": 25, "ok": false },
+    { "name": "a line separator inside", "text": "Stage\u2028été", "max": 25, "ok": false },
+    { "name": "a next-line control in front (not trimmed)", "text": "\u0085Stage", "max": 25, "ok": false },
+    { "name": "an emoji with a variation selector", "text": "Merci ❤\ufe0f", "max": 25, "ok": false },
+    { "name": "an accent typed as a separate mark", "text": "e\u0301te\u0301", "max": 25, "ok": true },
+    { "name": "three accents stacked", "text": "e\u0301\u0301\u0301", "max": 25, "ok": false },
+    { "name": "a dash and digits", "text": "Césure 2027 – projet", "max": 25, "ok": true },
+    { "name": "Arabic letters", "text": "توجيه", "max": 25, "ok": true },
+    { "name": "a name for an in-person meeting, 41 characters", "text": "Élève Test avec un nom assez long pour 40", "max": 40, "ok": false },
+    { "name": "a name for an in-person meeting", "text": "Élève Test 1", "max": 40, "ok": true }
+  ]
+}

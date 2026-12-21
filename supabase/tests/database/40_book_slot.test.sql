@@ -4,9 +4,10 @@
 -- The races between two connections are in 41_booking_races.
 --
 -- The clock: inside this test's transaction only (rolled back at the end),
--- private.now_local() is replaced by one that returns the moment in the
--- setting test.now, so each check runs at a chosen Beirut time. The real one
--- is checked in 31_time_rules.
+-- private.now_moment() is replaced by one that returns the moment in the
+-- setting test.now, so each check runs at a chosen time: a Beirut time
+-- ('2027-01-11 10:00'), or an instant ending in Z for the hour Beirut lives
+-- twice in October. The real one is checked in 31_time_rules.
 --
 -- Fake data only (rule 6). Dates from the official 2026-2027 calendar:
 -- Mon 2027-01-11 is "today" for most checks; Wed 13, Thu 14, Fri 15 and the
@@ -16,45 +17,54 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(97);
+select plan(128);
 
 -- Each statement's commit-time checks run at its end, so a broken hold shows
 -- where it happens.
 set constraints all immediate;
 
-create or replace function private.now_local()
-returns timestamp
+create or replace function private.now_moment()
+returns timestamptz
 language sql
 volatile
 set search_path = ''
-as $$ select current_setting('test.now')::timestamp $$;
+as $$
+  select case when current_setting('test.now') ~ 'Z$' then current_setting('test.now')::timestamptz
+              else current_setting('test.now')::timestamp at time zone 'Asia/Beirut' end
+$$;
 
 select set_config('test.now', '2027-01-11 10:00', true);
 
 -- --- Fake people --------------------------------------------------------------------
--- a1 A, b2 B, 09 I, 10 J, 11 K, 12 L, 13 M, 14 N, aa P: Terminale, class set for 2026-2027
+-- a1 A, b2 B, 09 I, 10 J, 11 K, 12 L, 13 M, 14 N, aa P, b3 Q, b4 R, b5 S, b6 T,
+-- f7 U, c4 V: Terminale, class set for 2026-2027 (V's address is also stored
+-- as a counselor's, not linked yet)
 -- c3 C: Première; d4 D: no class yet; 08 H: a class from last year
 -- e5 E: a counselor account; f6 F: a student who booked a lot; 07 G: no profile
+-- ee X: an address off the school's domain (sign-in refuses it: the database checks it too)
 
 insert into auth.users (id, email)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test'
-  from unnest(array['a1', 'b2', 'c3', 'd4', 'f6', '07', '08', '09', '10', '11', '12', '13', '14', 'aa']) k;
+  from unnest(array['a1', 'b2', 'c3', 'd4', 'f6', '07', '08', '09', '10', '11', '12', '13', '14', 'aa',
+                    'b3', 'b4', 'b5', 'b6', 'f7', 'c4']) k;
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000ee', 'externe.ee@autre.test');
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000e5', 'conseillere.test@example.test');
 
 insert into public.profiles (id, email, full_name, class_name, level, class_year)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test',
        'Élève Test ' || k, 'Terminale B', 'terminale', '2026-2027'
-  from unnest(array['a1', 'b2', 'f6', '09', '10', '11', '12', '13', '14', 'aa']) k;
+  from unnest(array['a1', 'b2', 'f6', '09', '10', '11', '12', '13', '14', 'aa', 'b3', 'b4', 'b5', 'b6', 'f7', 'c4']) k;
 insert into public.profiles (id, email, full_name, class_name, level, class_year) values
   ('00000000-0000-4000-8000-0000000000c3', 'eleve.c3@example.test', 'Élève Test C', 'Première A', 'premiere', '2026-2027'),
   ('00000000-0000-4000-8000-0000000000d4', 'eleve.d4@example.test', 'Élève Test D', null, null, null),
   ('00000000-0000-4000-8000-000000000008', 'eleve.08@example.test', 'Élève Test H', 'Terminale A', 'terminale', '2025-2026'),
-  ('00000000-0000-4000-8000-0000000000e5', 'conseillere.test@example.test', 'Conseillère Test', null, null, null);
+  ('00000000-0000-4000-8000-0000000000e5', 'conseillere.test@example.test', 'Conseillère Test', null, null, null),
+  ('00000000-0000-4000-8000-0000000000ee', 'externe.ee@autre.test', 'Externe Test', 'Terminale B', 'terminale', '2026-2027');
 
 -- The runbook's order: her address, the config row, then the link.
-insert into private.counselors (email) values ('conseillere.test@example.test');
+insert into private.counselors (email) values ('conseillere.test@example.test'), ('eleve.c4@example.test');
 insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test');
-update private.counselors set user_id = '00000000-0000-4000-8000-0000000000e5';
+update private.counselors set user_id = '00000000-0000-4000-8000-0000000000e5' where email = 'conseillere.test@example.test';
 
 -- --- Her slots ----------------------------------------------------------------------
 insert into public.slots (id, date, start_time, end_time, kind) values
@@ -84,6 +94,11 @@ insert into public.slots (id, date, start_time, end_time, kind) values
   ('a1000000-0000-4000-8000-000000000026', '2027-01-25', '08:40', '09:05', 'open'),
   ('a1000000-0000-4000-8000-000000000027', '2027-01-25', '09:05', '09:30', 'open'),
   ('a1000000-0000-4000-8000-000000000028', '2027-01-27', '08:40', '09:05', 'open'),
+  ('a1000000-0000-4000-8000-000000000030', '2027-01-27', '10:05', '10:30', 'open'),
+  ('a1000000-0000-4000-8000-000000000031', '2027-01-27', '10:30', '10:55', 'open'),       -- the one after it
+  ('a1000000-0000-4000-8000-000000000032', '2027-01-28', '10:05', '10:30', 'open'),
+  ('a1000000-0000-4000-8000-000000000033', '2027-01-28', '10:30', '10:55', 'open'),       -- the one after it
+  ('a1000000-0000-4000-8000-000000000029', '2026-11-03', '08:40', '09:05', 'open'),       -- after the October clock change
   ('a1000000-0000-4000-8000-000000000013', '2027-01-26', '08:40', '09:05', 'open'),       -- beyond the horizon
   ('a1000000-0000-4000-8000-000000000014', '2026-10-21', '08:40', '09:05', 'open');       -- before the Toussaint break ends
 
@@ -111,6 +126,10 @@ select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-000000
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
   'P0001', 'not_a_student', 'a counselor account can''t book: not_a_student');
 
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000c4", "role": "authenticated"}', true);
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'not_a_student', 'a counselor address stored but not linked yet, even with a class: not_a_student');
+
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000d4", "role": "authenticated"}', true);
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
   'P0001', 'class_unknown', 'a student whose class isn''t known: class_unknown');
@@ -118,6 +137,33 @@ select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-00000000000
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-000000000008", "role": "authenticated"}', true);
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
   'P0001', 'class_unknown', 'a class set for last school year: class_unknown');
+
+-- An address off the school's domain, with a profile and a class (it should
+-- never get one: the database refuses it on its own, Codex #4 B4), and a
+-- booking written for it by hand: nothing about the booking comes back.
+reset role;
+with b as (
+  insert into public.bookings (student_id, date, start_time, end_time, topic, status, cancelled_by, request_id)
+  values ('00000000-0000-4000-8000-0000000000ee', '2027-01-14', '08:40', '09:05', 'sat', 'cancelled', 'student',
+          'cee00000-0000-4000-8000-000000000001')
+  returning id)
+select set_config('test.ee_booking', (select id::text from b), true);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000ee", "role": "authenticated"}', true);
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'not_school_account', 'an address off the school''s domain can''t book: not_school_account');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null,
+                                             'cee00000-0000-4000-8000-000000000001') $$,
+  'P0001', 'not_school_account', 'nor get its booking back through a retry');
+select throws_ok(format('select public.cancel_my_booking(%L, null)', current_setting('test.ee_booking')),
+  'P0001', 'not_school_account', 'nor cancel it');
+
+-- A refusal about the caller doesn't depend on the slot sent (Codex #4 B5).
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000d4", "role": "authenticated"}', true);
+select throws_ok($$ select public.book_slot(gen_random_uuid(), 'parcoursup', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'class_unknown', 'no class yet, an unknown slot: class_unknown, as for a real one');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000008', 'parcoursup', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'class_unknown', 'no class yet, her protected time: class_unknown too');
 
 -- --- Student A, Monday 11 January 10:00 ----------------------------------------------------
 
@@ -200,6 +246,10 @@ select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000007', 'autre', '  Stage d''été  ', null, null,
                            'c2000000-0000-4000-8000-000000000001')->>'topic_other'),
   'Stage d''été', 'B books Thursday 08:40 with « Autre »: spaces around the words are trimmed');
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000007', 'autre', 'Stage d''été', null, null,
+                           'c2000000-0000-4000-8000-000000000002')->>'status'),
+  'pending', 'B taps again (another request id): the booking already there');
 -- B tries A's booking: the same answer as a booking that doesn't exist.
 reset role;
 create temporary table ids as
@@ -313,12 +363,24 @@ select is(
 reset role;
 update public.settings set approval_mode = true;
 
--- Maintenance switch on: no new booking.
+-- Maintenance switch on: no new booking, but cancelling stays possible.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000b6", "role": "authenticated"}', true);
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000021', 'sat', null, null, null,
+                           'cb600000-0000-4000-8000-000000000001')->>'status'),
+  'pending', 'T books Wednesday 20 at 08:40');
+reset role;
+select set_config('test.t_booking', (select id::text from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b6'), true);
 update private.config set maintenance = true;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-000000000012", "role": "authenticated"}', true);
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000017', 'sat', null, null, null, gen_random_uuid()) $$,
   'P0001', 'maintenance', 'maintenance switch on: maintenance');
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000b6", "role": "authenticated"}', true);
+select is(
+  (select public.cancel_my_booking(current_setting('test.t_booking')::uuid, null) ->> 'status'),
+  'cancelled', 'maintenance switch on: T can still cancel (the slot reopens)');
 reset role;
 update private.config set maintenance = false;
 
@@ -334,6 +396,15 @@ select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000015', 'metiers', null, null, null,
                            'c1400000-0000-4000-8000-000000000001')->>'status'),
   'pending', 'N books Thursday 14:30');
+select is(
+  (select count(*)::int from (select public.book_slot('a1000000-0000-4000-8000-000000000015', 'metiers', null, null, null,
+                                                      gen_random_uuid()) from generate_series(1, 10)) t),
+  10, 'N taps 10 more times (new ids each time): 10 answers');
+reset role;
+select is((select count(*)::int from private.booking_retries r join public.bookings b on b.id = r.booking_id
+            where b.student_id = '00000000-0000-4000-8000-000000000014'), 5,
+  'only 5 of those ids are kept (no unlimited rows)');
+set local role authenticated;
 
 -- --- Première student C, before and after the Toussaint break -------------------------------------
 
@@ -362,6 +433,14 @@ select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-00000000001
   'P0001', 'day_closed', 'at 13:35 (a dialog opened before, confirmed now), Wednesday: day_closed (Codex #4 S7)');
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000010', 'sat', null, null, null, gen_random_uuid()) $$,
   'P0001', 'same_week_closed', 'at 13:35, Thursday of this week: same_week_closed');
+-- On a closed day every slot gets the day's answer: a free one, a taken one
+-- and her protected time can't be told apart (Codex #4 B5).
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000003', 'sat', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'day_closed', 'at 13:35, A''s slot on Wednesday: day_closed, as for a free one');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'sat', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'same_week_closed', 'at 13:35, B''s slot on Thursday: same_week_closed, as for a free one');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000008', 'sat', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'same_week_closed', 'at 13:35, her protected time on Thursday: same_week_closed too');
 select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000012', 'sat', null, null, null,
                            'c1300000-0000-4000-8000-000000000001')->>'status'),
@@ -412,9 +491,16 @@ select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000007', 'autre', 'Stage d''été', null, null,
                            'c2000000-0000-4000-8000-000000000001')->>'status'),
   'cancelled', 'B''s booking tap retried after the cancellation: « annulé », not « confirmé »');
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000007', 'autre', 'Stage d''été', null, null,
+                           'c2000000-0000-4000-8000-000000000002')->>'status'),
+  'cancelled', 'B''s second tap retried after the cancellation: the cancelled booking too, never a new one (Codex #4 B1)');
 reset role;
 select is((select updated_at::text from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b2'),
   current_setting('test.updated'), 'and nothing is written the second time');
+select ok((select count(*) = 1 from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b2')
+          and not exists (select 1 from public.slot_holds where slot_id = 'a1000000-0000-4000-8000-000000000007'),
+  'B still has one booking, cancelled, and the slot is free');
 
 -- A, Monday 13:40: Wednesday closed at 13:35, so a late cancellation (the
 -- waiting request counts as accepted).
@@ -446,6 +532,12 @@ select ok(not exists (select 1 from public.slots where id = 'a1000000-0000-4000-
   'and the slot closes (her free time: no row)');
 select is((select start_time from public.bookings where student_id = '00000000-0000-4000-8000-0000000000a1'), '08:40'::time,
   'the cancelled booking keeps its own copy of the time for her list');
+set local role authenticated;
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000003', 'parcoursup', null, null, null,
+                           'c1000000-0000-4000-8000-000000000001')->>'status'),
+  'cancelled', 'A''s booking tap retried after the late cancellation deleted its slot: the cancelled booking');
+reset role;
 
 -- L, Wednesday 09:05: the session has started.
 set local role authenticated;
@@ -536,6 +628,11 @@ select lives_ok($$
   insert into public.bookings (student_id, date, start_time, end_time, topic, status, cancelled_by, request_id)
   values ('00000000-0000-4000-8000-000000000010', '2027-01-14', '11:00', '11:25', 'sat', 'cancelled', 'counselor', gen_random_uuid())
 $$, 'a cancelled row for the same student is not counted');
+select throws_ok($$
+  update public.bookings set date = '2027-01-21'
+   where student_id = '00000000-0000-4000-8000-000000000010' and date = '2027-01-13'
+$$, 'P0001', 'one_booking_limit',
+  'J''s ended session moved straight in the table to a later day, while J holds another: refused too (Codex #4 S1)');
 select ok(
   exists (select 1 from pg_trigger where tgname = 'bookings_one_upcoming' and tgenabled = 'O'),
   'the « one upcoming booking » trigger is on');
@@ -553,17 +650,91 @@ select set_config('test.now', '2027-01-13 11:00', true);
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000021', 'sat', null, null, null, gen_random_uuid()) $$,
   'P0001', 'too_many_bookings', 'a sixth booking within 24 hours, cancelled ones counted: too_many_bookings');
 reset role;
-update public.bookings set created_at = created_at - interval '20 hours'
+update public.bookings set created_at = timestamptz '2027-01-12 11:00+02'
  where student_id = '00000000-0000-4000-8000-0000000000f6' and created_at = timestamptz '2027-01-13 06:00+02';
 set local role authenticated;
 select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000021', 'sat', null, null, null,
                            'cf600000-0000-4000-8000-000000000001')->>'status'),
-  'pending', 'once the oldest is more than 24 hours old: allowed');
+  'pending', 'once the oldest is exactly 24 hours old: allowed');
 select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000021', 'sat', null, null, null,
                            'cf600000-0000-4000-8000-000000000001')->>'status'),
   'pending', 'a retry of that booking is not counted as a new one');
+
+-- The night Lebanon goes back to winter time (Sat 24 to Sun 25 October 2026),
+-- 23:00-00:00 happens twice: 20:30 UTC and 21:30 UTC both read 23:30 in
+-- Beirut. U booked and cancelled five times on Friday at 23:45 (20:45 UTC).
+-- At the first 23:30, only 23 h 45 min have passed (Codex #4 B2).
+reset role;
+insert into public.bookings (student_id, date, start_time, end_time, topic, status, cancelled_by, request_id, created_at)
+select '00000000-0000-4000-8000-0000000000f7', '2026-11-03', '08:40', '09:05', 'sat', 'cancelled', 'student',
+       gen_random_uuid(), timestamptz '2026-10-23 20:45Z'
+  from generate_series(1, 5);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000f7", "role": "authenticated"}', true);
+select set_config('test.now', '2026-10-24T20:30:00Z', true);
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000029', 'sat', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'too_many_bookings', 'at the first 23:30 of 24 October (20:30 UTC), less than 24 hours: too_many_bookings');
+select set_config('test.now', '2026-10-24T21:30:00Z', true);
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000029', 'sat', null, null, null,
+                           'cf700000-0000-4000-8000-000000000001')->>'status'),
+  'pending', 'at the second 23:30 (21:30 UTC), 24 h 45 min: allowed');
+reset role;
+select is((select created_at from public.bookings where request_id = 'cf700000-0000-4000-8000-000000000001'),
+  timestamptz '2026-10-24 21:30Z', 'and it is stored at the real instant, not an hour off');
+set local role authenticated;
+select set_config('test.now', '2027-01-13 11:00', true);
+
+-- --- Longer appointments: more cases (Monday 25 January 10:00) -------------------------------------
+
+-- Q asks for 50 minutes on Wednesday 27 at 10:05; R takes 10:30; R cancels:
+-- Q's longer time stays dropped (Codex #4 S6).
+select set_config('test.now', '2027-01-25 10:00', true);
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000b3", "role": "authenticated"}', true);
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000030', 'sat', null, 'dossier', null,
+                           'cb300000-0000-4000-8000-000000000001')->>'long_status'),
+  'requested', 'Q asks for 50 minutes on Wednesday 27, 10:05');
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000b4", "role": "authenticated"}', true);
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000031', 'sat', null, null, null,
+                           'cb400000-0000-4000-8000-000000000001')->>'status'),
+  'pending', 'R takes 10:30');
+reset role;
+select set_config('test.r_booking', (select id::text from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b4'), true);
+set local role authenticated;
+select is(
+  (select public.cancel_my_booking(current_setting('test.r_booking')::uuid, null) ->> 'status'),
+  'cancelled', 'R cancels before the cutoff: 10:30 is free again');
+reset role;
+select is((select long_status from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b3'), 'dropped',
+  'Q''s longer time stays dropped (« dropped » is final)');
+
+-- Approval mode off: a longer request is confirmed at 25 minutes, its longer
+-- time still waiting for her (Codex #4 S6); cancelled before the cutoff, the
+-- waiting longer time is stored as dropped (Codex #4 S8).
+update public.settings set approval_mode = false;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000b5", "role": "authenticated"}', true);
+select is(
+  (select public.book_slot('a1000000-0000-4000-8000-000000000032', 'sat', null, 'plusieurs_sujets', null,
+                           'cb500000-0000-4000-8000-000000000001') - 'id' - 'date' - 'topic' - 'topic_other'
+                                                                   - 'cancelled_by' - 'late_reason'),
+  '{"status": "confirmed", "auto_accepted": false, "start_time": "10:05", "end_time": "10:30",
+    "long_status": "requested"}'::jsonb,
+  'approval mode off, 50 minutes asked: confirmed at 25 minutes, the longer time waiting for her');
+reset role;
+update public.settings set approval_mode = true;
+select set_config('test.s_booking', (select id::text from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b5'), true);
+set local role authenticated;
+select is(
+  (select public.cancel_my_booking(current_setting('test.s_booking')::uuid, null) ->> 'long_status'),
+  'dropped', 'S cancels before the cutoff: the waiting longer time is stored as dropped');
+reset role;
+select is((select long_status from public.bookings where student_id = '00000000-0000-4000-8000-0000000000b5'), 'dropped',
+  'and stored so');
 
 -- --- A day recorded as closed stays closed when she moves the hour later ---------------------------
 
@@ -585,6 +756,21 @@ select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-00000000001
   'P0001', 'day_closed', 'and booking it is refused: day_closed (a closed day never reopens)');
 reset role;
 update public.settings set cutoff_time = '13:35';
+
+-- --- No config row: nobody (a new environment before the runbook) -----------------------------------
+
+delete from private.config;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000a1", "role": "authenticated"}', true);
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000018', 'sat', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'not_school_account', 'no config row: nobody can book');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000003', 'parcoursup', null, null, null,
+                                             'c1000000-0000-4000-8000-000000000001') $$,
+  'P0001', 'not_school_account', 'nor get a booking back through a retry');
+select throws_ok(
+  format('select public.cancel_my_booking(%L, null)', (select id from ids where student_id = '00000000-0000-4000-8000-0000000000a1')),
+  'P0001', 'not_school_account', 'nor cancel');
+reset role;
 
 -- --- Nothing leaks ---------------------------------------------------------------------------------
 
