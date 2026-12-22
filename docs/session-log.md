@@ -21,7 +21,7 @@
 - `security-privacy-auditor` on the plan first; its four points taken in before building: a table constraint is never the expected refusal (Postgres would copy a student's words into the error), missing values refused, every answer × state written down, the school day checked on a change too. Also: her list holds only active bookings and late cancellations.
 - Migration `20261222100000_counselor_actions.sql` (applied nowhere but the local test database). What it does and why: `docs/architecture.md` 8.1; three new error codes in 7.4.
 - Tests: `42_counselor` (new, 147 checks), races 20–27 in `41_booking_races` (94 → 147), inventories in 21 and 31.
-- Proved the tests bite: 19 sabotages of the functions (a lock removed, the clock read too early, a check removed…), each turns a test red.
+- Proved the tests bite: 18 sabotages of the functions (a lock removed, the clock read too early, a check removed…), each turns a test red.
 - Reviews of the result, nothing blocking. `code-reviewer`: a list of students read apart from the bookings can miss one, so each booking now carries its student's name and class and `counselor_students()` is gone; « 25 min » past the cutoff on a 50-minute appointment now says `already_answered`; a race on the settings lock added. `security-privacy-auditor` (about 8,000 random actions: no raw error, no false success): a cancelled or refused booking no longer carries the topic or the student's words.
 - Results: `npm run test:db` 1084/1084, Advisors INFO only, `npm test` 450 (449 pass, 1 skipped = private Pronote PDF), lint 0 errors (old warnings), build OK.
 
