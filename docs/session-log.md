@@ -4,6 +4,22 @@
 
 ---
 
+## 2026-12-23 · Night shift: the rest of the counselor's actions (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-qq88lm`
+
+**Plan:** STATUS task 3, the next M1 step (architecture 7.3, 7.5, 8). Database only: no screen, no new library, nothing applied to `cio-dev`.
+- **« Ajouter un rendez-vous »:** `add_in_person_booking(date, start, name, topic, request_id)`: a confirmed meeting on any time with no appointment, from now on; creates the slot if the time was closed, opens it if it was protected.
+- **« Copier la semaine précédente » and « Annuler »:** `copy_previous_week(week_start, batch_id)`, `undo_copy(batch_id)`: fills only empty times, from today on, school days only, one length per week; « Annuler » leaves what a student has booked since.
+- **Her settings:** `update_settings(slot length, cutoff hour, approval mode, request_id)`. Before a new hour counts, `private.settle_day` records the days already closed under the old one (and the day that closes because she saves), so a closed day never reopens and its list keeps its time. The timed job (M4) will use the same `settle_day`.
+- **« Annuler les rendez-vous de la journée »:** `cancel_day(date, request_id)`: every appointment of the day not started yet, then the free open times.
+- **Not in this step:** the closure line (`private.cancel_day`, with the generator), the e-mails (M4), her calendar (M4b), the reads for M2, any screen.
+- **Rules, enforced on the server (9):** counselor accounts only (2); her typed name 40 characters, no topic « Autre », no hidden characters (2); school days, bell grid, lunch, one length per week (4); a closed day never reopens (4); every action safe to send twice.
+- **Risks:** a migration is permanent once applied, so Codex #4 reviews it first. `update_settings` and `cancel_day` take the settings lock for themselves, so nothing else runs meanwhile; same lock order everywhere, the clock read once after the locks.
+- **Proof:** database tests (each refusal sent directly, as a student and signed out too), two-connection races, the inventories of who may run what, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
+
+---
+
 ## 2026-12-22 · Session 39: Codex checkpoint #4 on the counselor's first actions handled
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-eonvud` (PR #53)
