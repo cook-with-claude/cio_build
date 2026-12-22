@@ -19,7 +19,9 @@
 
 **Known issues / notes**
 - The real sign-in check is not in CI: **[PROPOSAL]** for M5. The weekly check of the `auth` triggers still waits for Nadim's order (`docs/roadmap.md`, Parked).
-- Nadim decides: Q2 (how long a sign-in lasts), Q3, Q5 of the review.
+- PR #51 merged on Nadim's order (`e6ecbd9`; CI: 884 database checks, 449 JS tests + 1 skipped).
+
+**Decisions** (Nadim's, also in `docs/decisions.md`): signed out after 30 days without opening the app; an appointment survives a class correction; the builders' first names may stay in the docs.
 
 ---
 
