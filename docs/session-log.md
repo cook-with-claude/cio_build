@@ -18,6 +18,20 @@
 - **Risks:** a migration is permanent once applied, so Codex #4 reviews it first. `update_settings` and `cancel_day` take the settings lock for themselves, so nothing else runs meanwhile; same lock order everywhere, the clock read once after the locks.
 - **Proof:** database tests (each refusal sent directly, as a student and signed out too), two-connection races, the inventories of who may run what, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
 
+**Done**
+- `security-privacy-auditor` on the plan first; its points taken in before building.
+- Migration `20261223000000_counselor_day_and_settings.sql` (applied nowhere but the local test database). What it does, why, and what M3 and M4 must do: `docs/architecture.md` 8.2. One new error code (`name_invalid`), one new column (`slots.before_meeting`: what a time was before a meeting given in person opened it).
+- Tests: `43_counselor_day_and_settings` (new, 212 checks), races 33–38 in `41_booking_races` (207 → 290), inventories in 21 and 31.
+- **The race file was about to break by itself:** it never closed its connections and used 85 of the 97 the test database allows. It now hangs up between races (26 at most), and a missing lock fails after 10 seconds instead of hanging.
+- Proved the tests bite: about 85 sabotages (a check or a lock removed, the clock read too early…). They showed one missing test, added: two devices saving her settings at the same moment. The 6 no test catches are each covered by a second protection (a trigger, another lock), except two that only matter for a copy or its undo waiting at the very second of midnight.
+- Reviews of the result, nothing blocking. `code-reviewer`: the first version of the copy left out every time where she had received someone in person, even times she had opened; now the copy gives back what she had chosen. `security-privacy-auditor`: five small points, fixed or written in 8.2 for M4.
+- Results: `npm run test:db` 1486/1486, Advisors exit 0, `npm test` 450 (449 pass, 1 skipped = private Pronote PDF), lint 0 errors (old warnings), build OK.
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- `cancel_day` sends no e-mail until M4: never with real students before.
+- `docs/roadmap.md` left alone: PR #48 is changing that file.
+
 ---
 
 ## 2026-12-22 · Session 39: Codex checkpoint #4 on the counselor's first actions handled

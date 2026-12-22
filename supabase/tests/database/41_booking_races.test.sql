@@ -1075,7 +1075,7 @@ select is((select count(*)::int from public.slots where date = '2027-02-02'), (s
 -- closes on Wednesday 27; the hour is put back right after.)
 select pg_temp.pend(71, 55, null);
 select pg_temp.open('c9', '00000000-0000-4000-9000-000000000030', '2027-01-27 13:00');
-select cutoff_time as real_cutoff from public.settings \gset
+select cutoff_time as real_cutoff, updated_at as real_updated_at from public.settings \gset
 select pg_temp.exec('h1', 'begin');
 select pg_temp.exec('h1', $q$ update public.settings set cutoff_time = '12:00' $q$);
 select pg_temp.send('c9', $q$ select public.answer_request('b9000000-0000-4000-8000-000000000071', 'refuse')::text $q$);
@@ -1395,6 +1395,7 @@ select is(pg_temp.day('2027-04-01') || ' / ' || pg_temp.of('2027-04-01', '08:40'
 
 select pg_temp.hang_up('{}');
 select pg_temp.exec('setup', pg_temp.cleanup_sql());
+select pg_temp.exec('setup', format('update public.settings set updated_at = %L', :'real_updated_at'));
 select pg_temp.exec('setup', :'real_now_moment');
 -- (Asked on the connection that put it back: this session may still have the
 -- test clock in its cache.)

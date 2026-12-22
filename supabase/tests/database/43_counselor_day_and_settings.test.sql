@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(189);
+select plan(212);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -193,6 +193,7 @@ select is(pg_temp.call(q), e, 'add_in_person_booking, ' || what || ': ' || e)
   from (values
     ('no date', 'bad_request', $$ select public.add_in_person_booking(null, '08:40', null, null, gen_random_uuid()) $$),
     ('a date with no end', 'bad_request', $$ select public.add_in_person_booking('infinity', '08:40', null, null, gen_random_uuid()) $$),
+    ('a date past every calendar', 'bad_request', $$ select public.add_in_person_booking('300000-01-03', '08:40', null, null, gen_random_uuid()) $$),
     ('no time', 'bad_request', $$ select public.add_in_person_booking('2027-01-13', null, null, null, gen_random_uuid()) $$),
     ('no request id', 'bad_request', $$ select public.add_in_person_booking('2027-01-13', '08:40', null, null, null) $$)) x (what, e, q);
 
@@ -306,6 +307,7 @@ select is(pg_temp.call(q), 'bad_request', what || ': bad_request')
   from (values ('copying to a Tuesday', $$ select public.copy_previous_week('2027-01-19', gen_random_uuid()) $$),
                ('copying with no week', $$ select public.copy_previous_week(null, gen_random_uuid()) $$),
                ('copying, a date with no end', $$ select public.copy_previous_week('infinity', gen_random_uuid()) $$),
+               ('copying, a date past every calendar', $$ select public.copy_previous_week('5874897-12-30', gen_random_uuid()) $$),
                ('copying with no id', $$ select public.copy_previous_week('2027-01-18', null) $$),
                ('undoing nothing', $$ select public.undo_copy(null) $$),
                ('undoing an unknown copy', $$ select public.undo_copy(gen_random_uuid()) $$),
@@ -331,14 +333,14 @@ insert into private.days_off (day, label, source) values ('2027-01-20', 'Fermetu
 set local role authenticated;
 select is(pg_temp.meet(31, '2027-01-12', '10:30'), 'confirmed', 'setup: a meeting given in person on Tuesday 10:30');
 select is(pg_temp.meet(32, '2027-01-14', '11:00'), 'confirmed', 'setup: and one on Thursday 11:00, a time she keeps closed');
-select is(pg_temp.copy(33, '2027-01-18'), '7', 'she copies last week: 7 times');
+select is(pg_temp.copy(33, '2027-01-18'), '8', 'she copies last week: 8 times');
 select is(pg_temp.grid('2027-01-18'), '07:45 open, 08:10 open, 08:40 protected, 09:05 open, 10:05 open',
   'only the empty times are filled; what was set stays; the 7:45 she had opened is copied open');
-select is(pg_temp.grid('2027-01-19'), '08:40 open, 09:05 open, 10:05 open', 'a booked time is copied as open; a time given in person isn''t');
+select is(pg_temp.grid('2027-01-19'), '08:40 open, 09:05 open, 10:05 open, 10:30 open', 'a booked time is copied as open, by a student or given in person');
 select is(pg_temp.grid('2027-01-20'), 'empty', 'nothing on the closure');
 select is(pg_temp.grid('2027-01-21'), 'empty', 'the closed time where she gave a meeting is not offered online the week after');
 select is(pg_temp.grid('2027-01-22'), '14:30 open', 'Friday');
-select is(pg_temp.copy(33, '2027-01-18'), '7', 'sent again: the same copy');
+select is(pg_temp.copy(33, '2027-01-18'), '8', 'sent again: the same copy');
 select is(pg_temp.copy(33, '2027-01-25'), 'bad_request', 'the same id for another week: bad_request');
 select is(pg_temp.copy(34, '2027-01-18'), '0', 'a second click: nothing is left to fill');
 select is((select count(*)::int from jsonb_array_elements(public.counselor_bookings('2027-01-18')) b), 0, 'no booking is ever copied');
@@ -359,6 +361,31 @@ select is(pg_temp.undo(33), 'done', 'the undo sent again');
 select is(pg_temp.grid('2027-01-19'), '08:40 open', 'doesn''t remove the time freed since');
 select is(pg_temp.copy(33, '2027-01-18'), '0', 'the copy sent again after its undo: nothing comes back');
 select is(pg_temp.grid('2027-01-22') || ' / ' || pg_temp.grid('2027-01-18'), '14:30 open / 08:10 open, 08:40 protected, 09:05 protected', 'the week is as she left it');
+
+-- A time that a meeting in person opened is copied as it was before, even once
+-- the meeting is cancelled; as she wants it since, if she changed it.
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'protected', '08:40', '09:05', '10:05');
+select pg_temp.slots('2027-01-14', 'open', '10:30');
+set local role authenticated;
+select is(pg_temp.meet(80 + n, '2027-01-14', t::time), 'confirmed', 'setup: a meeting on Thursday at ' || t)
+  from (values (1, '08:40'), (2, '09:05'), (3, '10:05'), (4, '10:30'), (5, '11:00'), (6, '11:25')) x (n, t);
+select is(pg_temp.call(format('select (public.cancel_booking(%L, false)) ->> ''status''', b ->> 'id')), 'cancelled',
+  'setup: cancelled, the time left open, at ' || (b ->> 'start_time'))
+  from jsonb_array_elements(public.counselor_bookings()) b where b ->> 'start_time' in ('09:05', '10:05', '11:25') order by b ->> 'start_time';
+select is(pg_temp.call(format('select public.set_cell(''2027-01-14'', ''10:05'', %L, gen_random_uuid())', k)), 'done', 'setup: 10:05 set to ' || k)
+  from unnest(array['protected', 'open']) k;
+select is(pg_temp.grid('2027-01-14'), '08:40 open, 09:05 open, 10:05 open, 10:30 open, 11:00 open, 11:25 open', 'all six are open that week');
+select is(pg_temp.copy(87, '2027-01-18'), '4', 'the copy');
+select is(pg_temp.grid('2027-01-21'), '08:40 protected, 09:05 protected, 10:05 open, 10:30 open',
+  'protected again, open where she opened it, and nothing on the two times she kept closed');
+select is(pg_temp.call($$ select public.set_cell('2027-01-14', '08:40', 'protected', gen_random_uuid()) $$), 'cell_has_booking', 'under a meeting, still refused');
+select is(pg_temp.call($$ select public.set_cell('2027-01-14', '11:25', 'protected', gen_random_uuid()) $$), 'done', 'she protects 11:25, freed since');
+reset role;
+select is((select string_agg(coalesce(before_meeting, '-'), ' ' order by start_time) from public.slots where date = '2027-01-14'),
+  'protected protected - - closed -', 'what each time was before is kept until she changes it');
+set local role authenticated;
 
 -- Lengths: an empty week takes last week's, a prepared one keeps its own.
 reset role;
@@ -427,6 +454,15 @@ select is((select string_agg(pg_temp.call(format('select public.update_settings(
 select is((select string_agg(distinct pg_temp.hour(100 + n::int, t::time), ',')
              from unnest(array['12:00', '13:00', '13:35', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'])
                   with ordinality x (t, n)), 'done', 'every hour of her list');
+
+-- A new length is for the weeks with no slot yet (rule 4).
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-11', 'open', '08:40');
+set local role authenticated;
+select is(pg_temp.call('select public.update_settings(gen_random_uuid(), 30)'), 'done', 'she picks 30 minutes');
+select is(pg_temp.call($$ select public.set_cell('2027-01-12', '09:05', 'open', gen_random_uuid()) $$), 'done', 'the week already prepared goes on with 25');
+select is(pg_temp.call($$ select public.set_cell('2027-01-19', '09:05', 'open', gen_random_uuid()) $$), 'bad_slot_time', 'an empty week takes the new length');
 
 -- Approval mode off with a request waiting: it waits on, and she can answer it.
 reset role;
@@ -536,6 +572,7 @@ set local role authenticated;
 select is(pg_temp.call(q), e, 'cancel_day, ' || what || ': ' || e)
   from (values ('no date', 'bad_request', $$ select public.cancel_day(null, gen_random_uuid()) $$),
                ('a date with no end', 'bad_request', $$ select public.cancel_day('infinity', gen_random_uuid()) $$),
+               ('a date past every calendar', 'bad_request', $$ select public.cancel_day('300000-01-03', gen_random_uuid()) $$),
                ('no request id', 'bad_request', $$ select public.cancel_day('2027-01-14', null) $$),
                ('yesterday', 'day_past', $$ select public.cancel_day('2027-01-10', gen_random_uuid()) $$)) x (what, e, q);
 

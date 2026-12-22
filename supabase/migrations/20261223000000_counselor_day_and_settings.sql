@@ -109,6 +109,30 @@ begin
 end
 $$;
 
+-- Recording a meeting opens the time it is on, even one she had closed or
+-- protected. The slot remembers what it was, so that « Copier la semaine
+-- précédente » gives back what she had chosen, and never offers online a time
+-- she hasn't opened herself (even once the meeting is cancelled). Null: she
+-- opened it. Choosing something else for that time forgets it.
+alter table public.slots add column before_meeting text
+  check (before_meeting in ('closed', 'protected'));
+alter table public.slots add constraint slots_before_meeting check (before_meeting is null or kind = 'open');
+
+create function private.slots_forget_before_meeting()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.before_meeting := null;
+  return new;
+end
+$$;
+create trigger slots_forget_before_meeting
+  before update of kind on public.slots
+  for each row when (old.kind = 'open' and new.kind <> 'open')
+  execute function private.slots_forget_before_meeting();
+
 -- --- « Ajouter un rendez-vous » ---------------------------------------------------------
 -- She records a meeting she gives face to face, so nobody books that time
 -- online. Any time with no appointment, from now on: a closed one gets a slot,
@@ -139,7 +163,7 @@ declare
   cutoff     time;
 begin
   perform private.require_counselor();
-  if p_date is null or not isfinite(p_date) or p_start is null or p_request_id is null then
+  if p_date is null or p_date not between '2000-01-03' and '2100-01-01' or p_start is null or p_request_id is null then
     raise exception 'bad_request';
   end if;
   if not coalesce(private.is_clean_text(person, 40), true) then
@@ -180,14 +204,14 @@ begin
                     where g.slot_minutes = minutes and g.start_time = p_start) then
       raise exception 'bad_slot_time';
     end if;
-    insert into public.slots (date, start_time, end_time, kind, created_at)
-    values (p_date, p_start, p_start + minutes * interval '1 minute', 'open', now_moment)
+    insert into public.slots (date, start_time, end_time, kind, before_meeting, created_at)
+    values (p_date, p_start, p_start + minutes * interval '1 minute', 'open', 'closed', now_moment)
     returning * into slot;
   elsif exists (select 1 from public.slot_holds h where h.slot_id = slot.id) then
     raise exception 'slot_not_available';
   elsif slot.kind <> 'open' then
     -- Her own choice now: « Annuler » of a copy no longer removes it.
-    update public.slots s set kind = 'open', copy_batch = null where s.id = slot.id;
+    update public.slots s set kind = 'open', before_meeting = 'protected', copy_batch = null where s.id = slot.id;
   end if;
 
   -- One statement, so the hold check passes even if it runs at once.
@@ -211,11 +235,9 @@ $$;
 -- starting p_week_start (a Monday): from today on, school days only. Nothing
 -- already set is changed. A week that has slots keeps its length: only times of
 -- that length are copied; an empty week takes last week's length. A time a
--- student booked last week is copied as open; the booking isn't. A time where
--- she gave a meeting in person is left empty: it may have been closed or
--- protected before she recorded it (add_in_person_booking opens it), and a copy
--- must never offer online a time she hasn't opened herself (privacy audit,
--- 2026-12-23).
+-- student booked last week is copied as open; the booking isn't. A time she
+-- opened only by recording a meeting there is copied as it was before: protected,
+-- or left empty.
 -- p_batch_id: one per click, chosen by the app; it marks the copied slots, for
 -- « Annuler », and is kept even if nothing was copied, so a retry copies nothing.
 -- Returns how many of the copied slots are there (0: nothing to copy).
@@ -232,7 +254,7 @@ declare
   week_length interval;
 begin
   perform private.require_counselor();
-  if p_week_start is null or not isfinite(p_week_start) or p_week_start <> private.week_start(p_week_start)
+  if p_week_start is null or p_week_start not between '2000-01-03' and '2100-01-01' or p_week_start <> private.week_start(p_week_start)
      or p_batch_id is null then
     raise exception 'bad_request';
   end if;
@@ -249,14 +271,13 @@ begin
     select s.end_time - s.start_time into week_length
       from public.slots s where s.date between p_week_start and p_week_start + 6 limit 1;
     insert into public.slots (date, start_time, end_time, kind, copy_batch, created_at)
-    select s.date + 7, s.start_time, s.end_time, s.kind, p_batch_id, now_moment
+    select s.date + 7, s.start_time, s.end_time, coalesce(s.before_meeting, s.kind), p_batch_id, now_moment
       from public.slots s
      where s.date between p_week_start - 7 and p_week_start - 1
        and s.date + 7 >= today
        and private.is_school_day(s.date + 7)
        and (week_length is null or s.end_time - s.start_time = week_length)
-       and not exists (select 1 from public.slot_holds h join public.bookings b on b.id = h.booking_id
-                        where h.slot_id = s.id and b.source = 'in_person')
+       and s.before_meeting is distinct from 'closed'
        and not exists (select 1 from public.slots o where o.date = s.date + 7 and o.start_time = s.start_time);
   end if;
   return (select count(*)::int from public.slots s where s.copy_batch = p_batch_id);
@@ -397,7 +418,7 @@ declare
   now_local  timestamp;
 begin
   perform private.require_counselor();
-  if p_date is null or not isfinite(p_date) or p_request_id is null then
+  if p_date is null or p_date not between '2000-01-03' and '2100-01-01' or p_request_id is null then
     raise exception 'bad_request';
   end if;
   select t.cutoff_time into cutoff from public.settings t where t.id for update;
@@ -447,6 +468,7 @@ $$;
 revoke execute on function
   private.lock_days(date, date),
   private.settle_day(date, timestamptz, timestamptz),
+  private.slots_forget_before_meeting(),
   public.add_in_person_booking(date, time, text, text, uuid),
   public.copy_previous_week(date, uuid),
   public.undo_copy(uuid),
