@@ -279,6 +279,14 @@ begin
        and (week_length is null or s.end_time - s.start_time = week_length)
        and s.before_meeting is distinct from 'closed'
        and not exists (select 1 from public.slots o where o.date = s.date + 7 and o.start_time = s.start_time);
+    -- A time there only because she recorded a meeting before copying: it now
+    -- counts as what she had last week, else the next copies would lose it.
+    update public.slots s
+       set before_meeting = case when l.kind = 'protected' then l.kind else l.before_meeting end
+      from public.slots l
+     where s.date between greatest(p_week_start, today) and p_week_start + 6
+       and s.before_meeting = 'closed'
+       and l.date = s.date - 7 and l.start_time = s.start_time and l.end_time = s.end_time;
   end if;
   return (select count(*)::int from public.slots s where s.copy_batch = p_batch_id);
 end
@@ -454,6 +462,11 @@ begin
   -- (M4: queue the kind « annulé » e-mail for each here, none for a meeting
   -- given in person, and remove their reminders and any confirmation that
   -- settle_day has just queued.)
+  -- A time she had protected before a meeting is protected again.
+  update public.slots s set kind = 'protected'
+   where s.date = p_date
+     and s.before_meeting = 'protected'
+     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
   delete from public.slots s
    where s.date = p_date
      and s.kind = 'open'

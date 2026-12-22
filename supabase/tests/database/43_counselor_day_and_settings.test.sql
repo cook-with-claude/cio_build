@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(212);
+select plan(221);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -387,6 +387,20 @@ select is((select string_agg(coalesce(before_meeting, '-'), ' ' order by start_t
   'protected protected - - closed -', 'what each time was before is kept until she changes it');
 set local role authenticated;
 
+-- Meetings recorded before the week is copied: each time then counts as what
+-- she had last week, so the next copy doesn't lose it.
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'open', '08:40', '09:05');
+select pg_temp.slots('2027-01-14', 'protected', '10:05');
+set local role authenticated;
+select is(pg_temp.meet(90 + n, '2027-01-21', t::time), 'confirmed', 'setup: a meeting the week after, not prepared yet, at ' || t)
+  from (values (1, '08:40'), (2, '10:05'), (3, '11:00')) x (n, t);
+select is(pg_temp.copy(94, '2027-01-18'), '1', 'she copies into that week: the one time still empty');
+select is(pg_temp.grid('2027-01-21'), '08:40 open, 09:05 open, 10:05 open, 11:00 open', 'the times with her meetings stay');
+select is(pg_temp.copy(95, '2027-01-25'), '3', 'then the week after that');
+select is(pg_temp.grid('2027-01-28'), '08:40 open, 09:05 open, 10:05 protected', 'nothing is lost, and nothing she never opened is offered');
+
 -- Lengths: an empty week takes last week's, a prepared one keeps its own.
 reset role;
 select pg_temp.reset();
@@ -585,12 +599,14 @@ select pg_temp.fixture('25', '2027-01-14', '10:05', 'pending', 'requested');
 select pg_temp.fixture('26', '2027-01-15', '08:40', 'pending');
 select is(pg_temp.call($$ select (public.answer_request('b2000000-0000-4000-8000-000000000025', 'accept_long')) ->> 'status' $$), 'confirmed', 'setup: 50 minutes given');
 select is(pg_temp.meet(70, '2027-01-14', '13:35', 'Élève Test 9'), 'confirmed', 'setup: a meeting given in person');
+select pg_temp.slots('2027-01-14', 'protected', '14:30');
+select is(pg_temp.meet(74, '2027-01-14', '14:30'), 'confirmed', 'setup: and one on a time she had protected');
 select is(pg_temp.cancel_day(71, '2027-01-14'), 'done', 'she cancels Thursday');
 select is(pg_temp.bk('24') || ' / ' || pg_temp.bk('25'),
   'cancelled dropped 08:40-09:05 holds=0 by=counselor / cancelled granted 10:05-10:55 holds=0 by=counselor',
   'the request and the 50-minute appointment are cancelled, nothing is held');
 select is(pg_temp.meet(70, '2027-01-14', '13:35', 'Élève Test 9'), 'cancelled', 'and so is the meeting given in person');
-select is(pg_temp.grid('2027-01-14'), '07:45 protected', 'the open times are closed, her protected time stays');
+select is(pg_temp.grid('2027-01-14'), '07:45 protected, 14:30 protected', 'the open times are closed, her protected times stay or come back');
 select is(pg_temp.bk('26') || ' / ' || pg_temp.grid('2027-01-15'), 'pending 08:40-09:05 holds=1 / 08:40 open', 'Friday isn''t touched');
 select is(pg_temp.closures(), 'none', 'the day isn''t past its cutoff: nothing is recorded');
 select is((select count(*)::int from jsonb_array_elements(public.counselor_bookings('2027-01-14')) b where b ->> 'date' = '2027-01-14'), 0,
@@ -600,7 +616,7 @@ select is((select count(*)::int from jsonb_array_elements(public.counselor_booki
 select is(pg_temp.call($$ select public.set_cell('2027-01-14', '08:40', 'open', gen_random_uuid()) $$), 'done', 'the day isn''t a holiday: she opens a time again');
 select pg_temp.fixture('27', '2027-01-14', '08:40', 'confirmed');
 select is(pg_temp.cancel_day(71, '2027-01-14'), 'done', 'the first click is sent again: success');
-select is(pg_temp.bk('27') || ' / ' || pg_temp.grid('2027-01-14'), 'confirmed 08:40-09:05 holds=1 / 07:45 protected, 08:40 open', 'and changes nothing');
+select is(pg_temp.bk('27') || ' / ' || pg_temp.grid('2027-01-14'), 'confirmed 08:40-09:05 holds=1 / 07:45 protected, 08:40 open, 14:30 protected', 'and changes nothing');
 select is(pg_temp.cancel_day(71, '2027-01-15'), 'bad_request', 'its id for another day: bad_request, never a false success');
 select pg_temp.at('2027-01-15 09:00');
 select is(pg_temp.cancel_day(71, '2027-01-14'), 'done', 'sent again the next day: still a success, not day_past');
@@ -632,8 +648,10 @@ select pg_temp.reset();
 select pg_temp.slots('2027-01-14', 'open', '08:40', '10:05');
 select pg_temp.fixture('10', '2027-01-14', '08:40', 'confirmed');
 select pg_temp.fixture('11', '2027-01-14', '10:05', 'pending', 'requested');
-select pg_temp.at('2027-01-14 08:40');
+select pg_temp.slots('2027-01-14', 'protected', '08:10');
 set local role authenticated;
+select is(pg_temp.meet(75, '2027-01-14', '08:10'), 'confirmed', 'setup: a meeting at 08:10, a time she had protected');
+select pg_temp.at('2027-01-14 08:40');
 select is(pg_temp.cancel_day(73, '2027-01-14'), 'done', 'at 08:40 sharp');
 select is(pg_temp.bk('10') || ' / ' || pg_temp.bk('11'), 'confirmed 08:40-09:05 holds=1 / cancelled dropped 10:05-10:30 holds=0 by=counselor auto',
   'the session that starts then stays');
