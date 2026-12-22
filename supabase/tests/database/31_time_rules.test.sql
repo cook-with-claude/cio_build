@@ -157,11 +157,12 @@ select results_eq(
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('private', 'public') and p.prosecdef
       order by 1 $$,
-  $$ values ('answer_request'), ('before_user_created'), ('book_slot'), ('bookings_holds_check'), ('cancel_booking'),
-            ('cancel_my_booking'), ('choose_my_class'), ('close_day'), ('counselor_bookings'), ('counselor_slots'),
+  $$ values ('add_in_person_booking'), ('answer_request'), ('before_user_created'), ('book_slot'),
+            ('bookings_holds_check'), ('cancel_booking'), ('cancel_day'), ('cancel_my_booking'), ('choose_my_class'),
+            ('close_day'), ('copy_previous_week'), ('counselor_bookings'), ('counselor_slots'),
             ('identities_guard'), ('link_counselor'), ('list_classes'), ('my_role'),
-            ('open_day'), ('set_cell'), ('slot_holds_check'), ('users_delete_guard'), ('users_guard'),
-            ('users_profile') $$,
+            ('open_day'), ('set_cell'), ('slot_holds_check'), ('undo_copy'), ('update_settings'),
+            ('users_delete_guard'), ('users_guard'), ('users_profile') $$,
   'only the listed functions run with the owner''s rights (security definer)'
 );
 

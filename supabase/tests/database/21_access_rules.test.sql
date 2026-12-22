@@ -108,18 +108,23 @@ select results_eq(
         and not exists (select 1 from pg_depend d
                          where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
       order by 1 $$,
-  $$ values ('answer_request(uuid,text)', false, true, false),
+  $$ values ('add_in_person_booking(date,time without time zone,text,text,uuid)', false, true, false),
+            ('answer_request(uuid,text)', false, true, false),
             ('book_slot(uuid,text,text,text,text,uuid)', false, true, false),
             ('cancel_booking(uuid,boolean)', false, true, false),
+            ('cancel_day(date,uuid)', false, true, false),
             ('cancel_my_booking(uuid,text)', false, true, false),
             ('choose_my_class(text)', false, true, false),
             ('close_day(date,uuid)', false, true, false),
+            ('copy_previous_week(date,uuid)', false, true, false),
             ('counselor_bookings(date)', false, true, false),
             ('counselor_slots(date)', false, true, false),
             ('list_classes()', false, true, false),
             ('my_role()', false, true, false),
             ('open_day(date,uuid)', false, true, false),
-            ('set_cell(date,time without time zone,text,uuid)', false, true, false) $$,
+            ('set_cell(date,time without time zone,text,uuid)', false, true, false),
+            ('undo_copy(uuid)', false, true, false),
+            ('update_settings(uuid,integer,time without time zone,boolean)', false, true, false) $$,
   'only signed-in users can run a function, and only these (each checks the caller)'
 );
 
