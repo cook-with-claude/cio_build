@@ -2,6 +2,11 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-22: Codex checkpoint #4 answers (the counselor's first actions)
+Nadim's answers to the questions of `docs/reviews/2026-12-22-counselor-actions.md`:
+- **Once a longer appointment can no longer be given, she no longer sees the reason the student gave for it** (Q2). She sees it while the request waits, and once she has given the 50 minutes.
+- **When two of her devices change the same time, her last click wins** (Q3). The app doesn't refuse a click because a screen was out of date: that would be extra work for her.
+
 ## 2026-12-22: Codex checkpoint #3 answers (sign-in)
 Nadim's answers to the questions of `docs/reviews/2026-12-22-sign-in.md`:
 - **A sign-in lasts until 30 days without opening the app** (Q2), like Moodle and Pronote, which only ask again after a long time. Someone who uses the app stays signed in. Not built yet: with the sign-in screen (M2), before any real booking can be read. Replaces "a session never ends" (`docs/architecture.md` 4.1, point 5).

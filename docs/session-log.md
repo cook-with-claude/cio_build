@@ -4,6 +4,55 @@
 
 ---
 
+## 2026-12-22 · Session 39: Codex checkpoint #4 on the counselor's first actions handled
+
+**Who:** Nadim + Claude Code (local), branch `claude/project-thread-eonvud` (PR #53)
+
+**Plan:** check each of Codex's findings in the code, fix the real ones in the migration (applied to no hosted database), add the tests they name, prove each new test bites. No screen changes.
+
+**Done**
+- Codex's review saved, with notes per finding: `docs/reviews/2026-12-22-counselor-actions.md`. 3 blocking + 8 should-fix, all real.
+- **B1:** each click on her grid carries a request id (`private.grid_requests`), so a late retry never undoes a newer choice. **B2:** her account is checked again after the waits. **B3:** the week lock is taken before the clock is read.
+- Also: a request on a day that became a closure can only be refused; her reads work out the first day once; the student's account id is no longer sent; the reason for a longer time is no longer sent once it is declined.
+- Tests: races 28–32 in `41_booking_races` (147 → 207), `42_counselor` (147 → 194). The race file no longer removes slots it didn't create.
+- Left for later, written in architecture 8.1: one copy of the longer-time rule (M4, S7); tests on the live data conversion (M3, S8) and reloading her slots after a cancellation (M3, S2).
+- `code-reviewer` and `security-privacy-auditor`: nothing blocking; their small points fixed (end of the review file).
+- Results: `npm run test:db` 1191/1191, Advisors INFO only, `npm test` 450/450, lint 0 errors, build OK. Seven protections removed in turn: a test turned red each time.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- The reason for a longer time is no longer shown to her once it is declined; her last click wins when two devices disagree.
+- Commit, push and merge PR #53 once CI is green. `cio-dev`: only when he asks.
+
+---
+
+## 2026-12-22 · Daytime cloud thread: the counselor's reads and first actions (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread, on Nadim's order (« Run the next task now »), branch `claude/project-thread-eonvud`
+
+**Plan:** STATUS task 3, the next M1 step (architecture 6, 7.2, 7.5, 8): what she reads, then opening, blocking and accepting. Database only: no screen, no new library, nothing applied to `cio-dev`.
+- **Reads:** `counselor_slots(from)`, `counselor_bookings(from)`, `counselor_students(from)` (dropped at the review, below): everything dated from that day on (default: today). Bookings come with their effective status (a request past its cutoff already reads as accepted). Students: id, name and class only, of those with a booking in that window.
+- **Her grid:** `set_cell(date, start, kind)` (open, protected or none: the state she wants, not a toggle), `open_day(date)` (fills empty cells; an empty 7:45 becomes protected), `close_day(date)` (removes free open slots only).
+- **Her answers:** `answer_request(booking, answer)` (accept, accept_long, refuse) and `cancel_booking(booking, close_slot)` (also how she refuses after the cutoff).
+- **Not in this step** (the next one): `add_in_person_booking`, « Copier la semaine précédente », `update_settings`, `cancel_day`. Moving stays out of the pilot.
+- **Rules, enforced on the server (9):** counselor accounts only (2); school days, bell grid, lunch, one length per week (4); a booked cell is never touched; a longer time she can no longer give is dropped in the same transaction; past the cutoff she cancels instead of answering.
+- **Risks:** a migration is permanent once applied, so Codex #4 reviews it first. Two actions at once: same lock order as `book_slot` (settings, day, booking, slots), the clock read once after the locks.
+- **Proof:** database tests (each refusal sent directly, as a student and signed out too), real two-connection races, the inventories of who may run what. Nothing for Nadim to click on screen.
+
+**Done**
+- `security-privacy-auditor` on the plan first; its four points taken in before building: a table constraint is never the expected refusal (Postgres would copy a student's words into the error), missing values refused, every answer × state written down, the school day checked on a change too. Also: her list holds only active bookings and late cancellations.
+- Migration `20261222100000_counselor_actions.sql` (applied nowhere but the local test database). What it does and why: `docs/architecture.md` 8.1; three new error codes in 7.4.
+- Tests: `42_counselor` (new, 147 checks), races 20–27 in `41_booking_races` (94 → 147), inventories in 21 and 31.
+- Proved the tests bite: 18 sabotages of the functions (a lock removed, the clock read too early, a check removed…), each turns a test red.
+- Reviews of the result, nothing blocking. `code-reviewer`: a list of students read apart from the bookings can miss one, so each booking now carries its student's name and class and `counselor_students()` is gone; « 25 min » past the cutoff on a 50-minute appointment now says `already_answered`; a race on the settings lock added. `security-privacy-auditor` (about 8,000 random actions: no raw error, no false success): a cancelled or refused booking no longer carries the topic or the student's words.
+- Results: `npm run test:db` 1084/1084, Advisors INFO only, `npm test` 450 (449 pass, 1 skipped = private Pronote PDF), lint 0 errors (old warnings), build OK.
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- Next step: the rest of her actions (`add_in_person_booking`, copy and undo, `update_settings` with `private.settle_day`, `cancel_day`), then `my_bookings`, `list_bookable_slots`, `list_days_off` and the timetable functions for M2.
+- `docs/roadmap.md` (M1 progress line) left alone: PR #48 is changing that file.
+
+---
+
 ## 2026-12-22 · Session 38: Codex checkpoint #3 on sign-in handled
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-4agcu3` (PR #51)
