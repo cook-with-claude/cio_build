@@ -4,6 +4,21 @@
 
 ---
 
+## 2026-12-22 · Daytime cloud thread: the counselor's reads and first actions (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread, on Nadim's order (« Run the next task now »), branch `claude/project-thread-eonvud`
+
+**Plan:** STATUS task 3, the next M1 step (architecture 6, 7.2, 7.5, 8): what she reads, then opening, blocking and accepting. Database only: no screen, no new library, nothing applied to `cio-dev`.
+- **Reads:** `counselor_slots(from)`, `counselor_bookings(from)`, `counselor_students(from)`: everything dated from that day on (default: today). Bookings come with their effective status (a request past its cutoff already reads as accepted). Students: id, name and class only, of those with a booking in that window.
+- **Her grid:** `set_cell(date, start, kind)` (open, protected or none: the state she wants, not a toggle), `open_day(date)` (fills empty cells; an empty 7:45 becomes protected), `close_day(date)` (removes free open slots only).
+- **Her answers:** `answer_request(booking, answer)` (accept, accept_long, refuse) and `cancel_booking(booking, close_slot)` (also how she refuses after the cutoff).
+- **Not in this step** (the next one): `add_in_person_booking`, « Copier la semaine précédente », `update_settings`, `cancel_day`. Moving stays out of the pilot.
+- **Rules, enforced on the server (9):** counselor accounts only (2); school days, bell grid, lunch, one length per week (4); a booked cell is never touched; a longer time she can no longer give is dropped in the same transaction; past the cutoff she cancels instead of answering.
+- **Risks:** a migration is permanent once applied, so Codex #4 reviews it first. Two actions at once: same lock order as `book_slot` (settings, day, booking, slots), the clock read once after the locks.
+- **Proof:** database tests written first (each refusal sent directly, as a student and signed out too), real two-connection races, the inventories of who may run what. Nothing for Nadim to click on screen.
+
+---
+
 ## 2026-12-22 · Session 38: Codex checkpoint #3 on sign-in handled
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-4agcu3` (PR #51)
