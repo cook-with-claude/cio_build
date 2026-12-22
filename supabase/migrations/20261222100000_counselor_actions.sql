@@ -2,8 +2,8 @@
 -- docs/architecture.md sections 6, 7.5 and 8).
 --
 --   public.counselor_slots(from)      her open and protected time
---   public.counselor_bookings(from)   her appointments, requests and late cancellations
---   public.counselor_students(from)   name and class of the students in them
+--   public.counselor_bookings(from)   her appointments, requests and late cancellations,
+--                                     with each student's name and class
 --   public.set_cell(date, start, kind)          open, protect or close one time
 --   public.open_day(date), public.close_day(date)
 --   public.answer_request(booking, answer)      accept, accept at 50 minutes, refuse
@@ -129,6 +129,8 @@ $$;
 -- After a change to day d's slots: a longer appointment still waiting for her
 -- answer, whose next slot is no longer open and free, can't be granted any
 -- more. « dropped » is final (architecture 7.2); the 25-minute booking stays.
+-- (It locks bookings after slots, against the usual order: safe, as in
+-- book_slot, because every writer of this day's bookings holds the day lock.)
 create function private.drop_long_requests(d date, at_moment timestamptz)
 returns void
 language sql
@@ -145,24 +147,13 @@ as $$
                         and not exists (select 1 from public.slot_holds h where h.slot_id = s.id))
 $$;
 
--- The bookings her screens show, from a day on: active ones and late
--- cancellations. A request she refused, or an appointment cancelled in time,
--- is not shown again (rule 2: only what is needed).
-create function private.bookings_for_counselor(from_day date)
-returns setof public.bookings
-language sql
-stable
-set search_path = ''
-as $$
-  select b.*
-    from public.bookings b
-   where b.date >= from_day
-     and (b.status in ('pending', 'confirmed') or b.late_reason is not null)
-$$;
-
 -- A booking as she sees it: what the student sees of it (effective status
--- included, private.booking_answer), plus who it is and why a longer time was
--- asked. slot_id is empty once its slot is closed.
+-- included, private.booking_answer), plus who it is (name and class only,
+-- never an address) and why a longer time was asked. The name comes with the
+-- booking, in the same query: two separate lists, read a moment apart, could
+-- hold a booking without its student. Once it is refused or cancelled, the
+-- topic, the reasons and the student's own words are left out: she no longer
+-- needs them (rule 2). slot_id is empty once its slot is closed.
 create function private.counselor_booking_answer(b public.bookings, now_local timestamp, cutoff time)
 returns jsonb
 language sql
@@ -172,19 +163,24 @@ as $$
   select private.booking_answer(b, now_local, cutoff) || jsonb_build_object(
     'source', b.source,
     'student_id', b.student_id,
+    'student_name', p.full_name,
+    'class_name', p.class_name,
     'in_person_name', b.in_person_name,
     'slot_id', b.slot_id,
-    'long_reason', b.long_reason,
-    'long_reason_other', b.long_reason_other,
+    'topic', case when a.active then b.topic end,
+    'topic_other', case when a.active then b.topic_other end,
+    'long_reason', case when a.active then b.long_reason end,
+    'long_reason_other', case when a.active then b.long_reason_other end,
     'cancelled_at', case when b.status = 'cancelled' then b.updated_at end
   )
+    from (select b.status in ('pending', 'confirmed') as active) a
+    left join public.profiles p on p.id = b.student_id
 $$;
 
 -- --- What she reads -----------------------------------------------------------------
 -- Everything dated from p_from on (empty: from today, in Beirut). Each returns
 -- one JSON list, because the API silently cuts rows after 1,000 (max_rows in
--- supabase/config.jsonc). Three calls are three moments: the app asks for the
--- students last, so every booking it holds has its student.
+-- supabase/config.jsonc).
 -- Errors: not_signed_in, not_counselor.
 
 create function public.counselor_slots(p_from date default null)
@@ -208,6 +204,9 @@ begin
 end
 $$;
 
+-- The bookings her screens show: active ones and late cancellations. A request
+-- she refused, or an appointment cancelled in time, isn't shown again (rule 2:
+-- only what is needed).
 create function public.counselor_bookings(p_from date default null)
 returns jsonb
 language plpgsql
@@ -225,28 +224,9 @@ begin
   return (
     select coalesce(jsonb_agg(private.counselor_booking_answer(b, now_local, cutoff)
                               order by b.date, b.start_time, b.created_at), '[]'::jsonb)
-      from private.bookings_for_counselor(coalesce(p_from, now_local::date)) b);
-end
-$$;
-
--- Id, name and class only: never an address or a timetable.
-create function public.counselor_students(p_from date default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  perform private.require_counselor();
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object(
-             'id', p.id,
-             'full_name', p.full_name,
-             'class_name', p.class_name) order by p.full_name, p.id), '[]'::jsonb)
-      from public.profiles p
-     where p.id in (select b.student_id
-                      from private.bookings_for_counselor(coalesce(p_from, private.now_local()::date)) b));
+      from public.bookings b
+     where b.date >= coalesce(p_from, now_local::date)
+       and (b.status in ('pending', 'confirmed') or b.late_reason is not null));
 end
 $$;
 
@@ -438,7 +418,7 @@ begin
               or (booking.long_status = 'requested' and locked))) then
     return private.counselor_booking_answer(booking, now_local, cutoff);
   end if;
-  if booking.status not in ('pending', 'confirmed') then
+  if booking.status not in ('pending', 'confirmed') or booking.long_status = 'granted' then
     raise exception 'already_answered';
   end if;
   if locked then
@@ -556,11 +536,9 @@ revoke execute on function
   private.lock_booking(uuid),
   private.week_slot_minutes(date),
   private.drop_long_requests(date, timestamptz),
-  private.bookings_for_counselor(date),
   private.counselor_booking_answer(public.bookings, timestamp, time),
   public.counselor_slots(date),
   public.counselor_bookings(date),
-  public.counselor_students(date),
   public.set_cell(date, time, text),
   public.open_day(date),
   public.close_day(date),
@@ -571,7 +549,6 @@ revoke execute on function
 grant execute on function
   public.counselor_slots(date),
   public.counselor_bookings(date),
-  public.counselor_students(date),
   public.set_cell(date, time, text),
   public.open_day(date),
   public.close_day(date),

@@ -159,7 +159,7 @@ select results_eq(
       order by 1 $$,
   $$ values ('answer_request'), ('before_user_created'), ('book_slot'), ('bookings_holds_check'), ('cancel_booking'),
             ('cancel_my_booking'), ('choose_my_class'), ('close_day'), ('counselor_bookings'), ('counselor_slots'),
-            ('counselor_students'), ('identities_guard'), ('link_counselor'), ('list_classes'), ('my_role'),
+            ('identities_guard'), ('link_counselor'), ('list_classes'), ('my_role'),
             ('open_day'), ('set_cell'), ('slot_holds_check'), ('users_delete_guard'), ('users_guard'),
             ('users_profile') $$,
   'only the listed functions run with the owner''s rights (security definer)'

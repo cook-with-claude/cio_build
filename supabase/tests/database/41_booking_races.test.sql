@@ -30,7 +30,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(143);
+select plan(147);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -878,19 +878,34 @@ select pg_sleep(0.6);
 select pg_temp.exec('h1', 'commit');
 select is(pg_temp.result('c5'), 'day_past', 'race 25: it gets the day after midnight: day_past');
 
--- --- 26. She closes the whole day while a student books in it -------------------------------------------
+-- --- 26. Her settings being changed --------------------------------------------------------------------
+-- (update_settings, the next step, holds the settings row for itself: her
+-- other actions wait for it.)
+
+select pg_temp.pend(56, 41, null);
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform 1 from public.settings for update; end $d$ $q$);
+select pg_temp.send('c1', $q$ select public.set_cell('2027-02-02', '09:05', 'open')::text $q$);
+select ok(pg_temp.is_waiting('c1', 'h1'), 'race 26: a change to her grid waits for her settings');
+select pg_temp.send('c2', $q$ select public.answer_request('b9000000-0000-4000-8000-000000000056', 'refuse')::text $q$);
+select ok(pg_temp.is_waiting('c2', 'h1'), 'race 26: and so does an answer');
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('c1'), 'ok', 'race 26: then the time is opened');
+select is(pg_temp.result('c2'), 'ok:refused', 'race 26: and the request answered');
+
+-- --- 27. She closes the whole day while a student books in it -------------------------------------------
 
 select pg_temp.open('s48', '00000000-0000-4000-9000-000000000048', '2027-01-11 10:00');
 select pg_temp.exec('s48', 'begin');
 select pg_temp.send('s48', $q$ select public.book_slot('a9000000-0000-4000-8000-000000000041', 'sat', null, null, null, gen_random_uuid())::text $q$);
-select is(pg_temp.result('s48'), 'ok:pending', 'race 26: student 48 books Friday 14:30 (not committed yet)');
+select is(pg_temp.result('s48'), 'ok:pending', 'race 27: student 48 books Friday 14:30 (not committed yet)');
 select pg_temp.send('c1', $q$ select public.close_day('2027-01-22')::text $q$);
-select ok(pg_temp.is_waiting('c1', 's48'), 'race 26: she closes Friday, and waits for the student');
+select ok(pg_temp.is_waiting('c1', 's48'), 'race 27: she closes Friday, and waits for the student');
 select pg_temp.exec('s48', 'commit');
-select is(pg_temp.result('c1'), 'ok', 'race 26: then the day closes');
+select is(pg_temp.result('c1'), 'ok', 'race 27: then the day closes');
 select is(
   (select string_agg(to_char(start_time, 'HH24:MI'), ' ' order by start_time) from public.slots where date = '2027-01-22'),
-  '08:40 09:05 10:05 13:35 14:30', 'race 26: the booked times stay, this student''s included; only the free one (11:00) is gone');
+  '08:40 09:05 10:05 13:35 14:30', 'race 27: the booked times stay, this student''s included; only the free one (11:00) is gone');
 
 -- --- Clean up -------------------------------------------------------------------------------------
 

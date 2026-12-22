@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(144);
+select plan(147);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -120,7 +120,6 @@ create temporary table calls (n int, query text);
 insert into calls values
   (1, 'select public.counselor_slots()'),
   (2, 'select public.counselor_bookings()'),
-  (3, 'select public.counselor_students()'),
   (4, $$ select public.set_cell('2027-01-13', '08:40', 'open') $$),
   (5, $$ select public.open_day('2027-01-13') $$),
   (6, $$ select public.close_day('2027-01-13') $$),
@@ -129,8 +128,8 @@ insert into calls values
 grant select on calls to anon, authenticated;
 
 set local role anon;
-select is((select count(*)::int from calls where pg_temp.call(query) ~ '^permission denied for function .* \[42501\]$'), 8,
-  'signed out (anon): none of the eight functions can even be called');
+select is((select count(*)::int from calls where pg_temp.call(query) ~ '^permission denied for function .* \[42501\]$'), 7,
+  'signed out (anon): none of the seven functions can even be called');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
@@ -366,6 +365,10 @@ select is(pg_temp.answer('34', 'refuse'), 'request_expired', 'at the cutoff the 
 select is(pg_temp.answer('32', 'accept_long'), 'request_expired', 'and 50 minutes can no longer be given');
 select is(pg_temp.answer('32', 'accept'), 'confirmed', '« Accepter » is what the cutoff did: success');
 select is(pg_temp.bk('32'), 'pending requested 10:05-10:30 holds=1', 'with nothing written (the timed job settles it)');
+select set_config('test.now', '2027-01-18 13:35', true);
+select is(pg_temp.answer('30', 'accept'), 'already_answered', '« 25 min » past the cutoff on 50 minutes she gave before it: already_answered');
+select is(pg_temp.answer('29', 'refuse'), 'request_expired', '« Refuser » past the cutoff on an accepted appointment: request_expired');
+select set_config('test.now', '2027-01-19 13:35', true);
 
 -- --- cancel_booking ------------------------------------------------------------------------------------
 
@@ -434,18 +437,25 @@ select is(
   'not the refused one, nor the one cancelled in time');
 select is(
   (select b - 'id' - 'slot_id' - 'cancelled_at' from jsonb_array_elements(public.counselor_bookings()) b limit 1),
-  '{"source": "online", "student_id": "00000000-0000-4000-8000-000000000010", "in_person_name": null,
+  '{"source": "online", "student_id": "00000000-0000-4000-8000-000000000010", "student_name": "Élève Test 10",
+    "class_name": "Terminale B", "in_person_name": null,
     "date": "2027-01-15", "start_time": "08:40", "end_time": "09:05", "topic": "autre", "topic_other": "Mot secret",
     "status": "confirmed", "auto_accepted": true, "long_status": "dropped", "long_reason": "autre",
     "long_reason_other": "Raison secrète", "cancelled_by": null, "late_reason": null}'::jsonb,
   'a booking holds exactly these fields (no address, no request id), her other account sees it too');
 select is(
-  (select b ->> 'cancelled_at' from jsonb_array_elements(public.counselor_bookings()) b where b ->> 'late_reason' = 'malade')::timestamptz,
-  '2027-01-14 09:00+02'::timestamptz, 'a late cancellation says when it was made');
-select is(public.counselor_students(),
-  '[{"id": "00000000-0000-4000-8000-000000000010", "full_name": "Élève Test 10", "class_name": "Terminale B"},
-    {"id": "00000000-0000-4000-8000-000000000011", "full_name": "Élève Test 11", "class_name": "Terminale B"}]'::jsonb,
-  'the students of those bookings: id, name and class only');
+  (select b - 'id' - 'student_id' - 'date' - 'end_time' - 'auto_accepted' - 'source' - 'in_person_name'
+     from jsonb_array_elements(public.counselor_bookings()) b where b ->> 'late_reason' = 'malade'),
+  '{"student_name": "Élève Test 11", "class_name": "Terminale B", "slot_id": null, "start_time": "10:05",
+    "status": "cancelled", "cancelled_by": "student", "late_reason": "malade", "cancelled_at": "2027-01-14T07:00:00+00:00",
+    "topic": null, "topic_other": null, "long_status": null, "long_reason": null, "long_reason_other": null}'::jsonb,
+  'a late cancellation: who, when and why, but no longer the topic nor the student''s words; its slot is closed');
+select is(
+  (select (b ->> 'student_name') is null and (b ->> 'class_name') is null and b ->> 'in_person_name' = 'Élève Test 99'
+     from jsonb_array_elements(public.counselor_bookings()) b where b ->> 'source' = 'in_person'),
+  true, 'a meeting given in person: only the name she typed');
+select is((public.cancel_booking('b2000000-0000-4000-8000-000000000036', false)) ->> 'topic_other', null,
+  'nor do an action''s answers give back the words of a booking cancelled in time');
 select is(
   (select string_agg((s ->> 'date') || ' ' || (s ->> 'start_time') || ' ' || (s ->> 'kind'), ', ')
      from jsonb_array_elements(public.counselor_slots()) s),
@@ -455,15 +465,14 @@ select is(
 select is((select array_agg(k order by k) from jsonb_object_keys(public.counselor_slots() -> 0) k),
   array['date', 'end_time', 'id', 'kind', 'start_time'], 'a slot holds exactly these fields');
 select is(
-  array[jsonb_array_length(public.counselor_slots('2027-01-13')), jsonb_array_length(public.counselor_bookings('2027-01-13')),
-        jsonb_array_length(public.counselor_students('2027-01-13'))],
-  array[7, 4, 3], 'from yesterday on: yesterday''s slot, booking and student too');
+  array[jsonb_array_length(public.counselor_slots('2027-01-13')), jsonb_array_length(public.counselor_bookings('2027-01-13'))],
+  array[7, 4], 'from yesterday on: yesterday''s slot and booking too');
 select is(
-  array[public.counselor_slots(null), public.counselor_bookings(null), public.counselor_students(null)],
-  array[public.counselor_slots(), public.counselor_bookings(), public.counselor_students()],
+  array[public.counselor_slots(null), public.counselor_bookings(null)],
+  array[public.counselor_slots(), public.counselor_bookings()],
   'an empty start means today');
-select is(array[public.counselor_slots('2027-06-01'), public.counselor_bookings('2027-06-01'), public.counselor_students('2027-06-01')],
-  array['[]', '[]', '[]']::jsonb[], 'nothing yet: empty lists');
+select is(array[public.counselor_slots('2027-06-01'), public.counselor_bookings('2027-06-01')],
+  array['[]', '[]']::jsonb[], 'nothing yet: empty lists');
 
 -- An account taken off the list loses its access at once, session still open.
 reset role;

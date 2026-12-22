@@ -116,7 +116,6 @@ select results_eq(
             ('close_day(date)', false, true, false),
             ('counselor_bookings(date)', false, true, false),
             ('counselor_slots(date)', false, true, false),
-            ('counselor_students(date)', false, true, false),
             ('list_classes()', false, true, false),
             ('my_role()', false, true, false),
             ('open_day(date)', false, true, false),
