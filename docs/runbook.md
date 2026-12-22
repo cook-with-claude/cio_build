@@ -1,6 +1,6 @@
 # Runbook
 
-_Step-by-step procedures that someone runs by hand, with the exact clicks. Real addresses and secrets never go in this file (public repo): they are typed in at the moment, per environment. More sections come with M1 (counselor accounts, `private.config`) and M5 (production)._
+_Step-by-step procedures that someone runs by hand, with the exact clicks. Real addresses and secrets never go in this file (public repo): they are typed in at the moment, per environment. More sections come with M5 (production)._
 
 ## cio-dev: « Send to cio-dev » (development database only)
 
@@ -41,3 +41,147 @@ Supabase › Access Tokens › delete it (it stops working at once), then make a
 ### One-time test of the drift check (after the first `send`)
 
 To prove the weekly check really catches a hand-made change: in the cio-dev dashboard, SQL editor, run a harmless change (Claude Code gives the exact line, e.g. a comment on a table), then run the workflow in `check` mode: it must turn **red**. Undo the change, run `check` again: **green**.
+
+## Sign-in: once per project (cio-dev, later production)
+
+**When:** after the sign-in migration (`20261222000000_sign_in.sql`) is on that project (« Send to cio-dev », `send`), and only once Codex checkpoint #3 is handled. The migration refuses to run if the project already has accounts. Until these steps are done, **nobody** can sign in: every lock is closed by default.
+
+**Order matters:** 1 → 2 → 3 → 4 → 5, and inside step 3 too: Google is switched on last. Stopping halfway always leaves the door closed.
+
+### 1. Google: a sign-in key for the app
+
+Needs a Google Cloud project **inside the school's Google Workspace** (only then does « Interne » exist), so it waits for the CPF owner account. One key (« OAuth client ») per project: never the same one for cio-dev and production.
+
+1. [Google Cloud console](https://console.cloud.google.com) › the CPF project › **Google Auth Platform** › **Audience** : **Internal** (« Interne »).
+2. **Data access**: only `openid`, `email` and `profile` for sign-in.
+3. **Clients** › **Create client** › type **Web application**. In « Authorized redirect URIs », one line only: `https://<project ref>.supabase.co/auth/v1/callback`.
+4. Keep the client ID and the secret for step 3. Never paste the secret in a chat or a file.
+
+### 2. The database: domain, counselor accounts, classes
+
+Supabase › the project › **SQL Editor** › paste, **replace every example value**, **Run**. The real addresses are in `CLAUDE.local.md`. **On cio-dev: testers only, never the counselor's real addresses.**
+
+**Before a shared address goes in** (the CIO mailboxes): IT has said who can open it. Whoever signs in with it sees every booking (`docs/architecture.md` 4.3).
+
+```sql
+begin;
+-- The counselor accounts (lowercase), stored before their first sign-in.
+insert into private.counselors (email) values
+  ('conseillere.test@example.test'),
+  ('bureau.test@example.test');
+-- The school's domain, the one address that gets her e-mails (one of the lines
+-- above), and who may sign in: true = the testers below only. Always true here,
+-- on production too: step 5 opens it, once the checks have passed.
+insert into private.config (allowed_domain, counselor_notify_email, testers_only)
+values ('example.test', 'conseillere.test@example.test', true);
+-- Everyone allowed to try it, the counselor accounts included. On production:
+-- her accounts and the one or two accounts used for the checks.
+insert into private.testers (email) values
+  ('conseillere.test@example.test'),
+  ('bureau.test@example.test'),
+  ('eleve.test1@example.test');
+-- The classes students pick from: terminale, premiere or seconde.
+insert into private.classes (name, level) values
+  ('Terminale T', 'terminale'),
+  ('Première T', 'premiere'),
+  ('Seconde T', 'seconde');
+commit;
+-- How each counselor address stands.
+select * from private.counselor_accounts();
+```
+
+Success: the last result lists each counselor address with `no_account_yet`. Each one becomes `linked` by itself when that account signs in. (Run that last line again whenever you want to check.) The other answers:
+
+| `state` | What it means | What to do |
+|---|---|---|
+| `sign_in_again` | That account had signed in before its address was stored | She signs out and in again, once. **Not her name?** Ask IT who has the address now |
+| `has_appointment` | The same, and the account holds an appointment as a student | Cancel it in the app, then sign out and in |
+| `renamed_account` | IT gave the address to her, but its former holder still has an account under it | « IT gave an address to another person », below |
+| `old_address` | IT renamed her after her first sign-in: her account still has the old address | `select private.follow_rename('<her old address>');` then she signs out and in |
+
+Two lines for one address: its former holder's account and hers. Only a Google sign-in made after the address was stored gives the counselor role: Google then confirms who has the address **today**.
+
+### 3. Supabase: open the Google door, and only that one
+
+In this order:
+
+1. **Authentication** › **URL Configuration**: the site's exact address, no `*` (cio-dev only: the Vercel preview addresses too).
+2. **Authentication** › **Sign In / Providers**: **everything off**: Email, Phone, anonymous sign-ins, manual linking, passkeys, and MFA (authenticator app, phone). (« Allow new users to sign up » stays on: the hook decides who.)
+3. Don't set a mail server (« SMTP ») in Supabase's sign-in settings: the app's e-mails go another way, and Supabase would use it to write to addresses anyone types.
+4. **Authentication** › **Hooks** › « Before User Created » › type Postgres, schema `private`, function `before_user_created` › **enable**.
+5. **Check the database's own locks** (SQL Editor):
+
+   ```sql
+   select c.relname as "table", t.tgname as "lock", t.tgenabled = 'O' as "on"
+     from pg_trigger t join pg_class c on c.oid = t.tgrelid
+    where c.relnamespace = 'auth'::regnamespace and not t.tgisinternal
+    order by 1, 2;
+   ```
+
+   Success: **9 lines, all `true`**: `no_audit_row`, `identities_guard`, `link_counselor`, `no_mfa`, `users_delete_guard`, `users_guard`, `users_profile`, `users_profile_address`, `no_passkey`. Anything else: stop. Run it again after a Supabase upgrade.
+6. **Last:** **Sign In / Providers** › **Google** on, with the client ID and secret of step 1.
+
+(Supabase's audit table, which would copy each name and address at every sign-in, is kept empty by the database itself. Nothing to click.)
+
+### 4. Check it, with the testers only (10 minutes; the sign-in button comes with M2)
+
+- A tester's school account gets in, and lands on the student screen; a counselor account on hers. Signing out and in again works.
+- A personal Gmail account is refused.
+- **A school account that is not on the testers' list is refused.**
+- **Stop here until this one is answered: do Supabase's logs show names?** With fictitious accounts only, one sign-in that works and one that is refused, then Supabase › **Logs** › **Auth**, and **Postgres** too (after a line of « Corrections » that was refused, e.g. `select private.delete_account('inconnu@example.test');`): do the lines show a name or an address? Who can open these logs, and how long are they kept? Tell Claude (`docs/architecture.md`, 15). **No real student signs in, on any project, before Nadim has decided what to do about the answer** (rule 2: nothing about a student in logs).
+
+### 5. Production only: open it to the school
+
+Only once every check of step 4 has passed on production, **one real student account and each counselor account included** (does Google send the school's domain for all of them?):
+
+```sql
+begin;
+update private.config set testers_only = false;
+delete from private.testers;  -- no longer needed: don't keep them (rule 2)
+commit;
+```
+
+### Every year, before the end of August
+
+The class list, for the coming year: students can pick their class from **14 days before the first day of school**, and only once. With last year's list still there, they would pick a wrong class.
+
+```sql
+begin;
+delete from private.classes;
+insert into private.classes (name, level) values
+  ('Terminale T', 'terminale'),
+  ('Première T', 'premiere'),
+  ('Seconde T', 'seconde');
+commit;
+```
+
+(The new calendar must be in too: without it, nobody can pick a class or book.)
+
+Never on cio-dev.
+
+### Corrections (SQL Editor; replace the example values)
+
+| Situation | Line |
+|---|---|
+| A student picked the wrong class | `select private.assign_class((select id from public.profiles where email = 'eleve.test1@example.test'), 'Première T', private.now_local()::date);` |
+| A new class in the list | `insert into private.classes (name, level) values ('Seconde U', 'seconde');` |
+| A new counselor account | `insert into private.counselors (email) values ('nouvelle.test@example.test');` then `select * from private.counselor_accounts();` and the table of step 2. (Its class, if it had picked one, is cleared when it is linked) |
+| A counselor account leaves | If it gets her e-mails, first name another one: `update private.config set counselor_notify_email = 'bureau.test@example.test';` Then `delete from private.counselors where email = 'conseillere.test@example.test';` **and** delete the account (next line), or it would become a student's. (In the other order, the database refuses) |
+| Delete an account | `select private.delete_account('eleve.test1@example.test');` It answers with the name on the account. Its past bookings and its timetable go too; it can sign in again and start fresh. `has_appointment`: the account holds an appointment to come; it is cancelled first (by the student, or by the counselor on her screen), so that both know. The dashboard's « Delete user » is refused the same way |
+| « account_conflict » in the sign-in logs: IT gave an address to another person | Ask IT what happened to the **former** holder. **Renamed, still at the school:** they sign out and in once, then `select private.follow_rename('ancienne.adresse@example.test');` Their account keeps everything and takes its new address. **Left the school, or IT recreated the same person's Google account:** « Delete an account ». Then the new person signs in. `counselor_account`: the old account is a counselor's, see the next line |
+| IT renames a counselor's address | Nothing: the old one keeps working in the app. To switch to the new one (always, if the old one goes to someone else): « Switch a counselor to her new address », below |
+| A tester who leaves (cio-dev) | `delete from private.testers where email = 'eleve.test1@example.test';` **and** « Delete an account »: the list is only checked at the first sign-in |
+
+**Switch a counselor to her new address.** She signs out and in once. Then, all together (`ancienne` = the old address, `nouvelle` = the new one):
+
+```sql
+begin;
+insert into private.counselors (email) values ('nouvelle.test@example.test') on conflict do nothing;
+update private.config set counselor_notify_email = 'nouvelle.test@example.test'
+ where counselor_notify_email = 'ancienne.test@example.test';
+delete from private.counselors where email = 'ancienne.test@example.test';
+select private.follow_rename('ancienne.test@example.test');
+commit;
+```
+
+Then she signs out and in once more. Check: `select * from private.counselor_accounts();` says `linked`.

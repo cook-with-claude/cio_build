@@ -33,7 +33,10 @@ create function pg_temp.grid() returns jsonb language sql as $f$
                     from unnest(array['07:45', '08:40', '10:05', '11:00', '11:55', '12:50', '13:35', '14:30']) t) x) y
 $f$;
 
--- Fake accounts (sign-in itself comes later, Codex #3).
+-- Fake accounts.
+-- (Written past sign-in, whose triggers are switched off for this statement
+-- only: 50_sign_in tests them.)
+set local session_replication_role = replica;
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000a', 'eleve.test1@example.test'),
   ('00000000-0000-4000-8000-00000000000b', 'eleve.test2@example.test'),
@@ -41,6 +44,7 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000d', 'conseillere.test@example.test'),
   ('00000000-0000-4000-8000-00000000000e', 'autre.test@example.test'),
   ('00000000-0000-4000-8000-00000000000f', 'conseillere.test@autre-ecole.test');
+set local session_replication_role = origin;
 
 -- --- Settings: exactly one row, only her allowed values ------------------------
 
@@ -581,6 +585,10 @@ select ok(not private.is_clean_text(E'e\u0301\u0301\u0301', 25), 'text: stacked 
 select ok(not private.is_clean_text(E'Bourses\u00A0', 25), 'text: a trailing non-breaking space is refused');
 
 -- --- Deleting: what the year-end deletion will rely on ----------------------------
+-- The clock, inside this transaction only: after every appointment of this file
+-- (an account can't be deleted while it holds one to come: 50_sign_in).
+create or replace function private.now_moment() returns timestamptz language sql volatile set search_path = ''
+as $$ select timestamptz '2027-07-01 10:00+03' $$;
 
 select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-00000000000b' $$,
   'deleting: an account can be deleted');

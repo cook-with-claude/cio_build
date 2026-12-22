@@ -43,12 +43,16 @@ select set_config('test.now', '2027-01-11 10:00', true);
 -- e5 E: a counselor account; f6 F: a student who booked a lot; 07 G: no profile
 -- ee X: an address off the school's domain (sign-in refuses it: the database checks it too)
 
+-- (Written past sign-in, whose triggers are switched off for this statement
+-- only: 50_sign_in tests them.)
+set local session_replication_role = replica;
 insert into auth.users (id, email)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test'
   from unnest(array['a1', 'b2', 'c3', 'd4', 'f6', '07', '08', '09', '10', '11', '12', '13', '14', 'aa',
                     'b3', 'b4', 'b5', 'b6', 'f7', 'c4']) k;
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000ee', 'externe.ee@autre.test');
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000e5', 'conseillere.test@example.test');
+set local session_replication_role = origin;
 
 insert into public.profiles (id, email, full_name, class_name, level, class_year)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'eleve.' || k || '@example.test',
@@ -127,8 +131,8 @@ select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-00000000000
   'P0001', 'not_a_student', 'a counselor account can''t book: not_a_student');
 
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000c4", "role": "authenticated"}', true);
-select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
-  'P0001', 'not_a_student', 'a counselor address stored but not linked yet, even with a class: not_a_student');
+select throws_ok($$ select public.book_slot(gen_random_uuid(), 'parcoursup', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'slot_not_available', 'a counselor address not linked yet: still a student''s account (only the slot is refused)');
 
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000d4", "role": "authenticated"}', true);
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,

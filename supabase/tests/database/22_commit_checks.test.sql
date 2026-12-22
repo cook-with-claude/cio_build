@@ -20,8 +20,12 @@ set constraints all deferred;
 
 -- --- Fake data, written as the owner ----------------------------------------------
 
+-- (Written past sign-in, whose triggers are switched off for this statement
+-- only: 50_sign_in tests them.)
+set local session_replication_role = replica;
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000a', 'eleve.test1@example.test');
+set local session_replication_role = origin;
 insert into public.profiles (id, email, full_name, class_name, level, class_year) values
   ('00000000-0000-4000-8000-00000000000a', 'eleve.test1@example.test', 'Élève Test 1', 'Terminale B', 'terminale', '2026-2027');
 insert into public.slots (id, date, start_time, end_time, kind) values

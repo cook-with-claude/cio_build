@@ -144,9 +144,11 @@ select is_empty(
   $$ select p.oid::regprocedure::text
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'private'
+      where n.nspname in ('private', 'public')
+        and not exists (select 1 from pg_depend d
+                         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
         and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c = 'search_path=""') $$,
-  'every function in private fixes an empty search_path'
+  'every function in private and public fixes an empty search_path'
 );
 
 select results_eq(
@@ -155,7 +157,9 @@ select results_eq(
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('private', 'public') and p.prosecdef
       order by 1 $$,
-  $$ values ('book_slot'), ('bookings_holds_check'), ('cancel_my_booking'), ('slot_holds_check') $$,
+  $$ values ('before_user_created'), ('book_slot'), ('bookings_holds_check'), ('cancel_my_booking'),
+            ('choose_my_class'), ('identities_guard'), ('link_counselor'), ('list_classes'), ('my_role'),
+            ('slot_holds_check'), ('users_delete_guard'), ('users_guard'), ('users_profile') $$,
   'only the listed functions run with the owner''s rights (security definer)'
 );
 
