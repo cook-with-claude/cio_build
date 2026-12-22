@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-22 · Session 39: Codex checkpoint #4 on the counselor's first actions handled
+
+**Who:** Nadim + Claude Code (local), branch `claude/project-thread-eonvud` (PR #53)
+
+**Plan:** check each of Codex's findings in the code, fix the real ones in the migration (applied to no hosted database), add the tests they name, prove each new test bites. No screen changes.
+
+**Done**
+- Codex's review saved, with notes per finding: `docs/reviews/2026-12-22-counselor-actions.md`. 3 blocking + 8 should-fix, all real.
+- **B1:** each click on her grid carries a request id (`private.grid_requests`), so a late retry never undoes a newer choice. **B2:** her account is checked again after the waits. **B3:** the week lock is taken before the clock is read.
+- Also: a request on a day that became a closure can only be refused; her reads work out the first day once; the student's account id is no longer sent; the reason for a longer time is no longer sent once it is declined.
+- Tests: races 28–32 in `41_booking_races` (147 → 207), `42_counselor` (147 → 194). The race file no longer removes slots it didn't create.
+- Left for later, written in architecture 8.1: one copy of the longer-time rule (M4, S7); tests on the live data conversion (M3, S8) and reloading her slots after a cancellation (M3, S2).
+- `code-reviewer` and `security-privacy-auditor`: nothing blocking; their small points fixed (end of the review file).
+- Results: `npm run test:db` 1191/1191, Advisors INFO only, `npm test` 450/450, lint 0 errors, build OK. Seven protections removed in turn: a test turned red each time.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- The reason for a longer time is no longer shown to her once it is declined; her last click wins when two devices disagree.
+- Commit, push and merge PR #53 once CI is green. `cio-dev`: only when he asks.
+
+---
+
 ## 2026-12-22 · Daytime cloud thread: the counselor's reads and first actions (Codex checkpoint #4)
 
 **Who:** Claude Code cloud thread, on Nadim's order (« Run the next task now »), branch `claude/project-thread-eonvud`

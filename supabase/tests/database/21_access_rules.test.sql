@@ -113,13 +113,13 @@ select results_eq(
             ('cancel_booking(uuid,boolean)', false, true, false),
             ('cancel_my_booking(uuid,text)', false, true, false),
             ('choose_my_class(text)', false, true, false),
-            ('close_day(date)', false, true, false),
+            ('close_day(date,uuid)', false, true, false),
             ('counselor_bookings(date)', false, true, false),
             ('counselor_slots(date)', false, true, false),
             ('list_classes()', false, true, false),
             ('my_role()', false, true, false),
-            ('open_day(date)', false, true, false),
-            ('set_cell(date,time without time zone,text)', false, true, false) $$,
+            ('open_day(date,uuid)', false, true, false),
+            ('set_cell(date,time without time zone,text,uuid)', false, true, false) $$,
   'only signed-in users can run a function, and only these (each checks the caller)'
 );
 

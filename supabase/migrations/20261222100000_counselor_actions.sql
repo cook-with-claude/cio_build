@@ -4,8 +4,8 @@
 --   public.counselor_slots(from)      her open and protected time
 --   public.counselor_bookings(from)   her appointments, requests and late cancellations,
 --                                     with each student's name and class
---   public.set_cell(date, start, kind)          open, protect or close one time
---   public.open_day(date), public.close_day(date)
+--   public.set_cell(date, start, kind, request)   open, protect or close one time
+--   public.open_day(date, request), public.close_day(date, request)
 --   public.answer_request(booking, answer)      accept, accept at 50 minutes, refuse
 --   public.cancel_booking(booking, close_slot)  also how she refuses after the cutoff
 --
@@ -13,8 +13,10 @@
 -- from auth.uid(), a refusal is a fixed error code (architecture 7.4) with no
 -- name or address, and each action runs in this order: who is calling -> the
 -- request makes sense -> the locks, always in the same order (settings, shared
--- -> the day -> the booking -> slots and their holds -> the week) -> the clock,
--- once -> the rules -> the writes.
+-- -> the day -> the booking -> slots and their holds -> the week -> her own
+-- account's line in the list) -> who is calling, again -> the clock, once -> the
+-- rules -> the writes. No wait that could change an answer comes after the clock (Codex #4
+-- B2, B3).
 --
 -- The students' rules (cutoff, same week, horizon, level) don't bind her own
 -- grid. Every check a function needs is made by the function itself: a table
@@ -47,8 +49,26 @@ begin
 end
 $$;
 
--- The locks of an action on one day's grid.
-create function private.lock_grid_day(d date)
+-- The same question again once the locks are taken (Codex #4 B2): an account
+-- removed from the list while its action was waiting is refused. Its line in
+-- the list stays locked until the action ends, so a removal comes either
+-- before (refused here) or after the whole action. The last lock taken.
+create function private.recheck_counselor()
+returns void
+language plpgsql
+volatile
+set search_path = ''
+as $$
+begin
+  perform 1 from private.counselors c where c.user_id = auth.uid() for share;
+  perform private.require_counselor();
+end
+$$;
+
+-- The locks of an action on one day's grid. creates_slots: the action may add
+-- a slot, so it also takes the week lock of slots_guard here, before the clock
+-- is read (Codex #4 B3: taken later, a wait for it could cross midnight).
+create function private.lock_grid_day(d date, creates_slots boolean)
 returns void
 language plpgsql
 volatile
@@ -58,13 +78,62 @@ begin
   perform 1 from public.settings where id for share;
   perform private.lock_day(d);
   perform 1 from public.slots s where s.date = d order by s.id for update;
+  if creates_slots then
+    perform pg_advisory_xact_lock(1, private.week_start(d) - date '2000-01-03');
+  end if;
+  perform private.recheck_counselor();
+end
+$$;
+
+-- --- Each click on her grid counts once (Codex #4 B1) ---------------------------------
+-- A reply can be lost although the action worked; the app then sends it again
+-- with the same request id. Meanwhile she may have changed her mind on another
+-- device: sent again, « open » would undo her newer « protected ». So each
+-- finished click leaves its id here, even one that changed nothing, and a
+-- retry does nothing. (Answers and cancellations don't need it: a booking
+-- never comes back from « refused » or « cancelled ».) No name in it; emptied
+-- by the year-end deletion, by created_at (she can click on a day far ahead).
+-- What the server can't see: a click lost on its way here, whose retry comes
+-- after a newer one, looks like a new click. So after a network error the app
+-- reloads the grid before sending again (M3, architecture 7.5).
+create table private.grid_requests (
+  request_id uuid primary key,
+  day        date not null,
+  action     text not null,  -- what was asked, e.g. « set_cell 10:05:00 open »
+  created_at timestamptz not null
+);
+alter table private.grid_requests enable row level security;
+revoke all on private.grid_requests from public, anon, authenticated, service_role;
+
+-- True the first time a click arrives, false for a retry. An id already used
+-- for something else is a bug in the app: bad_request, never a success for an
+-- action that wasn't done. Called under the day lock; if the action is then
+-- refused, its id is forgotten with the rest.
+create function private.is_new_grid_request(request uuid, d date, asked text, at_moment timestamptz)
+returns boolean
+language plpgsql
+volatile
+set search_path = ''
+as $$
+begin
+  insert into private.grid_requests (request_id, day, action, created_at)
+  values (request, d, asked, at_moment)
+  on conflict (request_id) do nothing;
+  if found then
+    return true;
+  end if;
+  if not exists (select 1 from private.grid_requests r
+                  where r.request_id = request and r.day = d and r.action = asked) then
+    raise exception 'bad_request';
+  end if;
+  return false;
 end
 $$;
 
 -- The locks of an action on one booking, and the booking as it is under them:
 -- settings, its day, the booking, then its slots, the one right after (for a
--- longer appointment) and their holds. Every wait comes before the caller
--- reads the clock.
+-- longer appointment) and their holds, then who is calling again. Every wait
+-- comes before the caller reads the clock.
 create function private.lock_booking(p_booking uuid)
 returns public.bookings
 language plpgsql
@@ -96,14 +165,15 @@ begin
       or (s.date = booking.date and s.start_time = booking.end_time);
   perform 1 from public.slots s where s.id = any (slot_ids) order by s.id for update;
   perform 1 from public.slot_holds h where h.slot_id = any (slot_ids) order by h.slot_id for update;
+  perform private.recheck_counselor();
   return booking;
 end
 $$;
 
 -- The slot length of d's week: the one its slots already have, else her
--- setting (the twin of weekSlotMinutes in src/lib/rules.js). It takes the week
--- lock of slots_guard first, so the length can't change before the new slot is
--- written. Called after the day lock.
+-- setting (the twin of weekSlotMinutes in src/lib/rules.js). Called under the
+-- week lock (lock_grid_day with creates_slots), so the length can't change
+-- before the new slot is written.
 create function private.week_slot_minutes(d date)
 returns int
 language plpgsql
@@ -114,7 +184,6 @@ declare
   week_monday date := private.week_start(d);
   minutes     int;
 begin
-  perform pg_advisory_xact_lock(1, week_monday - date '2000-01-03');
   select extract(epoch from s.end_time - s.start_time)::int / 60 into minutes
     from public.slots s
    where s.date between week_monday and week_monday + 6
@@ -153,34 +222,41 @@ $$;
 -- booking, in the same query: two separate lists, read a moment apart, could
 -- hold a booking without its student. Once it is refused or cancelled, the
 -- topic, the reasons and the student's own words are left out: she no longer
--- needs them (rule 2). slot_id is empty once its slot is closed.
+-- needs them (rule 2); the same for the reason of a longer time that can no
+-- longer be given. No account id: nothing she does needs it (Codex #4 Q1).
+-- slot_id is empty once its slot is closed; when it isn't, the time may be
+-- open, protected or taken by someone else since: only counselor_slots and
+-- counselor_bookings say which (Codex #4 S2).
 create function private.counselor_booking_answer(b public.bookings, now_local timestamp, cutoff time)
 returns jsonb
 language sql
 stable
 set search_path = ''
 as $$
-  select private.booking_answer(b, now_local, cutoff) || jsonb_build_object(
+  select a.seen || jsonb_build_object(
     'source', b.source,
-    'student_id', b.student_id,
     'student_name', p.full_name,
     'class_name', p.class_name,
     'in_person_name', b.in_person_name,
     'slot_id', b.slot_id,
     'topic', case when a.active then b.topic end,
     'topic_other', case when a.active then b.topic_other end,
-    'long_reason', case when a.active then b.long_reason end,
-    'long_reason_other', case when a.active then b.long_reason_other end,
+    'long_reason', case when a.active and a.long_alive then b.long_reason end,
+    'long_reason_other', case when a.active and a.long_alive then b.long_reason_other end,
     'cancelled_at', case when b.status = 'cancelled' then b.updated_at end
   )
-    from (select b.status in ('pending', 'confirmed') as active) a
+    from (select x.seen,
+                 b.status in ('pending', 'confirmed') as active,
+                 x.seen ->> 'long_status' in ('requested', 'granted') as long_alive
+            from (select private.booking_answer(b, now_local, cutoff) as seen) x) a
     left join public.profiles p on p.id = b.student_id
 $$;
 
 -- --- What she reads -----------------------------------------------------------------
 -- Everything dated from p_from on (empty: from today, in Beirut). Each returns
 -- one JSON list, because the API silently cuts rows after 1,000 (max_rows in
--- supabase/config.jsonc).
+-- supabase/config.jsonc). They take no lock: each call sees one snapshot of the
+-- database (they are « stable »), and the clock is read once.
 -- Errors: not_signed_in, not_counselor.
 
 create function public.counselor_slots(p_from date default null)
@@ -190,8 +266,11 @@ stable
 security definer
 set search_path = ''
 as $$
+declare
+  first_day date;
 begin
   perform private.require_counselor();
+  first_day := coalesce(p_from, private.now_local()::date);  -- once, not once per row (Codex #4 S4)
   return (
     select coalesce(jsonb_agg(jsonb_build_object(
              'id', s.id,
@@ -200,7 +279,7 @@ begin
              'end_time', to_char(s.end_time, 'HH24:MI'),
              'kind', s.kind) order by s.date, s.start_time), '[]'::jsonb)
       from public.slots s
-     where s.date >= coalesce(p_from, private.now_local()::date));
+     where s.date >= first_day);
 end
 $$;
 
@@ -233,15 +312,18 @@ $$;
 -- --- Her grid ------------------------------------------------------------------------
 -- Any day from today on. A time that holds an appointment (both slots of a
 -- 50-minute one) is never changed here: she cancels the appointment instead.
+-- p_request_id: one per click, chosen by the app; a retry sends the same one
+-- and changes nothing (private.grid_requests). Two different clicks, even on two
+-- devices: the last one wins.
 
 -- One time: p_kind is the state she wants ('open', 'protected', or 'none' for
--- closed), not a toggle, so sending it twice changes nothing more. Opening and
+-- closed), not a toggle. Opening and
 -- protecting need a school day and a start on the bell grid for the week's
 -- length; closing always works, so what is left on a day that became a holiday
 -- can be cleared.
 -- Errors: not_signed_in, not_counselor, bad_request, day_past, not_school_day,
 -- bad_slot_time, cell_has_booking.
-create function public.set_cell(p_date date, p_start time, p_kind text)
+create function public.set_cell(p_date date, p_start time, p_kind text, p_request_id uuid)
 returns void
 language plpgsql
 security definer
@@ -255,11 +337,14 @@ declare
 begin
   perform private.require_counselor();
   if p_date is null or not isfinite(p_date) or p_start is null
-     or p_kind is null or p_kind not in ('open', 'protected', 'none') then
+     or p_kind is null or p_kind not in ('open', 'protected', 'none') or p_request_id is null then
     raise exception 'bad_request';
   end if;
-  perform private.lock_grid_day(p_date);
+  perform private.lock_grid_day(p_date, p_kind <> 'none');
   now_moment := private.now_moment();
+  if not private.is_new_grid_request(p_request_id, p_date, concat_ws(' ', 'set_cell', p_start, p_kind), now_moment) then
+    return;  -- a retry
+  end if;
   if p_date < (now_moment at time zone 'Asia/Beirut')::date then
     raise exception 'day_past';
   end if;
@@ -304,7 +389,7 @@ $$;
 -- 7:45, which becomes protected (her time to settle in: the counselor,
 -- 2026-12-18; she opens it with set_cell). What is already set stays as it is.
 -- Errors: not_signed_in, not_counselor, bad_request, day_past, not_school_day.
-create function public.open_day(p_date date)
+create function public.open_day(p_date date, p_request_id uuid)
 returns void
 language plpgsql
 security definer
@@ -315,11 +400,14 @@ declare
   minutes    int;
 begin
   perform private.require_counselor();
-  if p_date is null or not isfinite(p_date) then
+  if p_date is null or not isfinite(p_date) or p_request_id is null then
     raise exception 'bad_request';
   end if;
-  perform private.lock_grid_day(p_date);
+  perform private.lock_grid_day(p_date, true);
   now_moment := private.now_moment();
+  if not private.is_new_grid_request(p_request_id, p_date, 'open_day', now_moment) then
+    return;  -- a retry
+  end if;
   if p_date < (now_moment at time zone 'Asia/Beirut')::date then
     raise exception 'day_past';
   end if;
@@ -339,7 +427,7 @@ $$;
 -- « Fermer toute la journée »: removes the open times nobody has booked.
 -- Appointments and protected time stay.
 -- Errors: not_signed_in, not_counselor, bad_request, day_past.
-create function public.close_day(p_date date)
+create function public.close_day(p_date date, p_request_id uuid)
 returns void
 language plpgsql
 security definer
@@ -349,11 +437,14 @@ declare
   now_moment timestamptz;
 begin
   perform private.require_counselor();
-  if p_date is null or not isfinite(p_date) then
+  if p_date is null or not isfinite(p_date) or p_request_id is null then
     raise exception 'bad_request';
   end if;
-  perform private.lock_grid_day(p_date);
+  perform private.lock_grid_day(p_date, false);
   now_moment := private.now_moment();
+  if not private.is_new_grid_request(p_request_id, p_date, 'close_day', now_moment) then
+    return;  -- a retry
+  end if;
   if p_date < (now_moment at time zone 'Asia/Beirut')::date then
     raise exception 'day_past';
   end if;
@@ -378,12 +469,14 @@ $$;
 -- the cutoff accepted it): success, nothing written. Answered otherwise
 -- meanwhile, or cancelled: already_answered, never a « success » that isn't
 -- what she asked. From the day's cutoff on, a waiting request is accepted by
--- itself, so she can no longer answer it: request_expired (she cancels).
+-- itself, so she can no longer answer it: request_expired (she cancels). On a
+-- day that is no longer a school day she can only refuse (Codex #4 S3; a
+-- closure cancels the day's bookings itself, so this is a second guard).
 -- Returns the booking as it is now.
 -- Errors: not_signed_in, not_counselor, bad_request, booking_not_found,
--- already_answered, request_expired, not_requested (« 50 min » with no longer
--- time waiting), long_not_available (and booking_moved, which nothing can
--- cause yet).
+-- already_answered, request_expired, not_school_day, not_requested (« 50 min »
+-- with no longer time waiting), long_not_available (and booking_moved, which
+-- nothing can cause yet).
 create function public.answer_request(p_booking_id uuid, p_answer text)
 returns jsonb
 language plpgsql
@@ -423,6 +516,9 @@ begin
   end if;
   if locked then
     raise exception 'request_expired';
+  end if;
+  if p_answer <> 'refuse' and not private.is_school_day(booking.date) then
+    raise exception 'not_school_day';
   end if;
 
   if p_answer = 'accept_long' then
@@ -472,7 +568,7 @@ $$;
 -- held, false leaves them open for others.
 -- A booking no longer active (a retry, or the student cancelled first) is
 -- returned as it is, nothing written and no slot closed: cancelled_by says who
--- did it, and slot_id is empty only if its slot is closed.
+-- did it. It doesn't say what became of the time: the screen reloads her slots.
 -- Errors: not_signed_in, not_counselor, bad_request, booking_not_found,
 -- session_started (and booking_moved, which nothing can cause yet).
 create function public.cancel_booking(p_booking_id uuid, p_close_slot boolean)
@@ -532,16 +628,18 @@ $$;
 -- signed-in users call the public ones (each checks for her accounts first).
 revoke execute on function
   private.require_counselor(),
-  private.lock_grid_day(date),
+  private.recheck_counselor(),
+  private.lock_grid_day(date, boolean),
+  private.is_new_grid_request(uuid, date, text, timestamptz),
   private.lock_booking(uuid),
   private.week_slot_minutes(date),
   private.drop_long_requests(date, timestamptz),
   private.counselor_booking_answer(public.bookings, timestamp, time),
   public.counselor_slots(date),
   public.counselor_bookings(date),
-  public.set_cell(date, time, text),
-  public.open_day(date),
-  public.close_day(date),
+  public.set_cell(date, time, text, uuid),
+  public.open_day(date, uuid),
+  public.close_day(date, uuid),
   public.answer_request(uuid, text),
   public.cancel_booking(uuid, boolean)
   from public, anon, authenticated, service_role;
@@ -549,9 +647,9 @@ revoke execute on function
 grant execute on function
   public.counselor_slots(date),
   public.counselor_bookings(date),
-  public.set_cell(date, time, text),
-  public.open_day(date),
-  public.close_day(date),
+  public.set_cell(date, time, text, uuid),
+  public.open_day(date, uuid),
+  public.close_day(date, uuid),
   public.answer_request(uuid, text),
   public.cancel_booking(uuid, boolean)
   to authenticated;

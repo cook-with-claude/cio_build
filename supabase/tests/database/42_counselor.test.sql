@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(147);
+select plan(194);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -120,9 +120,9 @@ create temporary table calls (n int, query text);
 insert into calls values
   (1, 'select public.counselor_slots()'),
   (2, 'select public.counselor_bookings()'),
-  (4, $$ select public.set_cell('2027-01-13', '08:40', 'open') $$),
-  (5, $$ select public.open_day('2027-01-13') $$),
-  (6, $$ select public.close_day('2027-01-13') $$),
+  (4, $$ select public.set_cell('2027-01-13', '08:40', 'open', gen_random_uuid()) $$),
+  (5, $$ select public.open_day('2027-01-13', gen_random_uuid()) $$),
+  (6, $$ select public.close_day('2027-01-13', gen_random_uuid()) $$),
   (7, $$ select public.answer_request(gen_random_uuid(), 'accept') $$),
   (8, $$ select public.cancel_booking(gen_random_uuid(), true) $$);
 grant select on calls to anon, authenticated;
@@ -138,7 +138,7 @@ select is((select string_agg(distinct pg_temp.call(query), ',') from calls), 'no
 select pg_temp.sign_in('10');
 select is((select string_agg(distinct pg_temp.call(query), ',') from calls), 'not_counselor',
   'a student: not_counselor, everywhere');
-select is(pg_temp.call($$ select public.set_cell(null, null, 'x') $$), 'not_counselor',
+select is(pg_temp.call($$ select public.set_cell(null, null, 'x', gen_random_uuid()) $$), 'not_counselor',
   'a student sending nonsense: still not_counselor (the caller is checked first)');
 select pg_temp.sign_in('07');
 select is((select string_agg(distinct pg_temp.call(query), ',') from calls), 'not_counselor',
@@ -157,34 +157,37 @@ select throws_ok($$ select * from public.slots $$, '42501', null, 'she has no di
 select throws_ok($$ select * from public.bookings $$, '42501', null, 'nor on the bookings');
 
 select is(pg_temp.call(q), 'bad_request', 'set_cell, ' || what || ': bad_request')
-  from (values ('no date', $$ select public.set_cell(null, '08:40', 'open') $$),
-               ('a date with no end', $$ select public.set_cell('infinity', '08:40', 'open') $$),
-               ('no time', $$ select public.set_cell('2027-01-13', null, 'open') $$),
-               ('no kind', $$ select public.set_cell('2027-01-13', '08:40', null) $$),
-               ('an unknown kind', $$ select public.set_cell('2027-01-13', '08:40', 'closed') $$)) x (what, q);
+  from (values ('no date', $$ select public.set_cell(null, '08:40', 'open', gen_random_uuid()) $$),
+               ('a date with no end', $$ select public.set_cell('infinity', '08:40', 'open', gen_random_uuid()) $$),
+               ('no time', $$ select public.set_cell('2027-01-13', null, 'open', gen_random_uuid()) $$),
+               ('no kind', $$ select public.set_cell('2027-01-13', '08:40', null, gen_random_uuid()) $$),
+               ('no request id', $$ select public.set_cell('2027-01-13', '08:40', 'open', null) $$),
+               ('an unknown kind', $$ select public.set_cell('2027-01-13', '08:40', 'closed', gen_random_uuid()) $$)) x (what, q);
 select is(pg_temp.call(q), 'bad_request', what || ': bad_request')
-  from (values ('open_day with no date', $$ select public.open_day(null) $$),
-               ('open_day, a date with no end', $$ select public.open_day('-infinity') $$),
-               ('close_day with no date', $$ select public.close_day(null) $$),
-               ('close_day, a date with no end', $$ select public.close_day('infinity') $$),
+  from (values ('open_day with no date', $$ select public.open_day(null, gen_random_uuid()) $$),
+               ('open_day, a date with no end', $$ select public.open_day('-infinity', gen_random_uuid()) $$),
+               ('open_day with no request id', $$ select public.open_day('2027-01-13', null) $$),
+               ('close_day with no request id', $$ select public.close_day('2027-01-13', null) $$),
+               ('close_day with no date', $$ select public.close_day(null, gen_random_uuid()) $$),
+               ('close_day, a date with no end', $$ select public.close_day('infinity', gen_random_uuid()) $$),
                ('answer_request with no booking', $$ select public.answer_request(null, 'accept') $$),
                ('answer_request with no answer', $$ select public.answer_request(gen_random_uuid(), null) $$),
                ('answer_request, an unknown answer', $$ select public.answer_request(gen_random_uuid(), 'yes') $$),
                ('cancel_booking with no booking', $$ select public.cancel_booking(null, true) $$),
                ('cancel_booking without saying if the slot closes', $$ select public.cancel_booking(gen_random_uuid(), null) $$)) x (what, q);
 
-select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'open') $$), 'done', 'she opens Wednesday 08:40');
-select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'open') $$), 'done', 'sent again: the same');
+select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'open', gen_random_uuid()) $$), 'done', 'she opens Wednesday 08:40');
+select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'open', gen_random_uuid()) $$), 'done', 'sent again: the same');
 select is(pg_temp.grid('2027-01-13'), '08:40 open', 'one slot, still open (a state, not a toggle)');
-select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'protected') $$), 'done', 'she protects it');
+select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'protected', gen_random_uuid()) $$), 'done', 'she protects it');
 select is(pg_temp.grid('2027-01-13'), '08:40 protected', 'it is protected');
-select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'none') $$), 'done', 'she closes it');
-select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'none') $$), 'done', 'closing a closed time: nothing to do');
+select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'none', gen_random_uuid()) $$), 'done', 'she closes it');
+select is(pg_temp.call($$ select public.set_cell('2027-01-13', '08:40', 'none', gen_random_uuid()) $$), 'done', 'closing a closed time: nothing to do');
 select is(pg_temp.grid('2027-01-13'), 'empty', 'it is closed');
-select is(pg_temp.call($$ select public.set_cell('2027-01-13', '07:45', 'open') $$), 'done', 'she can open 7:45 herself');
+select is(pg_temp.call($$ select public.set_cell('2027-01-13', '07:45', 'open', gen_random_uuid()) $$), 'done', 'she can open 7:45 herself');
 select is(pg_temp.grid('2027-01-13'), '07:45 open', 'and it is open');
 
-select is(pg_temp.call(format('select public.set_cell(%L, %L, ''open'')', d, t)), e, what)
+select is(pg_temp.call(format('select public.set_cell(%L, %L, ''open'', gen_random_uuid())', d, t)), e, what)
   from (values ('2027-01-13', '11:55', 'bad_slot_time', 'lunch (11:55) can''t be opened'),
                ('2027-01-13', '12:00', 'bad_slot_time', 'nor 12:00'),
                ('2027-01-13', '08:45', 'bad_slot_time', 'a time off the bell grid'),
@@ -195,29 +198,59 @@ select is(pg_temp.call(format('select public.set_cell(%L, %L, ''open'')', d, t))
                ('2026-12-25', '08:40', 'day_past', 'a day gone by'),
                ('2027-01-10', '08:40', 'day_past', 'yesterday'),
                ('2030-01-14', '08:40', 'not_school_day', 'a day outside every listed school year')) x (d, t, e, what);
-select is(pg_temp.call($$ select public.set_cell('2027-01-10', '08:40', 'none') $$), 'day_past', 'yesterday can''t be closed either');
-select is(pg_temp.call($$ select public.set_cell('2027-01-11', '14:30', 'protected') $$), 'done', 'today can still be changed');
+select is(pg_temp.call($$ select public.set_cell('2027-01-10', '08:40', 'none', gen_random_uuid()) $$), 'day_past', 'yesterday can''t be closed either');
+select is(pg_temp.call($$ select public.set_cell('2027-01-11', '14:30', 'protected', gen_random_uuid()) $$), 'done', 'today can still be changed');
 
 -- Midnight in Beirut (22:00 UTC the day before).
 select set_config('test.now', '2027-01-11 23:59:59', true);
-select is(pg_temp.call($$ select public.set_cell('2027-01-11', '14:30', 'none') $$), 'done', '23:59:59: Monday is still today');
+select is(pg_temp.call($$ select public.set_cell('2027-01-11', '14:30', 'none', gen_random_uuid()) $$), 'done', '23:59:59: Monday is still today');
 select set_config('test.now', '2027-01-12 00:00', true);
-select is(pg_temp.call($$ select public.set_cell('2027-01-11', '14:30', 'open') $$), 'day_past', 'midnight in Beirut: Monday is over');
+select is(pg_temp.call($$ select public.set_cell('2027-01-11', '14:30', 'open', gen_random_uuid()) $$), 'day_past', 'midnight in Beirut: Monday is over');
 select set_config('test.now', '2027-01-11 10:00', true);
+
+-- A retry of a click whose reply was lost, after she changed her mind on
+-- another device (Codex #4 B1): the newer choice stays. Tuesday 12.
+create function pg_temp.click(call text, id int) returns text language sql as $f$
+  select pg_temp.call(format('select public.%s, %L)', call, 'c2000000-0000-4000-8000-00000000000' || id))
+$f$;
+select is(pg_temp.click($$set_cell('2027-01-12', '10:05', 'open'$$, 1), 'done', 'click 1: she opens Tuesday 10:05');
+select is(pg_temp.click($$set_cell('2027-01-12', '10:05', 'protected'$$, 2), 'done', 'click 2, on her phone: she protects it');
+select is(pg_temp.click($$set_cell('2027-01-12', '10:05', 'open'$$, 1), 'done', 'click 1 is sent again: success');
+select is(pg_temp.grid('2027-01-12'), '10:05 protected', 'and her protected time stays protected');
+select is(pg_temp.click($$set_cell('2027-01-12', '10:05', 'protected'$$, 3), 'done', 'click 3 changes nothing (already protected)');
+select is(pg_temp.click($$set_cell('2027-01-12', '10:05', 'none'$$, 4), 'done', 'click 4: she closes it');
+select is(pg_temp.click($$set_cell('2027-01-12', '10:05', 'protected'$$, 3), 'done', 'click 3 is sent again');
+select is(pg_temp.grid('2027-01-12'), 'empty', 'a click that had changed nothing is remembered too: it stays closed');
+select is(pg_temp.click($$open_day('2027-01-12'$$, 5), 'done', 'click 5: she opens the whole day');
+select is(pg_temp.click($$set_cell('2027-01-12', '08:40', 'none'$$, 6), 'done', 'click 6: then closes 08:40');
+select is(pg_temp.click($$open_day('2027-01-12'$$, 5), 'done', 'click 5 is sent again');
+select doesnt_match(pg_temp.grid('2027-01-12'), '08:40', '08:40 stays closed');
+select is(pg_temp.click($$close_day('2027-01-12'$$, 7), 'done', 'click 7: she closes the whole day');
+select is(pg_temp.click($$set_cell('2027-01-12', '09:05', 'open'$$, 8), 'done', 'click 8: then opens 09:05');
+select is(pg_temp.click($$close_day('2027-01-12'$$, 7), 'done', 'click 7 is sent again');
+select is(pg_temp.grid('2027-01-12'), '07:45 protected, 09:05 open', '09:05 stays open');
+select is(pg_temp.click($$set_cell('2027-01-12', '11:55', 'open'$$, 9), 'bad_slot_time', 'click 9 is refused');
+select is(pg_temp.click($$set_cell('2027-01-12', '11:25', 'open'$$, 9), 'done', 'a refused click isn''t remembered: its id still works');
+select matches(pg_temp.grid('2027-01-12'), '11:25 open', 'and the time is opened');
+
+select is(pg_temp.click($$set_cell('2027-01-13', '11:25', 'open'$$, 9), 'bad_request', 'an id already used for another day: bad_request, never a false success');
+select is(pg_temp.click($$set_cell('2027-01-12', '11:00', 'open'$$, 9), 'bad_request', 'nor for another time');
+select is(pg_temp.click($$close_day('2027-01-12'$$, 9), 'bad_request', 'nor for another action');
+select matches(pg_temp.grid('2027-01-12'), '09:05 open.*11:25 open', 'and nothing was changed');
 
 -- A week keeps its slot length; an empty week takes her setting.
 reset role;
 update public.settings set slot_minutes = 30;
 set local role authenticated;
-select is(pg_temp.call($$ select public.set_cell('2027-01-14', '08:40', 'open') $$), 'done', 'her setting is now 30 minutes; she opens Thursday of a 25-minute week');
-select is(pg_temp.call($$ select public.set_cell('2027-01-25', '08:40', 'open') $$), 'done', 'and a Monday in an empty week');
+select is(pg_temp.call($$ select public.set_cell('2027-01-14', '08:40', 'open', gen_random_uuid()) $$), 'done', 'her setting is now 30 minutes; she opens Thursday of a 25-minute week');
+select is(pg_temp.call($$ select public.set_cell('2027-01-25', '08:40', 'open', gen_random_uuid()) $$), 'done', 'and a Monday in an empty week');
 reset role;
 select results_eq(
   $$ select date, end_time from public.slots where start_time = '08:40' order by date $$,
   $$ values (date '2027-01-14', time '09:05'), (date '2027-01-25', time '09:10') $$,
   'the prepared week stays at 25 minutes, the empty one gets 30');
 set local role authenticated;
-select is(pg_temp.call($$ select public.set_cell('2027-01-26', '09:05', 'open') $$), 'bad_slot_time',
+select is(pg_temp.call($$ select public.set_cell('2027-01-26', '09:05', 'open', gen_random_uuid()) $$), 'bad_slot_time',
   'a start of the 25-minute grid in a 30-minute week: bad_slot_time');
 reset role;
 update public.settings set slot_minutes = 25;
@@ -228,46 +261,48 @@ insert into public.slots (date, start_time, end_time, kind) values
 insert into private.days_off (day, label, source) values ('2027-02-08', 'Fermeture exceptionnelle', 'closure')
   on conflict (day) do nothing;
 set local role authenticated;
-select is(pg_temp.call($$ select public.set_cell('2027-02-08', '09:05', 'open') $$), 'not_school_day',
+select is(pg_temp.call($$ select public.set_cell('2027-02-08', '09:05', 'open', gen_random_uuid()) $$), 'not_school_day',
   'a closure: protected time left there can''t be turned into an open slot');
-select is(pg_temp.call($$ select public.open_day('2027-02-08') $$), 'not_school_day', 'nor the day opened');
-select is(pg_temp.call($$ select public.set_cell('2027-02-08', '09:05', 'none') $$), 'done', 'but it can be cleared');
-select is(pg_temp.call($$ select public.close_day('2027-02-08') $$), 'done', 'and so can the day');
+select is(pg_temp.call($$ select public.open_day('2027-02-08', gen_random_uuid()) $$), 'not_school_day', 'nor the day opened');
+select is(pg_temp.call($$ select public.set_cell('2027-02-08', '09:05', 'none', gen_random_uuid()) $$), 'done', 'but it can be cleared');
+select is(pg_temp.call($$ select public.close_day('2027-02-08', gen_random_uuid()) $$), 'done', 'and so can the day');
 select is(pg_temp.grid('2027-02-08'), 'empty', 'nothing is left on it');
 
 -- --- open_day, close_day ------------------------------------------------------------------------
 
-select is(pg_temp.call($$ select public.open_day('2027-01-15') $$), 'done', 'she opens Friday');
+select is(pg_temp.call($$ select public.open_day('2027-01-15', gen_random_uuid()) $$), 'done', 'she opens Friday');
 select is(pg_temp.grid('2027-01-15'),
   '07:45 protected, 08:10 open, 08:40 open, 09:05 open, 09:35 open, 10:05 open, 10:30 open, 11:00 open, 11:25 open, '
   '12:25 open, 12:50 open, 13:35 open, 14:00 open, 14:30 open',
   'every time of the bell grid is open, lunch left out, and 7:45 is protected');
-select pg_temp.call($$ select public.set_cell('2027-01-15', '07:45', 'open') $$);
-select pg_temp.call($$ select public.set_cell('2027-01-15', '08:10', 'protected') $$);
-select pg_temp.call($$ select public.set_cell('2027-01-15', '08:40', 'none') $$);
-select is(pg_temp.call($$ select public.open_day('2027-01-15') $$), 'done', 'she opens Friday again, after three changes');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '07:45', 'open', gen_random_uuid()) $$), 'done', 'setup: she opens 7:45');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '08:10', 'protected', gen_random_uuid()) $$), 'done', 'setup: she protects 08:10');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '08:40', 'none', gen_random_uuid()) $$), 'done', 'setup: she closes 08:40');
+select is(pg_temp.call($$ select public.open_day('2027-01-15', gen_random_uuid()) $$), 'done', 'she opens Friday again, after three changes');
 select matches(pg_temp.grid('2027-01-15'), '^07:45 open, 08:10 protected, 08:40 open, 09:05 open',
   'the 7:45 she opened stays open, her protected time stays, only the empty time is filled');
-select is(pg_temp.call($$ select public.open_day('2027-01-16') $$), 'not_school_day', 'a Saturday can''t be opened');
-select is(pg_temp.call($$ select public.open_day('2027-01-08') $$), 'day_past', 'nor a past day');
-select is(pg_temp.call($$ select public.close_day('2027-01-08') $$), 'day_past', 'a past day can''t be closed');
+select is(pg_temp.call($$ select public.open_day('2027-01-16', gen_random_uuid()) $$), 'not_school_day', 'a Saturday can''t be opened');
+select is(pg_temp.call($$ select public.open_day('2027-01-08', gen_random_uuid()) $$), 'day_past', 'nor a past day');
+select is(pg_temp.call($$ select public.close_day('2027-01-08', gen_random_uuid()) $$), 'day_past', 'a past day can''t be closed');
 
 reset role;
 select pg_temp.fixture('10', '2027-01-15', '10:05', 'pending', 'requested');  -- could get 10:30 too
 select pg_temp.fixture('11', '2027-01-15', '11:00', 'confirmed');
 set local role authenticated;
-select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:00', 'none') $$), 'cell_has_booking', 'a booked time can''t be closed');
-select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:00', 'protected') $$), 'cell_has_booking', 'nor protected');
-select is(pg_temp.call($$ select public.set_cell('2027-01-15', '10:05', 'none') $$), 'cell_has_booking', 'nor a requested one');
-select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:00', 'open') $$), 'done', 'asking for « open » on it: it is already');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:00', 'none', gen_random_uuid()) $$), 'cell_has_booking', 'a booked time can''t be closed');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:00', 'protected', gen_random_uuid()) $$), 'cell_has_booking', 'nor protected');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '10:05', 'none', gen_random_uuid()) $$), 'cell_has_booking', 'nor a requested one');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:00', 'open', gen_random_uuid()) $$), 'done', 'asking for « open » on it: it is already');
 select is(pg_temp.bk('10'), 'pending requested 10:05-10:30 holds=1', 'the longer request still waits');
-select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:25', 'none') $$), 'done', 'closing another time');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '11:25', 'none', gen_random_uuid()) $$), 'done', 'closing another time');
 select is(pg_temp.bk('10'), 'pending requested 10:05-10:30 holds=1', 'doesn''t touch it');
-select is(pg_temp.call($$ select public.close_day('2027-01-15') $$), 'done', 'she closes Friday');
+select is(pg_temp.call($$ select public.close_day('2027-01-15', gen_random_uuid()) $$), 'done', 'she closes Friday');
 select is(pg_temp.grid('2027-01-15'), '08:10 protected, 10:05 open, 11:00 open', 'the two appointments and her protected time stay');
 select is(pg_temp.bk('10'), 'pending dropped 10:05-10:30 holds=1', 'the next slot is gone: the longer time is dropped, the request stays');
-select pg_temp.call($$ select public.set_cell('2027-01-15', '10:30', 'open') $$);
-select is(pg_temp.bk('10'), 'pending dropped 10:05-10:30 holds=1', 'for good, even once that slot is open again');
+select is(pg_temp.call($$ select public.set_cell('2027-01-15', '10:30', 'open', gen_random_uuid()) $$), 'done', 'setup: she opens 10:30 again');
+select matches(pg_temp.grid('2027-01-15'), '10:30 open', 'that slot is open again');
+select is(pg_temp.bk('10'), 'pending dropped 10:05-10:30 holds=1', 'the longer time stays dropped, for good');
+select is(pg_temp.answer('10', 'accept_long'), 'not_requested', 'and she can''t give it any more');
 
 -- One cell closed or protected drops the longer time as well.
 reset role;
@@ -278,10 +313,10 @@ select d, t::time, t::time + interval '25 minutes', 'open', 'cb000000-0000-4000-
 select pg_temp.fixture('12', '2027-01-18', '08:40', 'confirmed', 'requested');
 select pg_temp.fixture('13', '2027-01-18', '10:05', 'pending', 'requested');
 set local role authenticated;
-select pg_temp.call($$ select public.set_cell('2027-01-18', '09:05', 'none') $$);
+select is(pg_temp.call($$ select public.set_cell('2027-01-18', '09:05', 'none', gen_random_uuid()) $$), 'done', 'setup: she closes Monday 09:05');
 select is(pg_temp.bk('12'), 'confirmed dropped 08:40-09:05 holds=1', 'closing the next slot drops the longer time of a confirmed booking');
 select is(pg_temp.bk('13'), 'pending requested 10:05-10:30 holds=1', 'the other one still waits');
-select pg_temp.call($$ select public.set_cell('2027-01-18', '10:30', 'protected') $$);
+select is(pg_temp.call($$ select public.set_cell('2027-01-18', '10:30', 'protected', gen_random_uuid()) $$), 'done', 'setup: she protects Monday 10:30');
 select is(pg_temp.bk('13'), 'pending dropped 10:05-10:30 holds=1', 'protecting the next slot drops it too');
 reset role;
 select is((select copy_batch from public.slots where date = '2027-01-18' and start_time = '10:30'), null,
@@ -325,9 +360,9 @@ select is(pg_temp.answer('24', 'accept_long'), 'confirmed', 'sent again: the sam
 select is(pg_temp.bk('24'), 'confirmed granted 10:05-10:55 holds=2', 'still two slots');
 select is(pg_temp.answer('24', 'accept'), 'already_answered', '« 25 min » once 50 are granted: already_answered');
 select is(pg_temp.answer('24', 'refuse'), 'already_answered', '« Refuser » once 50 are granted: already_answered');
-select is(pg_temp.call($$ select public.set_cell('2027-01-19', '10:30', 'none') $$), 'cell_has_booking',
+select is(pg_temp.call($$ select public.set_cell('2027-01-19', '10:30', 'none', gen_random_uuid()) $$), 'cell_has_booking',
   'the second slot of a 50-minute appointment can''t be closed');
-select is(pg_temp.call($$ select public.set_cell('2027-01-19', '10:30', 'protected') $$), 'cell_has_booking', 'nor protected');
+select is(pg_temp.call($$ select public.set_cell('2027-01-19', '10:30', 'protected', gen_random_uuid()) $$), 'cell_has_booking', 'nor protected');
 
 select is(pg_temp.answer('25', 'accept'), 'confirmed', 'she accepts a longer request at 25 minutes');
 select is(pg_temp.bk('25'), 'confirmed dropped 11:00-11:25 holds=1', 'the normal length, the longer time declined');
@@ -351,6 +386,55 @@ select pg_temp.fixture('31', '2027-01-21', '09:05', 'confirmed');
 set local role authenticated;
 select is(pg_temp.answer('27', 'accept_long'), 'long_not_available', 'the next slot is taken: long_not_available');
 select is(pg_temp.bk('27'), 'pending requested 08:40-09:05 holds=1', 'and the request is as it was');
+
+select is(
+  (select string_agg(concat_ws(' ', b ->> 'long_status', b ->> 'long_reason', b ->> 'long_reason_other'), ', ' order by b ->> 'id')
+     from jsonb_array_elements(public.counselor_bookings()) b
+    where b ->> 'id' in ('b2000000-0000-4000-8000-000000000024', 'b2000000-0000-4000-8000-000000000025',
+                         'b2000000-0000-4000-8000-000000000027')),
+  'granted autre Raison secrète, dropped, requested autre Raison secrète',
+  'she reads why a longer time was asked while it waits or once she gave it, not once it was declined');
+
+-- A day that became a closure with a request still waiting (a closure cancels
+-- it itself: this is the second guard, Codex #4 S3).
+reset role;
+insert into public.slots (date, start_time, end_time, kind) values
+  ('2027-02-10', '08:40', '09:05', 'open'), ('2027-02-10', '09:05', '09:30', 'open');
+select pg_temp.fixture('14', '2027-02-10', '08:40', 'pending', 'requested');
+insert into private.days_off (day, label, source) values ('2027-02-10', 'Fermeture exceptionnelle', 'closure');
+set local role authenticated;
+select is(pg_temp.answer('14', 'accept'), 'not_school_day', 'a closure: a request there can''t be accepted');
+select is(pg_temp.answer('14', 'accept_long'), 'not_school_day', 'nor at 50 minutes');
+select is(pg_temp.bk('14'), 'pending requested 08:40-09:05 holds=1', 'nothing changed');
+select is(pg_temp.answer('14', 'refuse'), 'refused', 'only refused');
+
+-- Another cutoff hour, and a day already closed before she moved it later.
+reset role;
+insert into public.slots (date, start_time, end_time, kind)
+select d, t::time, t::time + interval '25 minutes', 'open'
+  from unnest(array['2027-02-02', '2027-02-03']::date[]) d, unnest(array['08:40', '09:05', '10:05', '10:30']) t;
+select pg_temp.fixture('15', '2027-02-02', '08:40', 'pending', 'requested');
+select pg_temp.fixture('16', '2027-02-03', '08:40', 'pending', 'requested');
+select pg_temp.fixture('17', '2027-02-03', '10:05', 'confirmed', 'requested');  -- approval mode off
+update public.settings set cutoff_time = '18:00';
+insert into private.days_closed (day, closed_at, list_due_at)
+values ('2027-02-02', '2027-01-31 13:35+02', '2027-01-31 13:40+02');
+set local role authenticated;
+select set_config('test.now', '2027-01-31 15:00', true);
+select is(pg_temp.answer('15', 'accept_long'), 'request_expired', 'a day closed at 13:35 stays closed though the hour is now 18:00: no 50 minutes');
+select is(pg_temp.answer('15', 'refuse'), 'request_expired', 'and no refusal');
+select set_config('test.now', '2027-02-01 17:59:59', true);
+select is(pg_temp.answer('16', 'accept_long'), 'confirmed', 'another day, one second before 18:00: 50 minutes can be given');
+select set_config('test.now', '2027-02-01 18:00', true);
+select is(pg_temp.answer('17', 'accept_long'), 'request_expired', 'at 18:00, a confirmed appointment can''t become 50 minutes');
+select is(
+  (select concat_ws(' ', b ->> 'status', b ->> 'long_status', b ->> 'end_time', b ->> 'long_reason')
+     from jsonb_array_elements(public.counselor_bookings()) b where b ->> 'id' = 'b2000000-0000-4000-8000-000000000017'),
+  'confirmed dropped 10:30', 'it reads as confirmed at 25 minutes, the longer time declined');
+reset role;
+update public.settings set cutoff_time = '13:35';
+set local role authenticated;
+select set_config('test.now', '2027-01-11 10:00', true);
 
 -- The cutoff: Thursday 21 closes on Tuesday 19 at 13:35.
 reset role;
@@ -429,7 +513,7 @@ select is((public.cancel_my_booking('b2000000-0000-4000-8000-000000000011', 'mal
 select pg_temp.sign_in('e6');
 
 select is(
-  (select string_agg(concat_ws(' ', b ->> 'start_time', coalesce(b ->> 'in_person_name', right(b ->> 'student_id', 2)),
+  (select string_agg(concat_ws(' ', b ->> 'start_time', coalesce(b ->> 'in_person_name', right(b ->> 'student_name', 2)),
                                b ->> 'status', b ->> 'auto_accepted', b ->> 'long_status', b ->> 'late_reason'), ', ')
      from jsonb_array_elements(public.counselor_bookings()) b),
   '08:40 10 confirmed true dropped, 10:05 11 cancelled false malade, 11:25 Élève Test 99 confirmed false',
@@ -437,14 +521,14 @@ select is(
   'not the refused one, nor the one cancelled in time');
 select is(
   (select b - 'id' - 'slot_id' - 'cancelled_at' from jsonb_array_elements(public.counselor_bookings()) b limit 1),
-  '{"source": "online", "student_id": "00000000-0000-4000-8000-000000000010", "student_name": "Élève Test 10",
+  '{"source": "online", "student_name": "Élève Test 10",
     "class_name": "Terminale B", "in_person_name": null,
     "date": "2027-01-15", "start_time": "08:40", "end_time": "09:05", "topic": "autre", "topic_other": "Mot secret",
-    "status": "confirmed", "auto_accepted": true, "long_status": "dropped", "long_reason": "autre",
-    "long_reason_other": "Raison secrète", "cancelled_by": null, "late_reason": null}'::jsonb,
-  'a booking holds exactly these fields (no address, no request id), her other account sees it too');
+    "status": "confirmed", "auto_accepted": true, "long_status": "dropped", "long_reason": null,
+    "long_reason_other": null, "cancelled_by": null, "late_reason": null}'::jsonb,
+  'a booking holds exactly these fields (no address, no account id, no request id), her other account sees it too');
 select is(
-  (select b - 'id' - 'student_id' - 'date' - 'end_time' - 'auto_accepted' - 'source' - 'in_person_name'
+  (select b - 'id' - 'date' - 'end_time' - 'auto_accepted' - 'source' - 'in_person_name'
      from jsonb_array_elements(public.counselor_bookings()) b where b ->> 'late_reason' = 'malade'),
   '{"student_name": "Élève Test 11", "class_name": "Terminale B", "slot_id": null, "start_time": "10:05",
     "status": "cancelled", "cancelled_by": "student", "late_reason": "malade", "cancelled_at": "2027-01-14T07:00:00+00:00",
@@ -474,12 +558,37 @@ select is(
 select is(array[public.counselor_slots('2027-06-01'), public.counselor_bookings('2027-06-01')],
   array['[]', '[]']::jsonb[], 'nothing yet: empty lists');
 
--- An account taken off the list loses its access at once, session still open.
+-- Midnight falls during a read: the first day is worked out once, so she gets
+-- both of that day's slots or none, never a part (Codex #4 S4). This clock says
+-- 23:59 the first time it is read, then the next day.
 reset role;
+create temporary sequence clock_reads;
+create or replace function private.now_moment() returns timestamptz language sql volatile set search_path = '' as $$
+  select case when nextval('pg_temp.clock_reads') = 1 then timestamptz '2027-01-15 23:59+02' else timestamptz '2027-01-16 00:01+02' end
+$$;
+set local role authenticated;
+select is(
+  (select string_agg(s ->> 'date', ' ') from jsonb_array_elements(public.counselor_slots()) s),
+  '2027-01-15 2027-01-15 2027-01-15 2027-01-15 2027-01-15 2027-01-18', 'a read that spans midnight gives the whole day');
+reset role;
+create or replace function private.now_moment() returns timestamptz language sql volatile set search_path = '' as $$
+  select current_setting('test.now')::timestamp at time zone 'Asia/Beirut'
+$$;
+
+-- An account taken off the list loses its access at once, session still open.
 delete from private.counselors where email = 'compte.e6@example.test';
 set local role authenticated;
 select is((select string_agg(distinct pg_temp.call(query), ',') from calls), 'not_counselor',
   'an account removed from the list, still signed in: not_counselor, everywhere');
+-- And so does a linked account whose domain is no longer the school's.
+select pg_temp.sign_in('e5');
+select is(pg_temp.call('select public.counselor_slots(''2027-06-01'')'), '[]', 'her first account still works');
+reset role;
+insert into private.counselors (email) values ('bureau@autre.test');
+update private.config set allowed_domain = 'autre.test', counselor_notify_email = 'bureau@autre.test';
+set local role authenticated;
+select is((select string_agg(distinct pg_temp.call(query), ',') from calls), 'not_counselor',
+  'a linked account whose domain isn''t allowed any more: not_counselor, everywhere');
 reset role;
 
 select * from finish();
