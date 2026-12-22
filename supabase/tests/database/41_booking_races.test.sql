@@ -31,7 +31,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(286);
+select plan(290);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -78,6 +78,7 @@ begin
   perform extensions.dblink_connect(name, pg_temp.conn_str());
   perform extensions.dblink_exec(name, format(
     $q$do $d$ begin perform set_config('test.clock_offset', %L, false); end $d$$q$, offset_::text));
+  perform extensions.dblink_exec(name, 'set lock_timeout = ''10s''');  -- a missing lock turns red, never hangs
   perform set_config('test.offset_' || name, offset_::text, false);
   perform set_config('test.pid_' || name,
     (select t.pid::text from extensions.dblink(name, 'select pg_backend_pid()') as t(pid int)), false);
@@ -88,6 +89,12 @@ begin
     perform extensions.dblink_exec(name, 'set role authenticated');
   end if;
 end
+$f$;
+
+-- Closes every connection the next races don't use. The database takes 100 at
+-- most: left open, one more race would make this file fail.
+create function pg_temp.hang_up(but text[]) returns void language sql as $f$
+  select extensions.dblink_disconnect(c) from unnest(extensions.dblink_get_connections()) c where c <> all (array_prepend('setup', but))
 $f$;
 
 create function pg_temp.pid(name text) returns int language sql as $f$
@@ -360,6 +367,7 @@ select is((select count(*)::int from public.bookings where student_id = '0000000
 
 -- --- 4. The same tap sent twice at once (a retry while the first still runs) -------------------
 
+select pg_temp.hang_up('{}');
 select pg_temp.open('r1', '00000000-0000-4000-9000-000000000024', '2027-01-11 10:00');
 select pg_temp.open('r2', '00000000-0000-4000-9000-000000000024', '2027-01-11 10:00');
 select pg_temp.exec('r1', 'begin');
@@ -748,6 +756,7 @@ select is(pg_temp.result('auth'), 'has_appointment', 'race 19: and is refused');
 -- c1 and c2: her account (30, linked in race 8) signed in on two devices.
 -- `pend` books past book_slot, so a race can start from a known state.
 
+select pg_temp.hang_up(array['h1', 'w1']);
 select pg_temp.open('c1', '00000000-0000-4000-9000-000000000030', '2027-01-11 10:00');
 select pg_temp.open('c2', '00000000-0000-4000-9000-000000000030', '2027-01-11 10:00');
 
@@ -1124,6 +1133,7 @@ select pg_temp.exec('setup', $q$
                  ('2027-03-24', '08:40'), ('2027-03-24', '10:05'), ('2027-03-31', '08:40'), ('2027-03-31', '10:05'),
                  ('2027-04-01', '08:40'), ('2027-04-01', '10:05')) x (d, t);
 $q$);
+select pg_temp.hang_up(array['h1']);
 select pg_temp.open('d1', '00000000-0000-4000-9000-000000000030', '2027-03-15 10:00');
 select pg_temp.open('d2', '00000000-0000-4000-9000-000000000030', '2027-03-15 10:00');
 select pg_temp.open('s' || n, '00000000-0000-4000-9000-0000000000' || n, '2027-03-15 10:00') from unnest(array[72, 73, 74, 77, 78]) n;
@@ -1276,6 +1286,16 @@ select is((select string_agg(day || ' ' || to_char(closed_at at time zone 'Asia/
   'race 36: the 13:35 deadline passed while it waited: Wednesday stays closed (Monday, a holiday, has no list)');
 select is((select status || ' ' || auto_accepted from public.bookings where date = '2027-03-31'), 'confirmed true',
   'race 36: and its request is accepted');
+-- Two saves at once: the second waits before it holds anything, else each
+-- would wait for the other.
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-03-31'); end $d$ $q$);
+select pg_temp.send('d3', pg_temp.her('update_settings(#, p_approval_mode => true)', 123));
+select pg_temp.is_waiting('d3', 'h1');
+select pg_temp.send('d4', pg_temp.her('update_settings(#, p_approval_mode => true)', 124));
+select ok(pg_temp.is_waiting('d4', 'd3'), 'race 36: two devices save at once: the second waits for the first');
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('d3') || ' ' || pg_temp.result('d4'), 'ok ok', 'race 36: then both are saved (no deadlock)');
 select pg_temp.exec('setup', format('update public.settings set cutoff_time = %L', :'real_cutoff'));
 
 -- --- 37. A whole day cancelled while a student books or cancels in it ---------------------------------------------------------------
@@ -1295,7 +1315,10 @@ select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-24', #)$$, 131));
 select is(pg_temp.result('d1'), 'ok', 'race 37: she cancels Wednesday 24 (not committed yet)');
 select pg_temp.send('s78', pg_temp.book('2027-03-24', '08:40'));
 select ok(pg_temp.is_waiting('s78', 'd1'), 'race 37: student 78, booking in it, waits');
+select pg_temp.send('s77', pg_temp.book('2027-03-22', '08:40'));
+select ok(pg_temp.is_waiting('s77', 'd1'), 'race 37: on another day too: she cancels a day alone');
 select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('s77'), 'slot_not_available', 'race 37: then that call gets its normal answer');
 select is(pg_temp.result('s78'), 'slot_not_available', 'race 37: then is told it is not available');
 select is(pg_temp.of('2027-03-24', '08:40'), 'none', 'race 37: no booking is left on a day she cancelled');
 -- The same click twice at once.
@@ -1370,7 +1393,7 @@ select is(pg_temp.day('2027-04-01') || ' / ' || pg_temp.of('2027-04-01', '08:40'
 
 -- --- Clean up -------------------------------------------------------------------------------------
 
-select extensions.dblink_disconnect(c) from unnest(extensions.dblink_get_connections()) c where c <> 'setup';
+select pg_temp.hang_up('{}');
 select pg_temp.exec('setup', pg_temp.cleanup_sql());
 select pg_temp.exec('setup', :'real_now_moment');
 -- (Asked on the connection that put it back: this session may still have the
