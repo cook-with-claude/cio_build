@@ -2,6 +2,12 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-22: Codex checkpoint #3 answers (sign-in)
+Nadim's answers to the questions of `docs/reviews/2026-12-22-sign-in.md`:
+- **A sign-in lasts until 30 days without opening the app** (Q2), like Moodle and Pronote, which only ask again after a long time. Someone who uses the app stays signed in. Not built yet: with the sign-in screen (M2), before any real booking can be read. Replaces "a session never ends" (`docs/architecture.md` 4.1, point 5).
+- **A student whose class is corrected keeps their appointment** (Q3), even one the right class could not have booked. It is rare, and the counselor can cancel it. No change: the database already does this.
+- **The two builders' first names may stay in the public docs** (Q5).
+
 ## 2026-12-21: Codex checkpoint #4 answers (`book_slot`)
 Nadim's answers to the questions of `docs/reviews/2026-12-21-book-slot.md`:
 - **The daily limit counts bookings, not attempts** (Q1): at most 5 successful bookings per student per 24 hours, cancelled ones included; a refused attempt sends no e-mail and isn't counted. Only the wording of the 2026-12-08 entry changes.
