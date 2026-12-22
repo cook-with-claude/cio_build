@@ -2,8 +2,8 @@
 -- checkpoint #2; docs/architecture.md section 6).
 -- Signed-in users may read their own profile, their own timetable and the
 -- settings; nothing else, and they write nothing directly (every change will go
--- through a server function). Signed-out visitors get nothing. Counselor reads
--- come with the counselor role (sign-in step, Codex #3).
+-- through a server function). Signed-out visitors get nothing. The counselor
+-- reads through her own functions only (42_counselor).
 -- Fake data only (rule 6).
 -- Run with: npm run test:db (needs Docker and a started database).
 begin;
@@ -108,11 +108,19 @@ select results_eq(
         and not exists (select 1 from pg_depend d
                          where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
       order by 1 $$,
-  $$ values ('book_slot(uuid,text,text,text,text,uuid)', false, true, false),
+  $$ values ('answer_request(uuid,text)', false, true, false),
+            ('book_slot(uuid,text,text,text,text,uuid)', false, true, false),
+            ('cancel_booking(uuid,boolean)', false, true, false),
             ('cancel_my_booking(uuid,text)', false, true, false),
             ('choose_my_class(text)', false, true, false),
+            ('close_day(date)', false, true, false),
+            ('counselor_bookings(date)', false, true, false),
+            ('counselor_slots(date)', false, true, false),
+            ('counselor_students(date)', false, true, false),
             ('list_classes()', false, true, false),
-            ('my_role()', false, true, false) $$,
+            ('my_role()', false, true, false),
+            ('open_day(date)', false, true, false),
+            ('set_cell(date,time without time zone,text)', false, true, false) $$,
   'only signed-in users can run a function, and only these (each checks the caller)'
 );
 
