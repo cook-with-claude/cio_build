@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-22 · Session 38: Codex checkpoint #3 on sign-in handled
+
+**Who:** Nadim + Claude Code (local), branch `claude/project-thread-4agcu3` (PR #51)
+
+**Plan:** check each finding of `docs/reviews/2026-12-22-sign-in.md` in the code, fix the real ones in `20261222000000_sign_in.sql` (applied nowhere yet, so edited in place), prove them with tests. Rules: 2, 4 (cancelling always possible, booking during breaks), 9. Risk: a wrong trigger blocks every sign-in, so the real sign-in program is run again.
+
+**Done**
+- 5 blocking + 12 should-fix; notes per finding in the review file. Main change: **the counselor role is only given by a Google sign-in made after her address was stored** (`link_counselor`), never by an address match.
+- An account with an appointment to come can be neither promoted nor deleted. New for the runbook: `counselor_accounts()`, `follow_rename()`, `delete_account()`. The class can be picked from 14 days before school starts.
+- Runbook « Sign-in »: Google switched on last, production opened in a last step, a stop at the logs question, a yearly class-list step.
+- Reviewers: nothing blocking; their points fixed.
+- Results: `npm run test:db` 884/884 on the real Supabase image, here on Nadim's PC (first time); Advisors INFO only; `npm test` 450/450; lint 0 errors; build OK; whole sign-ins with Supabase's real program (v2.199.0).
+
+**Known issues / notes**
+- The real sign-in check is not in CI: **[PROPOSAL]** for M5. The weekly check of the `auth` triggers still waits for Nadim's order (`docs/roadmap.md`, Parked).
+- Nadim decides: Q2 (how long a sign-in lasts), Q3, Q5 of the review.
+
+---
+
 ## 2026-12-22 · Night shift: sign-in and roles (Codex checkpoint #3)
 
 **Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-4agcu3`

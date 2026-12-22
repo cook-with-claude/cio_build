@@ -585,6 +585,10 @@ select ok(not private.is_clean_text(E'e\u0301\u0301\u0301', 25), 'text: stacked 
 select ok(not private.is_clean_text(E'Bourses\u00A0', 25), 'text: a trailing non-breaking space is refused');
 
 -- --- Deleting: what the year-end deletion will rely on ----------------------------
+-- The clock, inside this transaction only: after every appointment of this file
+-- (an account can't be deleted while it holds one to come: 50_sign_in).
+create or replace function private.now_moment() returns timestamptz language sql volatile set search_path = ''
+as $$ select timestamptz '2027-07-01 10:00+03' $$;
 
 select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-00000000000b' $$,
   'deleting: an account can be deleted');

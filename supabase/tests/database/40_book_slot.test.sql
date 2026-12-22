@@ -68,9 +68,6 @@ insert into public.profiles (id, email, full_name, class_name, level, class_year
 -- The runbook's order: her address, the config row, then the link.
 insert into private.counselors (email) values ('conseillere.test@example.test'), ('eleve.c4@example.test');
 insert into private.config (allowed_domain, counselor_notify_email) values ('example.test', 'conseillere.test@example.test');
-insert into auth.identities (user_id, provider, provider_id, identity_data)
-select id, 'google', 'g-c4', '{"email": "eleve.c4@example.test", "custom_claims": {"hd": "example.test"}}'
-  from auth.users where email = 'eleve.c4@example.test';
 update private.counselors set user_id = '00000000-0000-4000-8000-0000000000e5' where email = 'conseillere.test@example.test';
 
 -- --- Her slots ----------------------------------------------------------------------
@@ -134,8 +131,8 @@ select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-00000000000
   'P0001', 'not_a_student', 'a counselor account can''t book: not_a_student');
 
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000c4", "role": "authenticated"}', true);
-select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
-  'P0001', 'not_a_student', 'a counselor address stored but not linked yet, even with a class: not_a_student');
+select throws_ok($$ select public.book_slot(gen_random_uuid(), 'parcoursup', null, null, null, gen_random_uuid()) $$,
+  'P0001', 'slot_not_available', 'a counselor address not linked yet: still a student''s account (only the slot is refused)');
 
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000d4", "role": "authenticated"}', true);
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000007', 'parcoursup', null, null, null, gen_random_uuid()) $$,
