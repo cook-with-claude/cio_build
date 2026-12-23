@@ -4,6 +4,24 @@
 
 ---
 
+## 2026-12-24 · Night shift: what the students' screens read (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-hwcuww`
+
+**Plan:** STATUS task 3, « Next step ». Database only: no screen, no new library, nothing applied to `cio-dev`.
+- **`my_bookings()`**: the student's own bookings, with their effective status, and nobody else's. Active ones; refused or cancelled ones from today on, so the screen can say so while it matters.
+- **`list_bookable_slots()`**: tomorrow → today + 14 days. The open and free times (id, date, start, end) and, for each weekday, why it is closed if it is: `holiday` with its name, `closed`, `same_week`. Plus the times of the student's own booking, marked with its id. Never a word on protected, taken or closed times.
+  - No dates to send, unlike the design's `(from, to)`: the screens load the whole window at once (architecture 13), so there is nothing to check or misuse.
+  - A day closed only by the same-week rule still lists its free times: the student saw them this morning and sees them again tomorrow, and the note « Réservable demain avant 13h35 » needs them (`availability.js`). `book_slot` still refuses them.
+- **`list_days_off(from, to)`**: days off with their name, for both sides. Any week, not only the booking window as the design says: `demo-final` shows a holiday's name on every week, and the calendar is public.
+- **`save_my_timetable(weeks)`, `delete_my_timetable()`**: only the class / no class grid, for the current school year; anything else is refused (`timetable_invalid`).
+- **Not built, waiting for Nadim: which weeks are Q1 and which are Q2.** The date of one Q1 week of 2026-2027 isn't in the repo, and whether the alternation runs through the holidays is still to be asked to the school. Saving a timetable doesn't need it; « Compatible » does.
+- **Rules, enforced on the server (9):** the caller comes from the sign-in, never from the request (2); every time rule through `private.booking_block`, the one `book_slot` uses (4); no words can be saved in a timetable (2).
+- **Risks:** a read that says too much (a taken or protected time, another student's booking). Reads only, apart from the student's own timetable. A migration is permanent once applied: Codex #4 first.
+- **Proof:** database tests (`45_student_reads`: every caller, the exact fields returned, the days around the cutoff), each list compared with what `book_slot` accepts, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
+
+---
+
 ## 2026-12-23 · Session 41: Codex checkpoint #4 on the closure line
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-4gupqt` (PR #57)
