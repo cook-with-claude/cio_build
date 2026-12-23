@@ -4,6 +4,68 @@
 
 ---
 
+## 2026-12-23 · Session 41: Codex checkpoint #4 on the closure line
+
+**Who:** Nadim + Claude Code (local), branch `claude/project-thread-4gupqt` (PR #57)
+
+**Plan:** replay each of Codex's findings on the local database, fix the real ones in this step's migrations (on no hosted database), prove each new test bites. No screen changes. Nothing committed, pushed or merged before Nadim says so.
+- **B1 + B3 (one cause):** the import first settles the days already closed under the **old** calendar, as the timed job would, and only then changes the years. An incoming holiday never creates a list.
+- **B2:** each closure gets a number and remembers its days; calling one off leaves a day closed while another closure or a holiday covers it.
+- **B5 + S3:** the « look first » line gives back the exact line to run, with a code. Refused (`preview_changed`) if a meeting given in person appeared since, or if the dates differ. She can still read the meetings in person that the school cancelled.
+- **B4:** the import refuses to drop a school year that still has bookings; the year-end deletion (M4) goes up to the next year's first day, so no booking falls in between.
+- **S1, S2, S4, S5, S6, S8:** fixed here. **S7, S9:** written down for the calendar procedure and for M3.
+- **Risks:** more code in a line used under stress, so it must be simpler to use than before, not harder. Proof: the scenarios replayed, the full database tests, each protection removed in turn, then `security-privacy-auditor` and `code-reviewer`.
+
+**Done**
+- Codex's review saved, with notes per finding: `docs/reviews/2026-12-23-closure-line.md`. 5 blocking + 9 should-fix, all real; S7 and S9 written down for later, the rest fixed.
+- The line is now « look, then close »: `private.preview_closure` gives the exact line to run; closures are numbered and called off by number (`docs/runbook.md`).
+- `security-privacy-auditor` and `code-reviewer`: nothing blocking; their points fixed.
+- Nadim's two answers built: free times on days taken out of a school year are removed; closure names come from a fixed list.
+- Results: `npm run test:db` 1758/1758, Advisors exit 0, `npm test` 455/455, lint 0 errors, build OK. 31 protections removed in turn: a test turned red each time.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- Those two; and a second, short Codex pass on the fixes before merging PR #57.
+
+**Known issues / notes**
+- Nothing on `cio-dev`. The new check in « Send to cio-dev » has never run on GitHub.
+
+**Second Codex pass, same day** (`docs/reviews/2026-12-23-closure-line-second-pass.md`: 4 blocking + 6 should-fix, all real)
+- Fixed: one clock for the whole import; a school year's name can't change; no booking left outside every year; a closing line runs once; an import never cancels a meeting given in person; the send check is a tested script. The year-end deletion (M4) is corrected in the design only.
+- Nadim: the year-end deletion waits 7 days after the last day of school; PR #57 is merged once the reviewers and GitHub are green, with no third Codex pass.
+- Results: `npm run test:db` 1785/1785, Advisors exit 0, `npm test` 459/459, lint 0 errors, build OK; 11 more protections removed in turn, a test red each time.
+
+---
+
+## 2026-12-23 · Daytime cloud thread: a sudden school closure (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread (Nadim: "run the next task", in place of that night's shift), branch `claude/project-thread-4gupqt`
+
+**Plan:** STATUS task 3, « the closure line » (architecture 9, Q12). Database and generator only: no screen, no new library, nothing applied to `cio-dev`.
+- **The runbook line:** `select private.cancel_day('2027-01-20');` makes the day a day off (« Fermeture exceptionnelle », or a label of your own) and cancels what hasn't started on it. Run twice, it does nothing more. It answers how many appointments it cancelled.
+- **The same steps as her « Annuler les rendez-vous de la journée »**, written once: `private.clear_day`, used by both.
+- **A holiday that moves:** the generator (`npm run gen:reference`) sends each new day off through the same function, so the bookings on it are cancelled. Its « bookings exist » stop goes away. A day already gone by is only written down.
+- **Who cancelled:** a new value, `school`, next to `student` and `counselor`, so the student's screen never says the counselor cancelled when the school closed (rule 7).
+- **Not in this step:** the e-mails (M4, places marked), `list_days_off` and the students' reads (M2).
+- **Rules, enforced on the server (9):** only the database's owner can run it, no browser role (2); school days only (4); a session under way is never cut; a closed day keeps its times and its list.
+- **Risks:** it cancels for good (reopening the day doesn't bring appointments back), so a date gone by or a day that isn't a school day is refused or does nothing, and the runbook has a line to look first. A migration is permanent once applied: Codex #4 first.
+- **Proof:** database tests (`44_closure`, the generated sync test with an appointment on a new day off), races with two connections, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
+
+**Done**
+- `security-privacy-auditor` on the plan first: one blocking point (a closure on a day that is already a holiday must survive the holiday moving) and seven smaller ones, all taken in or written in the runbook.
+- Two migrations: `20261223100000_closure.sql` and the regenerated reference data (`20261223100001`, same calendar), applied nowhere but the local test database. What was built and why: `docs/architecture.md` 8.3. By hand: `docs/runbook.md`, « The school closes suddenly » and « The calendar changes ».
+- Her « Annuler les rendez-vous de la journée » now runs the same shared steps (`private.clear_day`); its tests pass unchanged.
+- Tests: `44_closure` (new, 72 checks), races 49 in `41_booking_races` (345 → 362), `10_reference_data_sync` (11 → 22). 33 sabotages (a check, a step or a lock removed): a test turned red each time.
+- Rehearsed on a copy of the database: Fitr moved from 10 to 11 March in the calendar, with an appointment on the 11th: cancelled, the 10th a school day again.
+- Reviews of the result. `code-reviewer`: one blocking point (two calendar files waiting, the second correcting the first: the first still cancels), written in the runbook since no code can see the next file. `security-privacy-auditor`: nothing blocking. Both found the lines too easy to misuse by hand. So: the answer names the weekday, the range is a first day and a number of days, and `private.reopen_day` calls a closure off without losing a holiday. Second look: a closed day no longer keeps the name of a holiday that has moved.
+- Results: `npm run test:db` 1710/1710, Advisors exit 0, `npm test` 455 (454 pass, 1 skipped = private Pronote PDF), lint 0 errors, build OK.
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- Like her whole-day button, **the closure line and a new holiday must not meet real students' bookings before the e-mails exist (M4)**.
+- New bells can't be loaded while times are open (`bell_grid_has_slots`): same as today, where every change was refused.
+
+---
+
 ## 2026-12-23 · Session 40: Codex checkpoint #4 on the rest of the counselor's actions
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-qq88lm` (PR #54)

@@ -39,7 +39,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 
 ## Data retention
 - **DECIDED (dossier technique, 2026-12-02):** bookings, topics, late-cancellation reasons, longer-appointment reasons (2026-12-18) and imported timetables are **deleted at the end of the school year**. Name, class and CPF address are kept for the school year. Deletion must happen by itself (rule 5: zero maintenance).
-- **DECIDED (2026-12-03, Nadim):** the end of the school year is the last day of the official calendar (`src/data/schoolCalendar.js`). The calendar of the next year (start, end, holidays, breaks) is added every year.
+- **DECIDED (2026-12-03, Nadim):** the end of the school year is the last day of the official calendar (`src/data/schoolCalendar.js`). The deletion runs 7 days after it (Nadim, 2026-12-23). The calendar of the next year (start, end, holidays, breaks) is added every year.
 - **DECIDED (2026-12-03, Nadim):** class and level must be right for each school year: a Seconde student is in Première the next September. In the pilot the student picks their class (see Sign-in and accounts), so it is chosen again each year; with IT's units, IT's yearly update carries it.
 
 ## Hosting and accounts

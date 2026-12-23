@@ -41,6 +41,10 @@ on:
         type: choice
         options: [preview, send, check]
         default: preview
+      several_calendars:
+        description: "Several calendar files: I looked at the new days off of EACH one (docs/runbook.md)"
+        type: boolean
+        default: false
   schedule:
     - cron: "41 6 * * 1" # Mondays 06:41 UTC (08:41 in Beirut in winter): the weekly check
 
@@ -104,6 +108,20 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
         run: npx supabase db push --linked --dry-run
+
+      # Each calendar file cancels the appointments on its new days off, even if
+      # the next file corrects it (Codex #4 S2). No migration can see the next.
+      # The box only answers « several »: a list that can't be read always stops.
+      - name: One calendar file at a time
+        if: env.MODE == 'send'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
+          SEVERAL: ${{ inputs.several_calendars && '--several-ok' || '' }}
+        run: |
+          # (Without --output-format, the CLI prints plain text here, which the check refuses.)
+          npx supabase db push --linked --dry-run --output-format json > waiting.txt || { cat waiting.txt; exit 1; }
+          node scripts/waiting-calendar-files.mjs waiting.txt $SEVERAL
 
       - name: Send the migrations to cio-dev
         if: env.MODE == 'send'
