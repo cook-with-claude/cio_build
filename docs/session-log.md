@@ -23,7 +23,7 @@
 **Done**
 - `security-privacy-auditor` on the plan first: nothing critical or high. Taken in: less in `my_bookings` (topics of past or cancelled bookings), the clock read before the bookings there, the caller checked on the locked profile in `save_my_timetable`, a timetable saved again always takes the new year and date, endless dates refused by `list_days_off`, « used » in the year-end design read from the timetable's school year.
 - One migration, `20261224000000_student_reads.sql`, applied nowhere but the local test database. What was built and why: `docs/architecture.md` 8.4.
-- Tests: `45_student_reads` (new, 91 checks), race 51 in `41_booking_races` (368 → 372), the list of callable functions in `21_access_rules`, one JS test that compares the days-off words with `dayOffLabel`. 45 protections removed in turn: a test turned red for 44. The last one (only the caller's **active** bookings mark a time as theirs) changes nothing: a cancelled booking holds no time any more. Kept as a second lock.
+- Tests: `45_student_reads` (new, 91 checks), race 51 in `41_booking_races` (368 → 372), the lists of functions in `21_access_rules` and `31_time_rules`, one JS test that compares the days-off words with `dayOffLabel`. 45 protections removed in turn: a test turned red for 44. The last one (only the caller's **active** bookings mark a time as theirs) changes nothing: a cancelled booking holds no time any more. Kept as a second lock.
 
 **Known issues / notes**
 - **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
