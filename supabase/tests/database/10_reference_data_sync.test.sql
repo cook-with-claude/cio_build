@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(21);
+select plan(22);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -116,14 +116,17 @@ begin
       update private.days_off t set label = off.label, school_year = off.school_year
        where t.day = off.day and t.source = 'calendar'
          and (t.label, t.school_year) is distinct from (off.label, off.school_year);
-      update private.days_off t set holiday = off.label
+      update private.days_off t
+         set holiday = off.label, label = case when t.label = t.holiday then off.label else t.label end
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
       raise notice '%', private.cancel_day(off.day, off.label, 'calendar');
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
-  update private.days_off t set holiday = null where t.holiday is not null and t.day <> all (listed);
+  update private.days_off t
+     set holiday = null, label = case when t.label = t.holiday then 'Fermeture exceptionnelle' else t.label end
+   where t.holiday is not null and t.day <> all (listed);
 
   delete from private.school_years
    where name not in ('2026-2027');
@@ -685,10 +688,16 @@ select is(
 );
 select is_empty($$ select 1 from public.slots where date = date '2027-06-15' $$, 'and its open time is gone');
 
--- A closure that remembers a holiday the calendar no longer has.
-update private.days_off set holiday = 'Fête déplacée' where day = date '2026-09-14';
+-- Two closures shown under a holiday's name: one the calendar no longer has, one
+-- it calls otherwise now.
+update private.days_off set label = 'Fête déplacée', holiday = 'Fête déplacée' where day = date '2026-09-14';
+update private.days_off set label = 'Ancien nom', source = 'closure', school_year = null, holiday = 'Ancien nom'
+ where day = date '2027-06-15';
 select pg_temp.import();
-select is((select concat_ws(' ', source, holiday) from private.days_off where day = date '2026-09-14'), 'closure', 'a holiday that moved away is forgotten, the closure stays');
+select is((select concat_ws(' / ', label, source, holiday) from private.days_off where day = date '2026-09-14'),
+  'Fermeture exceptionnelle / closure', 'a holiday that moved away: the closure stays, without its name');
+select is((select concat_ws(' / ', label, source, holiday) from private.days_off where day = date '2027-06-15'),
+  'Achoura' || ' / closure / ' || 'Achoura', 'a holiday renamed: the closure follows');
 
 select * from finish();
 rollback;

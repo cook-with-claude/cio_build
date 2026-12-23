@@ -108,14 +108,17 @@ begin
       update private.days_off t set label = off.label, school_year = off.school_year
        where t.day = off.day and t.source = 'calendar'
          and (t.label, t.school_year) is distinct from (off.label, off.school_year);
-      update private.days_off t set holiday = off.label
+      update private.days_off t
+         set holiday = off.label, label = case when t.label = t.holiday then off.label else t.label end
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
       raise notice '%', private.cancel_day(off.day, off.label, 'calendar');
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
-  update private.days_off t set holiday = null where t.holiday is not null and t.day <> all (listed);
+  update private.days_off t
+     set holiday = null, label = case when t.label = t.holiday then 'Fermeture exceptionnelle' else t.label end
+   where t.holiday is not null and t.day <> all (listed);
 
   delete from private.school_years
    where name not in ('2026-2027');

@@ -22,10 +22,10 @@
 - `security-privacy-auditor` on the plan first: one blocking point (a closure on a day that is already a holiday must survive the holiday moving) and seven smaller ones, all taken in or written in the runbook.
 - Two migrations: `20261223100000_closure.sql` and the regenerated reference data (`20261223100001`, same calendar), applied nowhere but the local test database. What was built and why: `docs/architecture.md` 8.3. By hand: `docs/runbook.md`, « The school closes suddenly » and « The calendar changes ».
 - Her « Annuler les rendez-vous de la journée » now runs the same shared steps (`private.clear_day`); its tests pass unchanged.
-- Tests: `44_closure` (new, 72 checks), races 49 in `41_booking_races` (345 → 362), `10_reference_data_sync` (11 → 21). 33 sabotages (a check, a step or a lock removed): a test turned red each time.
+- Tests: `44_closure` (new, 72 checks), races 49 in `41_booking_races` (345 → 362), `10_reference_data_sync` (11 → 22). 33 sabotages (a check, a step or a lock removed): a test turned red each time.
 - Rehearsed on a copy of the database: Fitr moved from 10 to 11 March in the calendar, with an appointment on the 11th: cancelled, the 10th a school day again.
-- Reviews of the result. `code-reviewer`: one blocking point (two calendar files waiting, the second correcting the first: the first still cancels), written in the runbook since no code can see the next file. `security-privacy-auditor`: nothing blocking. Both found the lines too easy to misuse by hand. So: the answer names the weekday, the range is a first day and a number of days, and `private.reopen_day` calls a closure off without losing a holiday.
-- Results: `npm run test:db` 1709/1709, Advisors exit 0, `npm test` 455 (454 pass, 1 skipped = private Pronote PDF), lint 0 errors, build OK.
+- Reviews of the result. `code-reviewer`: one blocking point (two calendar files waiting, the second correcting the first: the first still cancels), written in the runbook since no code can see the next file. `security-privacy-auditor`: nothing blocking. Both found the lines too easy to misuse by hand. So: the answer names the weekday, the range is a first day and a number of days, and `private.reopen_day` calls a closure off without losing a holiday. Second look: a closed day no longer keeps the name of a holiday that has moved.
+- Results: `npm run test:db` 1710/1710, Advisors exit 0, `npm test` 455 (454 pass, 1 skipped = private Pronote PDF), lint 0 errors, build OK.
 
 **Known issues / notes**
 - **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.

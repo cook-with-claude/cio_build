@@ -85,7 +85,7 @@ Both screens will show « Fermeture exceptionnelle » (or the holiday's own name
 select private.reopen_day(date '2027-01-20' + n - 1) from generate_series(1, 1) n;
 ```
 
-Each day answers `a school day again`, or `a holiday again (…)`. The counselor opens her times again; students can then book, **if the day's usual deadline (2 days before) hasn't passed**. After it, she can only give appointments herself (« Ajouter un rendez-vous »).
+Each day answers `a school day again`, `a holiday again (…)`, or, for a weekend or a day that wasn't closed, `no closure on that day, nothing done`. (`no longer a closure`: a day outside the school year.) The counselor opens her times again; students can then book, **if the day's usual deadline (2 days before) hasn't passed**. After it, she can only give appointments herself (« Ajouter un rendez-vous »).
 
 **Which days are closed?** `select * from private.days_off where source = 'closure' order by day;`
 
