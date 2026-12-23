@@ -27,6 +27,10 @@ The database keeps its own copy of the official calendar (`src/data/schoolCalend
 2. Commit both files. `npm test` (and CI) fails while they are out of date.
 3. The migration reaches `cio-dev` or production only when Nadim asks.
 
+**A new day off cancels the appointments already on it, for good** (`private.add_holiday`). Before applying one: `docs/runbook.md`, « The calendar changes ». The import is one statement, all or nothing. It refuses new bells while times are open (`bell_grid_has_slots`), and a shorter school year while appointments are left on the days taken out (`day_off_has_bookings`), dropping a school year while bookings would be left outside every year (`school_year_has_bookings`), and a new day off with a meeting given in person on it (`holiday_has_meetings`). A school year's name must be its two years.
+
+**Tests that name a date of the real calendar** (a holiday that moves can turn them red; check each against the official calendar, then change the date): `src/data/schoolCalendar.test.js` (Fitr, Adha), `test/rule-cases.json` (then `npm run gen:rule-cases`), `11_reference_data`, `41_booking_races` (it opens times from 8 March to 2 April and from 3 to 28 May 2027), `44_closure` (Saint Maron).
+
 A sudden closure added later (`source = 'closure'`) is never touched by a new import.
 
 ## Run the database tests on your PC

@@ -32,7 +32,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(345);
+select plan(368);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -56,6 +56,13 @@ begin
   if exists (select 1 from public.slots where date between '2027-03-08' and '2027-04-02' or date between '2027-05-03' and '2027-05-28')
      or exists (select 1 from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28') then
     raise exception '41_booking_races needs 8 March to 2 April and 3 to 28 May 2027 empty (slots and closed days), and won''t remove what it didn''t create: clear them, or run npm run db:reset';
+  end if;
+  -- Appointments too, even cancelled ones with no slot left, and closures: race 49
+  -- empties these days, and the end removes the closures (Codex #4 S1).
+  if exists (select 1 from public.bookings where date between '2027-05-03' and '2027-05-28')
+     or exists (select 1 from private.closures where day between '2027-05-03' and '2027-05-28')
+     or exists (select 1 from private.days_off where day between '2027-05-03' and '2027-05-28' and source = 'closure') then
+    raise exception '41_booking_races needs no appointment and no closure from 3 to 28 May 2027, and won''t remove what it didn''t create: clear them, or run npm run db:reset';
   end if;
   -- Her clicks and meetings are removed by their exact ids (Codex #4 S6).
   if exists (select 1 from private.grid_requests r where r.request_id in (select ('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 250) n))
@@ -220,7 +227,8 @@ create function pg_temp.cleanup_sql() returns text language sql as $f$
         or date in ('2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03')
         or date between '2027-03-08' and '2027-04-02'
         or date between '2027-05-03' and '2027-05-28';
-    delete from private.days_off where day = '2027-05-19' and source = 'closure' and label = 'Fermeture test';  -- race 47, if it went wrong
+    delete from private.days_off where day between '2027-05-03' and '2027-05-28' and source = 'closure' and holiday is null;  -- races 47 and 49 (checked above: none before)
+    delete from private.closures where day between '2027-05-03' and '2027-05-28';
     delete from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28';
     delete from private.grid_requests
      where request_id in (select ('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 250) n);
@@ -1644,6 +1652,86 @@ select pg_temp.exec('h1', 'commit');
 select is(pg_temp.result('d1'), 'ok', 'race 48: she goes first');
 select is(pg_temp.result('s62'), 'slot_not_available', 'race 48: then the booking gets its normal answer');
 
+-- --- 49. The school closes a day while someone acts on it (private.close_days) ----------------------------------------------------------
+
+select pg_temp.hang_up('{h1,d1,d2,w2,s60,s61,s62,s63,s64}');
+select pg_temp.exec('setup', $q$
+  delete from public.bookings where date between '2027-05-10' and '2027-05-28';
+  delete from public.slots where date between '2027-05-17' and '2027-05-28';
+  insert into public.slots (date, start_time, end_time, kind)
+  select d::date, t::time, t::time + interval '25 minutes', 'open'
+    from unnest(array['2027-05-18', '2027-05-19', '2027-05-20', '2027-05-21', '2027-05-24']) d, unnest(array['08:40', '10:05']) t
+$q$);
+select pg_temp.open('w3', null, '2027-05-10 10:00');
+create function pg_temp.closes(d date) returns text language sql as $f$
+  -- (The code is worked out before the line waits for any lock, as when someone looked first.)
+  select format('select string_agg(l, '' / '') from private.close_days(%1$L, 1, private.closure_code(%1$L, 1, ''Grève'', private.now_local()), ''Grève'') l', d)
+$f$;
+
+-- A student books while the line runs, both orders.
+select is(pg_temp.meet_up('s60', pg_temp.book('2027-05-18', '08:40'), 'w2', pg_temp.closes('2027-05-18')),
+  'ok:pending, waits, ok', 'race 49: a booking first: the closure waits for it');
+select is(pg_temp.of('2027-05-18', '08:40') || ' / ' || pg_temp.day('2027-05-18') || ' / ' || private.is_school_day('2027-05-18'),
+  'online cancelled by=school holds=0 / empty / false', 'race 49: then cancels it');
+select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-19'), 's60', pg_temp.book('2027-05-19', '08:40')),
+  'ok, waits, not_school_day', 'race 49: the closure first: the booking waits, then is refused');
+select is(pg_temp.of('2027-05-19', '08:40'), 'none', 'race 49: no appointment is left on that day');
+
+-- The line run twice at the same moment, on a day with an appointment.
+select pg_temp.send('s61', pg_temp.book('2027-05-20', '08:40'));
+select is(pg_temp.result('s61'), 'ok:pending', 'race 49: student 61 asks for Thursday 20');
+select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-20'), 'w3', pg_temp.closes('2027-05-20')),
+  'ok, waits, preview_changed', 'race 49: the same closure twice at once: the second waits, then is refused: the day is already closed');
+select is(pg_temp.of('2027-05-20', '08:40') || ' / ' || (select count(*) from private.days_off where day = '2027-05-20'),
+  'online cancelled by=school holds=0 / 1', 'race 49: one cancellation, one day off');
+
+-- She acts on the day meanwhile.
+select pg_temp.send('s62', pg_temp.book('2027-05-21', '08:40'));
+select is(pg_temp.result('s62'), 'ok:pending', 'race 49: student 62 asks for Friday 21');
+select is(pg_temp.meet_up('d1', pg_temp.her($$cancel_day('2027-05-21', #)$$, 200), 'w2', pg_temp.closes('2027-05-21'), 'rollback'),
+  'ok, waits, ok', 'race 49: she cancels the day, but her call fails: the closure waited');
+select is(pg_temp.of('2027-05-21', '08:40'), 'online cancelled by=school holds=0', 'race 49: and does it');
+select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-24'), 'd1', pg_temp.her($$set_cell('2027-05-24', '11:00', 'open', #)$$, 201), 'rollback'),
+  'ok, waits, ok', 'race 49: a closure given up: opening a time, which waited, goes on');
+select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-24'), 'd1', pg_temp.her($$set_cell('2027-05-24', '11:25', 'open', #)$$, 202)),
+  'ok, waits, not_school_day', 'race 49: a closure that goes through: it is refused');
+select is(pg_temp.day('2027-05-24'), 'empty', 'race 49: nothing is open on that day');
+
+-- A meeting in person recorded while the line runs: nobody had seen it (Codex #4 B5).
+select is(pg_temp.meet_up('d1', pg_temp.her($$add_in_person_booking('2027-05-27', '14:30', null, null, #)$$, 203), 'w2', pg_temp.closes('2027-05-27')),
+  'ok:confirmed, waits, preview_changed', 'race 49: a meeting in person first: the closure waits, then has to be looked at again');
+select ok(private.is_school_day('2027-05-27'), 'race 49: the day is still a school day');
+select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-27'), 'd1', pg_temp.her($$add_in_person_booking('2027-05-27', '14:30', null, null, #)$$, 204)),
+  'ok, waits, not_school_day', 'race 49: looked at again, the closure goes through: the next meeting is refused');
+
+-- A day that ends while the line waits: a wrong date by then, nothing is written.
+select pg_temp.open('w4', null, '2027-05-26 23:59:59.5');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-05-26'); end $d$ $q$);
+select pg_temp.send('w4', pg_temp.closes('2027-05-26'));
+select ok(pg_temp.is_waiting('w4', 'h1') and pg_temp.worker_now('w4') < '2027-05-27 00:00', 'race 49: half a second before midnight, closing the day waits');
+select pg_sleep(0.6);
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('w4'), 'day_past', 'race 49: after midnight, the day is over: day_past');
+select is_empty($$ select 1 from private.days_off where day = '2027-05-26' $$, 'race 49: and it isn''t a day off');
+
+-- --- 50. A calendar import that crosses a cutoff (Codex #4, second pass, B1) ------------------------------------------------
+
+-- Wednesday 26, half a second before 13:35: the import waits for Friday 28, which
+-- closes meanwhile. It decides with the hour it has once it goes on.
+select pg_temp.open('w5', null, '2027-05-26 13:34:59.5');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-05-28'); end $d$ $q$);
+select pg_temp.exec('w5', 'begin');
+select pg_temp.send('w5', $q$ select private.add_holiday('2027-05-28', 'Fête test', '2026-2027', private.settle_before_import()) $q$);
+select ok(pg_temp.is_waiting('w5', 'h1') and pg_temp.worker_now('w5') < '2027-05-26 13:35', 'race 50: just before the cutoff, the import waits for the day');
+select pg_sleep(0.6);
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('w5'), 'ok', 'race 50: then goes on, after the cutoff');
+select is((select t.r from extensions.dblink('w5', $q$ select to_char(closed_at at time zone 'Asia/Beirut', 'DD HH24:MI') from private.days_closed where day = '2027-05-28' $q$) as t(r text)),
+  '26 13:35', 'race 50: the day is recorded as closed, so it can''t reopen and its list goes out');
+select pg_temp.exec('w5', 'rollback');
+
 -- --- Clean up -------------------------------------------------------------------------------------
 
 select pg_temp.hang_up('{}');
@@ -1661,6 +1749,7 @@ select is_empty($$ select 1 from public.slots where id::text like 'a9000000-%'
                        or date in ('2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03')
                        or date between '2027-03-08' and '2027-04-02' or date between '2027-05-03' and '2027-05-28' $$, 'the fake slots are gone, those she opened included');
 select is_empty($$ select 1 from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28' $$, 'and the days she closed');
+select is_empty($$ select 1 from private.days_off where day between '2027-05-03' and '2027-05-28' and source = 'closure' union all select 1 from private.closures where day between '2027-05-03' and '2027-05-28' $$, 'and the school closures');
 select is_empty($$ select 1 from private.grid_requests where request_id::text in (select 'c9000000-0000-4000-8000-' || lpad(n::text, 12, '0') from generate_series(1, 250) n) $$, 'and her clicks');
 select is_empty($$ select 1 from public.bookings where student_id is null
                       and request_id::text in (select 'c9000000-0000-4000-8000-' || lpad(n::text, 12, '0') from generate_series(1, 250) n) $$, 'and the meetings she recorded');
