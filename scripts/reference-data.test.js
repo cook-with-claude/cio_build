@@ -213,8 +213,10 @@ test('the import changes everything or nothing, and never adds a day off by itse
   assert.equal(sql.match(/^do \$import\$$/gm).length, 1)
   assert.ok(sql.trimEnd().endsWith('$import$;'))
   assert.match(sql, /perform private\.lock_settings_alone\(\);[^]*merge into private\.school_years/)
-  // private.cancel_day cancels the appointments of a new day off.
-  assert.match(sql, /private\.cancel_day\(off\.day, off\.label, 'calendar'\)/)
+  // The closed days are settled before the calendar changes (Codex #4 B1, B3).
+  assert.match(sql, /private\.settle_before_import\(\);[^]*merge into private\.school_years/)
+  // private.add_holiday cancels the appointments of a new day off.
+  assert.match(sql, /private\.add_holiday\(off\.day, off\.label, off\.school_year\)/)
   assert.doesNotMatch(sql, /insert into private\.days_off/)
 })
 

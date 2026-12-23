@@ -64,7 +64,7 @@ function checkLabel(label, max, what) {
   if (typeof label !== 'string' || !label.trim()) throw new Error(`${what}: the label is empty`)
   if (label.length > max) throw new Error(`${what}: the label is longer than ${max} characters`)
   // No $ or \ (the generated SQL quotes labels inside $$ … $$), and nothing the
-  // database refuses (private.cancel_day checks the same). None belongs in a
+  // database refuses (private.add_holiday checks the same). None belongs in a
   // French label.
   if (/[$\\]/.test(label) || !isCleanText(label, max)) {
     throw new Error(`${what}: the label contains $, \\, an invisible character or a space at either end`)
@@ -205,7 +205,8 @@ const values = (rows, render) => rows.map((r) => `    (${render(r)})`).join(',\n
 //   - new bells while times are open from today on (bell_grid_has_slots);
 //   - a school year made shorter while appointments are left on the days taken
 //     out (day_off_has_bookings, private.calendar_guard): run the closure line on
-//     those days first (docs/runbook.md).
+//     those days first (docs/runbook.md);
+//   - a school year taken out while it still holds bookings (school_year_has_bookings).
 export function renderSyncSql({ schoolYears, daysOff, topics, slotStarts }) {
   const years = values(schoolYears, (y) =>
     `${sqlString(y.name)}, date ${sqlString(y.firstDay)}, date ${sqlString(y.lastDay)}, date ${sqlString(y.toussaintEnd)}`)
@@ -214,6 +215,7 @@ export function renderSyncSql({ schoolYears, daysOff, topics, slotStarts }) {
     `${sqlString(t.level)}, ${t.position}::smallint, ${sqlString(t.topic)}, ${sqlString(t.label)}`)
   const starts = values(slotStarts, (s) =>
     `${s.slotMinutes}::smallint, time ${sqlString(s.start)}, time ${sqlString(s.periodStart)}, time ${sqlString(s.periodEnd)}`)
+  const yearNames = schoolYears.map((y) => sqlString(y.name)).join(', ')
   return `do $import$
 declare
   off          record;
@@ -222,6 +224,8 @@ declare
 begin
   -- Nobody books, cancels or opens a time meanwhile.
   perform private.lock_settings_alone();
+  -- The days already closed for students, under the calendar they closed with.
+  perform private.settle_before_import();
 
   -- School years: add or update (stale years are removed after their days off).
   merge into private.school_years as t
@@ -234,9 +238,9 @@ ${years}
   when not matched then
     insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
 
-  -- Days off from the calendar. A new one goes through private.cancel_day, which
+  -- Days off from the calendar. A new one goes through private.add_holiday, which
   -- cancels the appointments on it. A closure on the same date stays one: it
-  -- only learns the holiday's name (private.reopen_day gives the holiday back).
+  -- only learns the holiday's name (private.reopen_closure gives the holiday back).
   for off in
     select s.day, s.label, s.school_year
       from (values
@@ -250,19 +254,36 @@ ${days}
        where t.day = off.day and t.source = 'calendar'
          and (t.label, t.school_year) is distinct from (off.label, off.school_year);
       update private.days_off t
-         set holiday = off.label, label = case when t.label = t.holiday then off.label else t.label end
+         set holiday = off.label, label = private.closure_label(t.day, off.label)
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      raise notice '%', private.cancel_day(off.day, off.label, 'calendar');
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year);
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
   update private.days_off t
-     set holiday = null, label = case when t.label = t.holiday then 'Fermeture exceptionnelle' else t.label end
+     set holiday = null, label = private.closure_label(t.day, null)
    where t.holiday is not null and t.day <> all (listed);
 
-  delete from private.school_years
-   where name not in (${schoolYears.map((y) => sqlString(y.name)).join(', ')});
+  -- A year taken out while it still holds bookings: the year-end deletion would
+  -- never find them. Those left after its end by a year made shorter count too, up
+  -- to the next year. (A year only renamed covers the same days.)
+  if exists (select 1 from public.bookings b
+               join private.school_years y on b.date >= y.first_day
+                and b.date < coalesce((select min(n.first_day) from private.school_years n
+                                        where n.name in (${yearNames}) and n.first_day >= y.first_day), 'infinity')
+              where y.name not in (${yearNames})
+                and not exists (select 1 from private.school_years k
+                                 where k.name in (${yearNames}) and b.date between k.first_day and k.last_day)) then
+    raise exception 'school_year_has_bookings';
+  end if;
+  delete from private.school_years where name not in (${yearNames});
+
+  -- Free times on days no longer in a school year: she opens them again herself if
+  -- the days come back (Nadim, 2026-12-23). Her protected time stays.
+  delete from public.slots s
+   where s.date >= private.now_local()::date and s.kind = 'open' and not private.is_school_day(s.date)
+     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
 
   -- Topics per level, in order.
   merge into private.topics as t
@@ -308,7 +329,7 @@ export function renderMigration(data) {
 -- Loads the official calendar, the topic lists and the bell grid into the
 -- private reference tables (docs/architecture.md section 5).
 
--- A new day off cancels the appointments on it, for good (private.cancel_day,
+-- A new day off cancels the appointments on it, for good (private.add_holiday,
 -- docs/architecture.md 8.3 and 9): look first (docs/runbook.md, « The calendar
 -- changes »).
 
@@ -345,6 +366,34 @@ export function renderSyncTest(data) {
   const bookedDay = aWeekdayOff(data)
   const openDay = schoolDays.findLast((day) => day < bookedDay)
   const slot = slotStarts[0]
+  // Other calendars the test imports: the first year ending the day before its last
+  // school day; the same year under another name, with one more holiday; the
+  // next year alone.
+  const lastSchoolDay = schoolDays.at(-1)
+  const first = schoolYears[0]
+  const shorterYear = {
+    ...data,
+    schoolYears: schoolYears.map((y) => (y === first ? { ...y, lastDay: schoolDays.at(-2) } : y)),
+    daysOff: daysOff.filter((d) => d.schoolYear !== first.name || d.day <= schoolDays.at(-2)),
+  }
+  const renamedYear = {
+    ...data,
+    schoolYears: schoolYears.map((y) => (y === first ? { ...y, name: '1999-2000' } : y)),
+    daysOff: [...daysOff, { day: lastSchoolDay, label: 'Fête test', schoolYear: first.name }]
+      .map((d) => (d.schoolYear === first.name ? { ...d, schoolYear: '1999-2000' } : d)),
+  }
+  const nextYearOnly = {
+    ...data,
+    schoolYears: [{ name: '2098-2099', firstDay: '2098-09-15', lastDay: '2099-06-30', toussaintEnd: '2098-11-02' }],
+    daysOff: [{ day: '2098-11-02', label: 'Fête test', schoolYear: '2098-2099' }],
+  }
+  const otherImport = (name, other) => `create function pg_temp.${name}() returns void language plpgsql as $f$
+begin
+  execute $sync$
+${renderSyncSql(other)}$sync$;
+end
+$f$;
+`
   const yearsQ = values(schoolYears, (y) =>
     `${sqlString(y.name)}, date ${sqlString(y.firstDay)}, date ${sqlString(y.lastDay)}, date ${sqlString(y.toussaintEnd)}`)
   const daysQ = values(daysOff, (d) => `date ${sqlString(d.day)}, ${sqlString(d.label)}, ${sqlString(d.schoolYear)}`)
@@ -387,7 +436,7 @@ ${startsQ} $$,
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(31);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -399,18 +448,20 @@ begin
 ${renderSyncSql(data)}$sync$;
 end
 $f$;
-
+${otherImport('short_import', shorterYear)}${otherImport('renamed_import', renamedYear)}${otherImport('next_year_import', nextYearOnly)}
 ${checks('after the migrations')}
 
 -- A sudden closure on a school day; another on a calendar day off (as if
 -- the closure came first); one calendar day changed by hand; one level's
 -- topics in reverse order; a slot start changed and another removed. Then
 -- the import runs again.
+insert into private.closures (closure, day, label, created_at)
+values (901, date ${sqlString(closureDay)}, null, now()), (902, date ${sqlString(removedDay)}, 'Grève', now());
 insert into private.days_off (day, label, source)
   values (date ${sqlString(closureDay)}, 'Fermeture exceptionnelle', 'closure');
 delete from private.days_off where day = date ${sqlString(removedDay)};
 insert into private.days_off (day, label, source)
-  values (date ${sqlString(removedDay)}, 'Fermeture exceptionnelle', 'closure');
+  values (date ${sqlString(removedDay)}, 'Grève', 'closure');
 update private.days_off set label = 'Changé à la main' where day = date ${sqlString(changedDay)};
 update private.topics set position = 100 - position where level = ${sqlString(topics[0].level)};
 update private.slot_starts set period_end = period_end + interval '5 minutes'
@@ -428,16 +479,14 @@ select is(
 );
 select is(
   (select label || ' / ' || source from private.days_off where day = date ${sqlString(removedDay)}),
-  'Fermeture exceptionnelle / closure',
-  'a second import keeps a closure on a date the calendar also lists'
+  'Grève / closure',
+  'a second import keeps a closure on a date the calendar also lists, with its own name'
 );
 select is(
-  private.reopen_day(date ${sqlString(removedDay)}),
-  to_char(date ${sqlString(removedDay)}, 'FMDay YYYY-MM-DD') || ': a holiday again (' || ${sqlString(daysOff.at(-1).label)} || ')',
-  'the import told that closure about the holiday: called off, the holiday is back'
+  (select holiday from private.days_off where day = date ${sqlString(removedDay)}),
+  ${sqlString(daysOff.at(-1).label)},
+  'and tells it about the holiday it covers'
 );
-select is((select source from private.days_off where day = date ${sqlString(removedDay)}), 'calendar', 'as a calendar day');
-update private.days_off set source = 'closure', school_year = null, holiday = label where day = date ${sqlString(removedDay)};
 select is(
   (select count(*)::int from private.days_off where source = 'closure'),
   2,
@@ -489,8 +538,9 @@ select is(
 );
 select is_empty($$ select 1 from public.slots where date = date ${sqlString(bookedDay)} $$, 'and its open time is gone');
 
--- Two closures shown under a holiday's name: one the calendar no longer has, one
--- it calls otherwise now.
+-- Two closures with no name of their own, shown under a holiday's: one the
+-- calendar no longer has, one it calls otherwise now.
+update private.closures set label = null where closure in (901, 902);
 update private.days_off set label = 'Fête déplacée', holiday = 'Fête déplacée' where day = date ${sqlString(closureDay)};
 update private.days_off set label = 'Ancien nom', source = 'closure', school_year = null, holiday = 'Ancien nom'
  where day = date ${sqlString(removedDay)};
@@ -499,6 +549,61 @@ select is((select concat_ws(' / ', label, source, holiday) from private.days_off
   'Fermeture exceptionnelle / closure', 'a holiday that moved away: the closure stays, without its name');
 select is((select concat_ws(' / ', label, source, holiday) from private.days_off where day = date ${sqlString(removedDay)}),
   ${sqlString(daysOff.at(-1).label)} || ' / closure / ' || ${sqlString(daysOff.at(-1).label)}, 'a holiday renamed: the closure follows');
+
+-- A name someone chose stays, even when the holiday had the same one (Codex #4 S4).
+update private.closures set label = 'Grève' where closure = 901;
+update private.days_off set label = 'Grève', holiday = 'Grève' where day = date ${sqlString(closureDay)};
+select pg_temp.import();
+select is((select concat_ws(' / ', label, source, holiday) from private.days_off where day = date ${sqlString(closureDay)}),
+  'Grève / closure', 'a name chosen for the closure stays when the holiday of the same name moves');
+
+-- Codex #4 B3: the whole calendar loaded on a day whose next days are holidays: no list is due for them.
+delete from private.days_closed;
+delete from public.slot_holds; delete from public.bookings; delete from public.slots;
+delete from private.closures; delete from private.days_off; delete from private.school_years;
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$ select (date ${sqlString(bookedDay)} - 2 + time '23:00') at time zone 'Asia/Beirut' $$;
+select pg_temp.import();
+select is_empty($$ select 1 from private.days_closed $$, 'a calendar loaded for the first time records no closed day');
+
+-- Codex #4 B1: the year ends earlier by mistake, just after a day's cutoff, then is put right.
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$ select (date ${sqlString(lastSchoolDay)} - 2 + time '23:00') at time zone 'Asia/Beirut' $$;
+insert into public.slots (date, start_time, end_time, kind)
+select date ${sqlString(lastSchoolDay)}, s.start_time, s.start_time + s.slot_minutes * interval '1 minute', case when s.n = 1 then 'open' else 'protected' end
+  from (select x.*, row_number() over (order by x.start_time) n from private.slot_starts x where x.slot_minutes = ${slot.slotMinutes}) s where s.n <= 2;
+select pg_temp.short_import();
+select is(private.is_school_day(date ${sqlString(lastSchoolDay)}), false, 'setup: the last school day is out of the year');
+select pg_temp.import();
+select is(
+  (select to_char(closed_at at time zone 'Asia/Beirut', 'YYYY-MM-DD HH24:MI') from private.days_closed where day = date ${sqlString(lastSchoolDay)}),
+  (select to_char(date ${sqlString(lastSchoolDay)} - 2 + cutoff_time, 'YYYY-MM-DD HH24:MI') from public.settings),
+  'the day closed before the mistake stays recorded as closed at its real hour');
+select is((select string_agg(kind, ',') from public.slots where date = date ${sqlString(lastSchoolDay)}), 'protected',
+  'her free time there is gone, her protected time stays');
+
+-- Codex #4 S5: the year renamed and a holiday added, in one import.
+select lives_ok('select pg_temp.renamed_import()', 'a year renamed with a new holiday in it');
+select is((select string_agg(distinct school_year, ',') from private.days_off where source = 'calendar' and day between date ${sqlString(schoolYears[0].firstDay)} and date ${sqlString(schoolYears[0].lastDay)}),
+  '1999-2000', 'every day off of that year follows its new name');
+
+-- Codex #4 B4: a year can't be taken out while it holds bookings.
+insert into public.bookings (source, date, start_time, end_time, status, cancelled_by, request_id)
+values ('in_person', date ${sqlString(schoolDays[0])}, time ${sqlString(slot.start)}, time ${sqlString(slot.start)} + interval '25 minutes', 'cancelled', 'counselor', gen_random_uuid());
+select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'a year that still holds bookings isn''t taken out');
+update private.school_years set last_day = date ${sqlString(schoolDays.at(-3))} where name = '1999-2000';
+update public.bookings set date = date ${sqlString(lastSchoolDay)};
+select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'nor one whose bookings were left after its end, when it was made shorter');
+delete from public.bookings;
+select lives_ok('select pg_temp.next_year_import()', 'once they are deleted, it can be');
 
 select * from finish();
 rollback;

@@ -4,6 +4,33 @@
 
 ---
 
+## 2026-12-23 · Session 41: Codex checkpoint #4 on the closure line
+
+**Who:** Nadim + Claude Code (local), branch `claude/project-thread-4gupqt` (PR #57)
+
+**Plan:** replay each of Codex's findings on the local database, fix the real ones in this step's migrations (on no hosted database), prove each new test bites. No screen changes. Nothing committed, pushed or merged before Nadim says so.
+- **B1 + B3 (one cause):** the import first settles the days already closed under the **old** calendar, as the timed job would, and only then changes the years. An incoming holiday never creates a list.
+- **B2:** each closure gets a number and remembers its days; calling one off leaves a day closed while another closure or a holiday covers it.
+- **B5 + S3:** the « look first » line gives back the exact line to run, with a code. Refused (`preview_changed`) if a meeting given in person appeared since, or if the dates differ. She can still read the meetings in person that the school cancelled.
+- **B4:** the import refuses to drop a school year that still has bookings; the year-end deletion (M4) goes up to the next year's first day, so no booking falls in between.
+- **S1, S2, S4, S5, S6, S8:** fixed here. **S7, S9:** written down for the calendar procedure and for M3.
+- **Risks:** more code in a line used under stress, so it must be simpler to use than before, not harder. Proof: the scenarios replayed, the full database tests, each protection removed in turn, then `security-privacy-auditor` and `code-reviewer`.
+
+**Done**
+- Codex's review saved, with notes per finding: `docs/reviews/2026-12-23-closure-line.md`. 5 blocking + 9 should-fix, all real; S7 and S9 written down for later, the rest fixed.
+- The line is now « look, then close »: `private.preview_closure` gives the exact line to run; closures are numbered and called off by number (`docs/runbook.md`).
+- `security-privacy-auditor` and `code-reviewer`: nothing blocking; their points fixed.
+- Nadim's two answers built: free times on days taken out of a school year are removed; closure names come from a fixed list.
+- Results: `npm run test:db` 1758/1758, Advisors exit 0, `npm test` 455/455, lint 0 errors, build OK. 31 protections removed in turn: a test turned red each time.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- Those two; and a second, short Codex pass on the fixes before merging PR #57.
+
+**Known issues / notes**
+- **PR #57 is not merged: it waits for the second Codex pass.** Nothing on `cio-dev`. The new check in « Send to cio-dev » has never run on GitHub.
+
+---
+
 ## 2026-12-23 · Daytime cloud thread: a sudden school closure (Codex checkpoint #4)
 
 **Who:** Claude Code cloud thread (Nadim: "run the next task", in place of that night's shift), branch `claude/project-thread-4gupqt`

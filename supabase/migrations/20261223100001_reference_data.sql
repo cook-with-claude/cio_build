@@ -4,7 +4,7 @@
 -- Loads the official calendar, the topic lists and the bell grid into the
 -- private reference tables (docs/architecture.md section 5).
 
--- A new day off cancels the appointments on it, for good (private.cancel_day,
+-- A new day off cancels the appointments on it, for good (private.add_holiday,
 -- docs/architecture.md 8.3 and 9): look first (docs/runbook.md, « The calendar
 -- changes »).
 
@@ -16,6 +16,8 @@ declare
 begin
   -- Nobody books, cancels or opens a time meanwhile.
   perform private.lock_settings_alone();
+  -- The days already closed for students, under the calendar they closed with.
+  perform private.settle_before_import();
 
   -- School years: add or update (stale years are removed after their days off).
   merge into private.school_years as t
@@ -28,9 +30,9 @@ begin
   when not matched then
     insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
 
-  -- Days off from the calendar. A new one goes through private.cancel_day, which
+  -- Days off from the calendar. A new one goes through private.add_holiday, which
   -- cancels the appointments on it. A closure on the same date stays one: it
-  -- only learns the holiday's name (private.reopen_day gives the holiday back).
+  -- only learns the holiday's name (private.reopen_closure gives the holiday back).
   for off in
     select s.day, s.label, s.school_year
       from (values
@@ -109,19 +111,36 @@ begin
        where t.day = off.day and t.source = 'calendar'
          and (t.label, t.school_year) is distinct from (off.label, off.school_year);
       update private.days_off t
-         set holiday = off.label, label = case when t.label = t.holiday then off.label else t.label end
+         set holiday = off.label, label = private.closure_label(t.day, off.label)
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      raise notice '%', private.cancel_day(off.day, off.label, 'calendar');
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year);
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
   update private.days_off t
-     set holiday = null, label = case when t.label = t.holiday then 'Fermeture exceptionnelle' else t.label end
+     set holiday = null, label = private.closure_label(t.day, null)
    where t.holiday is not null and t.day <> all (listed);
 
-  delete from private.school_years
-   where name not in ('2026-2027');
+  -- A year taken out while it still holds bookings: the year-end deletion would
+  -- never find them. Those left after its end by a year made shorter count too, up
+  -- to the next year. (A year only renamed covers the same days.)
+  if exists (select 1 from public.bookings b
+               join private.school_years y on b.date >= y.first_day
+                and b.date < coalesce((select min(n.first_day) from private.school_years n
+                                        where n.name in ('2026-2027') and n.first_day >= y.first_day), 'infinity')
+              where y.name not in ('2026-2027')
+                and not exists (select 1 from private.school_years k
+                                 where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
+    raise exception 'school_year_has_bookings';
+  end if;
+  delete from private.school_years where name not in ('2026-2027');
+
+  -- Free times on days no longer in a school year: she opens them again herself if
+  -- the days come back (Nadim, 2026-12-23). Her protected time stays.
+  delete from public.slots s
+   where s.date >= private.now_local()::date and s.kind = 'open' and not private.is_school_day(s.date)
+     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
 
   -- Topics per level, in order.
   merge into private.topics as t

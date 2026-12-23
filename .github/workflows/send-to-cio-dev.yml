@@ -41,6 +41,10 @@ on:
         type: choice
         options: [preview, send, check]
         default: preview
+      several_calendars:
+        description: "Several calendar files: I looked at the new days off of EACH one (docs/runbook.md)"
+        type: boolean
+        default: false
   schedule:
     - cron: "41 6 * * 1" # Mondays 06:41 UTC (08:41 in Beirut in winter): the weekly check
 
@@ -104,6 +108,27 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
         run: npx supabase db push --linked --dry-run
+
+      # Each calendar file cancels the appointments on its new days off, even if
+      # the next file corrects it (Codex #4 S2). No migration can see the next.
+      - name: One calendar file at a time
+        if: env.MODE == 'send' && !inputs.several_calendars
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CIO_DEV_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.CIO_DEV_DB_PASSWORD }}
+        run: |
+          npx supabase db push --linked --dry-run > waiting.txt 2>&1 || { cat waiting.txt; exit 1; }
+          if ! grep -qE '[0-9]{14}_[A-Za-z0-9_]+\.sql|up to date' waiting.txt; then
+            cat waiting.txt
+            echo "::error::Can't read the list of waiting files (did the Supabase CLI change?). Nothing was sent."
+            exit 1
+          fi
+          files=$(grep -oE '[0-9]{14}_reference_data\.sql' waiting.txt | sort -u || true)
+          if [ "$(printf '%s' "$files" | grep -c .)" -gt 1 ]; then
+            echo "$files"
+            echo "::error::Several calendar files are waiting. Each one cancels appointments, even if the next corrects it: docs/runbook.md, « The calendar changes »."
+            exit 1
+          fi
 
       - name: Send the migrations to cio-dev
         if: env.MODE == 'send'
