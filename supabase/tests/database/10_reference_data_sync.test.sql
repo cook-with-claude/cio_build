@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(31);
+select plan(37);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -21,11 +21,14 @@ declare
   off          record;
   listed       date[] := '{}';
   grid_changes int;
+  at_moment    timestamptz;  -- the import's one clock, read once its locks are held
+  today        date;
 begin
   -- Nobody books, cancels or opens a time meanwhile.
   perform private.lock_settings_alone();
   -- The days already closed for students, under the calendar they closed with.
-  perform private.settle_before_import();
+  at_moment := private.settle_before_import();
+  today := (at_moment at time zone 'Asia/Beirut')::date;
 
   -- School years: add or update (stale years are removed after their days off).
   merge into private.school_years as t
@@ -122,7 +125,7 @@ begin
          set holiday = off.label, label = private.closure_label(t.day, off.label)
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      raise notice '%', private.add_holiday(off.day, off.label, off.school_year);
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year, at_moment);
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
@@ -130,25 +133,22 @@ begin
      set holiday = null, label = private.closure_label(t.day, null)
    where t.holiday is not null and t.day <> all (listed);
 
-  -- A year taken out while it still holds bookings: the year-end deletion would
-  -- never find them. Those left after its end by a year made shorter count too, up
-  -- to the next year. (A year only renamed covers the same days.)
-  if exists (select 1 from public.bookings b
-               join private.school_years y on b.date >= y.first_day
-                and b.date < coalesce((select min(n.first_day) from private.school_years n
-                                        where n.name in ('2026-2027') and n.first_day >= y.first_day), 'infinity')
-              where y.name not in ('2026-2027')
-                and not exists (select 1 from private.school_years k
-                                 where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
+  -- A year taken out while bookings would be left outside every school year: its
+  -- own, or some left behind when its first or last day changed. The year-end
+  -- deletion would never find them.
+  if exists (select 1 from private.school_years y where y.name not in ('2026-2027'))
+     and exists (select 1 from public.bookings b
+                  where not exists (select 1 from private.school_years k
+                                     where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
     raise exception 'school_year_has_bookings';
   end if;
   delete from private.school_years where name not in ('2026-2027');
 
   -- Free times on days no longer in a school year: she opens them again herself if
   -- the days come back (Nadim, 2026-12-23). Her protected time stays.
-  delete from public.slots s
-   where s.date >= private.now_local()::date and s.kind = 'open' and not private.is_school_day(s.date)
-     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
+  perform private.remove_free_times(x.date)
+    from (select distinct s.date from public.slots s
+           where s.date >= today and not private.is_school_day(s.date)) x;
 
   -- Topics per level, in order.
   merge into private.topics as t
@@ -261,7 +261,7 @@ begin
     delete;
   get diagnostics grid_changes = row_count;
   -- Times already opened on the old bells would stay bookable across a new one.
-  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= private.now_local()::date) then
+  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= today) then
     raise exception 'bell_grid_has_slots';
   end if;
 end
@@ -277,11 +277,14 @@ declare
   off          record;
   listed       date[] := '{}';
   grid_changes int;
+  at_moment    timestamptz;  -- the import's one clock, read once its locks are held
+  today        date;
 begin
   -- Nobody books, cancels or opens a time meanwhile.
   perform private.lock_settings_alone();
   -- The days already closed for students, under the calendar they closed with.
-  perform private.settle_before_import();
+  at_moment := private.settle_before_import();
+  today := (at_moment at time zone 'Asia/Beirut')::date;
 
   -- School years: add or update (stale years are removed after their days off).
   merge into private.school_years as t
@@ -378,7 +381,7 @@ begin
          set holiday = off.label, label = private.closure_label(t.day, off.label)
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      raise notice '%', private.add_holiday(off.day, off.label, off.school_year);
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year, at_moment);
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
@@ -386,25 +389,22 @@ begin
      set holiday = null, label = private.closure_label(t.day, null)
    where t.holiday is not null and t.day <> all (listed);
 
-  -- A year taken out while it still holds bookings: the year-end deletion would
-  -- never find them. Those left after its end by a year made shorter count too, up
-  -- to the next year. (A year only renamed covers the same days.)
-  if exists (select 1 from public.bookings b
-               join private.school_years y on b.date >= y.first_day
-                and b.date < coalesce((select min(n.first_day) from private.school_years n
-                                        where n.name in ('2026-2027') and n.first_day >= y.first_day), 'infinity')
-              where y.name not in ('2026-2027')
-                and not exists (select 1 from private.school_years k
-                                 where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
+  -- A year taken out while bookings would be left outside every school year: its
+  -- own, or some left behind when its first or last day changed. The year-end
+  -- deletion would never find them.
+  if exists (select 1 from private.school_years y where y.name not in ('2026-2027'))
+     and exists (select 1 from public.bookings b
+                  where not exists (select 1 from private.school_years k
+                                     where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
     raise exception 'school_year_has_bookings';
   end if;
   delete from private.school_years where name not in ('2026-2027');
 
   -- Free times on days no longer in a school year: she opens them again herself if
   -- the days come back (Nadim, 2026-12-23). Her protected time stays.
-  delete from public.slots s
-   where s.date >= private.now_local()::date and s.kind = 'open' and not private.is_school_day(s.date)
-     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
+  perform private.remove_free_times(x.date)
+    from (select distinct s.date from public.slots s
+           where s.date >= today and not private.is_school_day(s.date)) x;
 
   -- Topics per level, in order.
   merge into private.topics as t
@@ -517,264 +517,7 @@ begin
     delete;
   get diagnostics grid_changes = row_count;
   -- Times already opened on the old bells would stay bookable across a new one.
-  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= private.now_local()::date) then
-    raise exception 'bell_grid_has_slots';
-  end if;
-end
-$import$;
-$sync$;
-end
-$f$;
-create function pg_temp.renamed_import() returns void language plpgsql as $f$
-begin
-  execute $sync$
-do $import$
-declare
-  off          record;
-  listed       date[] := '{}';
-  grid_changes int;
-begin
-  -- Nobody books, cancels or opens a time meanwhile.
-  perform private.lock_settings_alone();
-  -- The days already closed for students, under the calendar they closed with.
-  perform private.settle_before_import();
-
-  -- School years: add or update (stale years are removed after their days off).
-  merge into private.school_years as t
-  using (values
-    ('1999-2000', date '2026-09-14', date '2027-06-30', date '2026-11-01')
-  ) as s (name, first_day, last_day, toussaint_end)
-  on t.name = s.name
-  when matched and (t.first_day, t.last_day, t.toussaint_end) is distinct from (s.first_day, s.last_day, s.toussaint_end) then
-    update set first_day = s.first_day, last_day = s.last_day, toussaint_end = s.toussaint_end
-  when not matched then
-    insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
-
-  -- Days off from the calendar. A new one goes through private.add_holiday, which
-  -- cancels the appointments on it. A closure on the same date stays one: it
-  -- only learns the holiday's name (private.reopen_closure gives the holiday back).
-  for off in
-    select s.day, s.label, s.school_year
-      from (values
-    (date '2026-10-24', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-10-25', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-10-26', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-10-27', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-10-28', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-10-29', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-10-30', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-10-31', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-11-01', 'Vacances de mi-trimestre', '1999-2000'),
-    (date '2026-11-22', 'Fête de l’Indépendance', '1999-2000'),
-    (date '2026-12-19', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-20', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-21', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-22', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-23', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-24', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-25', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-26', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-27', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-28', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-29', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-30', 'Vacances de Noël', '1999-2000'),
-    (date '2026-12-31', 'Vacances de Noël', '1999-2000'),
-    (date '2027-01-01', 'Vacances de Noël', '1999-2000'),
-    (date '2027-01-02', 'Vacances de Noël', '1999-2000'),
-    (date '2027-01-03', 'Vacances de Noël', '1999-2000'),
-    (date '2027-01-06', 'Noël arménien', '1999-2000'),
-    (date '2027-02-09', 'Saint Maron', '1999-2000'),
-    (date '2027-02-13', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-14', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-15', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-16', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-17', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-18', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-19', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-20', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-02-21', 'Vacances d’hiver', '1999-2000'),
-    (date '2027-03-09', 'Fête des professeurs', '1999-2000'),
-    (date '2027-03-10', 'Fitr', '1999-2000'),
-    (date '2027-03-25', 'Annonciation', '1999-2000'),
-    (date '2027-03-26', 'Vendredi saint', '1999-2000'),
-    (date '2027-03-29', 'Lundi de Pâques', '1999-2000'),
-    (date '2027-04-10', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-11', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-12', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-13', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-14', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-15', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-16', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-17', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-18', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-19', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-20', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-21', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-22', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-23', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-24', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-25', 'Vacances de printemps', '1999-2000'),
-    (date '2027-04-30', 'Vendredi saint orthodoxe', '1999-2000'),
-    (date '2027-05-01', 'Fête du Travail', '1999-2000'),
-    (date '2027-05-03', 'Lundi de Pâques orthodoxe', '1999-2000'),
-    (date '2027-05-16', 'Adha', '1999-2000'),
-    (date '2027-05-17', 'Adha', '1999-2000'),
-    (date '2027-05-25', 'Fête de la Résistance et de la Libération', '1999-2000'),
-    (date '2027-06-06', 'Hégire', '1999-2000'),
-    (date '2027-06-15', 'Achoura', '1999-2000'),
-    (date '2027-06-30', 'Fête test', '1999-2000')
-      ) as s (day, label, school_year)
-     order by s.day
-  loop
-    listed := listed || off.day;
-    if exists (select 1 from private.days_off t where t.day = off.day) then
-      update private.days_off t set label = off.label, school_year = off.school_year
-       where t.day = off.day and t.source = 'calendar'
-         and (t.label, t.school_year) is distinct from (off.label, off.school_year);
-      update private.days_off t
-         set holiday = off.label, label = private.closure_label(t.day, off.label)
-       where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
-    else
-      raise notice '%', private.add_holiday(off.day, off.label, off.school_year);
-    end if;
-  end loop;
-  delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
-  update private.days_off t
-     set holiday = null, label = private.closure_label(t.day, null)
-   where t.holiday is not null and t.day <> all (listed);
-
-  -- A year taken out while it still holds bookings: the year-end deletion would
-  -- never find them. Those left after its end by a year made shorter count too, up
-  -- to the next year. (A year only renamed covers the same days.)
-  if exists (select 1 from public.bookings b
-               join private.school_years y on b.date >= y.first_day
-                and b.date < coalesce((select min(n.first_day) from private.school_years n
-                                        where n.name in ('1999-2000') and n.first_day >= y.first_day), 'infinity')
-              where y.name not in ('1999-2000')
-                and not exists (select 1 from private.school_years k
-                                 where k.name in ('1999-2000') and b.date between k.first_day and k.last_day)) then
-    raise exception 'school_year_has_bookings';
-  end if;
-  delete from private.school_years where name not in ('1999-2000');
-
-  -- Free times on days no longer in a school year: she opens them again herself if
-  -- the days come back (Nadim, 2026-12-23). Her protected time stays.
-  delete from public.slots s
-   where s.date >= private.now_local()::date and s.kind = 'open' and not private.is_school_day(s.date)
-     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
-
-  -- Topics per level, in order.
-  merge into private.topics as t
-  using (values
-    ('terminale', 1::smallint, 'parcoursup', 'Parcoursup'),
-    ('terminale', 2::smallint, 'ucas', 'UCAS'),
-    ('terminale', 3::smallint, 'common-app', 'Common App'),
-    ('terminale', 4::smallint, 'aub', 'AUB'),
-    ('terminale', 5::smallint, 'aub-early', 'AUB early admission'),
-    ('terminale', 6::smallint, 'sat', 'SAT'),
-    ('terminale', 7::smallint, 'etranger', 'Études à l’étranger'),
-    ('terminale', 8::smallint, 'metiers', 'Métiers'),
-    ('terminale', 9::smallint, 'autre', 'Autre'),
-    ('premiere', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
-    ('premiere', 2::smallint, 'sat', 'SAT'),
-    ('premiere', 3::smallint, 'etranger', 'Études à l’étranger'),
-    ('premiere', 4::smallint, 'specialites', 'Choix de spécialités'),
-    ('premiere', 5::smallint, 'metiers', 'Métiers'),
-    ('premiere', 6::smallint, 'autre', 'Autre'),
-    ('seconde', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
-    ('seconde', 2::smallint, 'etranger', 'Études à l’étranger'),
-    ('seconde', 3::smallint, 'specialites', 'Choix de spécialités'),
-    ('seconde', 4::smallint, 'metiers', 'Métiers'),
-    ('seconde', 5::smallint, 'autre', 'Autre')
-  ) as s (level, position, topic, label)
-  on t.level = s.level and t.topic = s.topic
-  when matched and (t.position, t.label) is distinct from (s.position, s.label) then
-    update set position = s.position, label = s.label
-  when not matched by target then
-    insert (level, position, topic, label) values (s.level, s.position, s.topic, s.label)
-  when not matched by source then
-    delete;
-
-  -- Slot start times for each length, with their bell period.
-  merge into private.slot_starts as t
-  using (values
-    (15::smallint, time '07:45', time '07:45', time '08:40'),
-    (15::smallint, time '08:00', time '07:45', time '08:40'),
-    (15::smallint, time '08:15', time '07:45', time '08:40'),
-    (15::smallint, time '08:40', time '08:40', time '09:35'),
-    (15::smallint, time '08:55', time '08:40', time '09:35'),
-    (15::smallint, time '09:10', time '08:40', time '09:35'),
-    (15::smallint, time '09:35', time '09:35', time '10:05'),
-    (15::smallint, time '09:50', time '09:35', time '10:05'),
-    (15::smallint, time '10:05', time '10:05', time '11:00'),
-    (15::smallint, time '10:20', time '10:05', time '11:00'),
-    (15::smallint, time '10:35', time '10:05', time '11:00'),
-    (15::smallint, time '11:00', time '11:00', time '11:55'),
-    (15::smallint, time '11:15', time '11:00', time '11:55'),
-    (15::smallint, time '11:30', time '11:00', time '11:55'),
-    (15::smallint, time '12:25', time '12:25', time '12:50'),
-    (15::smallint, time '12:50', time '12:50', time '13:35'),
-    (15::smallint, time '13:05', time '12:50', time '13:35'),
-    (15::smallint, time '13:20', time '12:50', time '13:35'),
-    (15::smallint, time '13:35', time '13:35', time '14:30'),
-    (15::smallint, time '13:50', time '13:35', time '14:30'),
-    (15::smallint, time '14:05', time '13:35', time '14:30'),
-    (15::smallint, time '14:30', time '14:30', time '15:00'),
-    (15::smallint, time '14:45', time '14:30', time '15:00'),
-    (20::smallint, time '07:45', time '07:45', time '08:40'),
-    (20::smallint, time '08:05', time '07:45', time '08:40'),
-    (20::smallint, time '08:40', time '08:40', time '09:35'),
-    (20::smallint, time '09:00', time '08:40', time '09:35'),
-    (20::smallint, time '09:35', time '09:35', time '10:05'),
-    (20::smallint, time '10:05', time '10:05', time '11:00'),
-    (20::smallint, time '10:25', time '10:05', time '11:00'),
-    (20::smallint, time '11:00', time '11:00', time '11:55'),
-    (20::smallint, time '11:20', time '11:00', time '11:55'),
-    (20::smallint, time '12:25', time '12:25', time '12:50'),
-    (20::smallint, time '12:50', time '12:50', time '13:35'),
-    (20::smallint, time '13:10', time '12:50', time '13:35'),
-    (20::smallint, time '13:35', time '13:35', time '14:30'),
-    (20::smallint, time '13:55', time '13:35', time '14:30'),
-    (20::smallint, time '14:30', time '14:30', time '15:00'),
-    (25::smallint, time '07:45', time '07:45', time '08:40'),
-    (25::smallint, time '08:10', time '07:45', time '08:40'),
-    (25::smallint, time '08:40', time '08:40', time '09:35'),
-    (25::smallint, time '09:05', time '08:40', time '09:35'),
-    (25::smallint, time '09:35', time '09:35', time '10:05'),
-    (25::smallint, time '10:05', time '10:05', time '11:00'),
-    (25::smallint, time '10:30', time '10:05', time '11:00'),
-    (25::smallint, time '11:00', time '11:00', time '11:55'),
-    (25::smallint, time '11:25', time '11:00', time '11:55'),
-    (25::smallint, time '12:25', time '12:25', time '12:50'),
-    (25::smallint, time '12:50', time '12:50', time '13:35'),
-    (25::smallint, time '13:35', time '13:35', time '14:30'),
-    (25::smallint, time '14:00', time '13:35', time '14:30'),
-    (25::smallint, time '14:30', time '14:30', time '15:00'),
-    (30::smallint, time '07:45', time '07:45', time '08:40'),
-    (30::smallint, time '08:40', time '08:40', time '09:35'),
-    (30::smallint, time '09:35', time '09:35', time '10:05'),
-    (30::smallint, time '10:05', time '10:05', time '11:00'),
-    (30::smallint, time '11:00', time '11:00', time '11:55'),
-    (30::smallint, time '12:50', time '12:50', time '13:35'),
-    (30::smallint, time '13:35', time '13:35', time '14:30'),
-    (30::smallint, time '14:30', time '14:30', time '15:00'),
-    (45::smallint, time '07:45', time '07:45', time '08:40'),
-    (45::smallint, time '08:40', time '08:40', time '09:35'),
-    (45::smallint, time '10:05', time '10:05', time '11:00'),
-    (45::smallint, time '11:00', time '11:00', time '11:55'),
-    (45::smallint, time '12:50', time '12:50', time '13:35'),
-    (45::smallint, time '13:35', time '13:35', time '14:30')
-  ) as s (slot_minutes, start_time, period_start, period_end)
-  on t.slot_minutes = s.slot_minutes and t.start_time = s.start_time
-  when matched and (t.period_start, t.period_end) is distinct from (s.period_start, s.period_end) then
-    update set period_start = s.period_start, period_end = s.period_end
-  when not matched by target then
-    insert (slot_minutes, start_time, period_start, period_end) values (s.slot_minutes, s.start_time, s.period_start, s.period_end)
-  when not matched by source then
-    delete;
-  get diagnostics grid_changes = row_count;
-  -- Times already opened on the old bells would stay bookable across a new one.
-  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= private.now_local()::date) then
+  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= today) then
     raise exception 'bell_grid_has_slots';
   end if;
 end
@@ -790,11 +533,14 @@ declare
   off          record;
   listed       date[] := '{}';
   grid_changes int;
+  at_moment    timestamptz;  -- the import's one clock, read once its locks are held
+  today        date;
 begin
   -- Nobody books, cancels or opens a time meanwhile.
   perform private.lock_settings_alone();
   -- The days already closed for students, under the calendar they closed with.
-  perform private.settle_before_import();
+  at_moment := private.settle_before_import();
+  today := (at_moment at time zone 'Asia/Beirut')::date;
 
   -- School years: add or update (stale years are removed after their days off).
   merge into private.school_years as t
@@ -826,7 +572,7 @@ begin
          set holiday = off.label, label = private.closure_label(t.day, off.label)
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      raise notice '%', private.add_holiday(off.day, off.label, off.school_year);
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year, at_moment);
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
@@ -834,25 +580,22 @@ begin
      set holiday = null, label = private.closure_label(t.day, null)
    where t.holiday is not null and t.day <> all (listed);
 
-  -- A year taken out while it still holds bookings: the year-end deletion would
-  -- never find them. Those left after its end by a year made shorter count too, up
-  -- to the next year. (A year only renamed covers the same days.)
-  if exists (select 1 from public.bookings b
-               join private.school_years y on b.date >= y.first_day
-                and b.date < coalesce((select min(n.first_day) from private.school_years n
-                                        where n.name in ('2098-2099') and n.first_day >= y.first_day), 'infinity')
-              where y.name not in ('2098-2099')
-                and not exists (select 1 from private.school_years k
-                                 where k.name in ('2098-2099') and b.date between k.first_day and k.last_day)) then
+  -- A year taken out while bookings would be left outside every school year: its
+  -- own, or some left behind when its first or last day changed. The year-end
+  -- deletion would never find them.
+  if exists (select 1 from private.school_years y where y.name not in ('2098-2099'))
+     and exists (select 1 from public.bookings b
+                  where not exists (select 1 from private.school_years k
+                                     where k.name in ('2098-2099') and b.date between k.first_day and k.last_day)) then
     raise exception 'school_year_has_bookings';
   end if;
   delete from private.school_years where name not in ('2098-2099');
 
   -- Free times on days no longer in a school year: she opens them again herself if
   -- the days come back (Nadim, 2026-12-23). Her protected time stays.
-  delete from public.slots s
-   where s.date >= private.now_local()::date and s.kind = 'open' and not private.is_school_day(s.date)
-     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
+  perform private.remove_free_times(x.date)
+    from (select distinct s.date from public.slots s
+           where s.date >= today and not private.is_school_day(s.date)) x;
 
   -- Topics per level, in order.
   merge into private.topics as t
@@ -965,7 +708,7 @@ begin
     delete;
   get diagnostics grid_changes = row_count;
   -- Times already opened on the old bells would stay bookable across a new one.
-  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= private.now_local()::date) then
+  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= today) then
     raise exception 'bell_grid_has_slots';
   end if;
 end
@@ -1375,6 +1118,7 @@ language sql
 volatile
 set search_path = ''
 as $$ select (date '2027-06-14' - 1 + time '10:00') at time zone 'Asia/Beirut' $$;
+delete from private.closures where day = date '2027-06-15';
 delete from private.days_off where day = date '2027-06-15';
 with s as (
   insert into public.slots (date, start_time, end_time, kind)
@@ -1387,17 +1131,12 @@ b as (
 insert into public.slot_holds (slot_id, booking_id, position) select b.slot_id, b.id, 1 from b;
 select is(private.is_school_day(date '2027-06-15'), true, 'setup: a school day with a meeting on it');
 
--- New bells while a time is open (2027-06-14): refused, and nothing is changed.
-insert into public.slots (date, start_time, end_time, kind)
-values (date '2027-06-14', time '07:45', time '07:45' + interval '15 minutes', 'open');
-update private.slot_starts set period_end = period_end + interval '5 minutes'
- where slot_minutes = 15 and start_time = time '07:45';
-select throws_ok('select pg_temp.import()', 'P0001', 'bell_grid_has_slots', 'new bells are refused while a time is open');
-select is((select status from public.bookings where date = date '2027-06-15'), 'confirmed', 'and nothing else was imported');
-update private.slot_starts set period_end = period_end - interval '5 minutes'
- where slot_minutes = 15 and start_time = time '07:45';
-
-select lives_ok('select pg_temp.import()', 'the import accepts a new day off with a meeting on it');
+select throws_ok('select pg_temp.import()', 'P0001', 'holiday_has_meetings', 'a new day off with a meeting given in person on it: refused');
+select is((select status from public.bookings where date = date '2027-06-15'), 'confirmed', 'and the meeting stays');
+select isnt((select max(l) from private.close_days(date '2027-06-15', 1, private.closure_code(date '2027-06-15', 1, null, private.now_local())) l), null, 'the day closed by hand first');
+select lives_ok('select pg_temp.import()', 'then the import goes through');
+select is((select holiday from private.days_off where day = date '2027-06-15'), 'Achoura', 'and the closure learns the holiday''s name');
+select isnt((select max(l) from private.reopen_closure((select closure from private.closures where day = date '2027-06-15')) l), null, 'the closure can be called off');
 select is(
   (select concat_ws(' ', b.status, b.cancelled_by, (select count(*) from public.slot_holds h where h.booking_id = b.id))
      from public.bookings b where b.date = date '2027-06-15'),
@@ -1407,9 +1146,20 @@ select is(
 select is(
   (select source from private.days_off where day = date '2027-06-15'),
   'calendar',
-  'the day is off again'
+  'the day is an ordinary holiday'
 );
 select is_empty($$ select 1 from public.slots where date = date '2027-06-15' $$, 'and its open time is gone');
+
+-- New bells while a time is open (2027-06-14): refused, and nothing is changed.
+insert into public.slots (date, start_time, end_time, kind)
+values (date '2027-06-14', time '07:45', time '07:45' + interval '15 minutes', 'open');
+update private.slot_starts set period_end = period_end + interval '5 minutes'
+ where slot_minutes = 15 and start_time = time '07:45';
+update private.days_off set label = 'Changé à la main' where day = date '2026-10-24';
+select throws_ok('select pg_temp.import()', 'P0001', 'bell_grid_has_slots', 'new bells are refused while a time is open');
+select is((select label from private.days_off where day = date '2026-10-24'), 'Changé à la main', 'and nothing else was imported');
+update private.slot_starts set period_end = period_end - interval '5 minutes'
+ where slot_minutes = 15 and start_time = time '07:45';
 
 -- Two closures with no name of their own, shown under a holiday's: one the
 -- calendar no longer has, one it calls otherwise now.
@@ -1452,7 +1202,10 @@ set search_path = ''
 as $$ select (date '2027-06-30' - 2 + time '23:00') at time zone 'Asia/Beirut' $$;
 insert into public.slots (date, start_time, end_time, kind)
 select date '2027-06-30', s.start_time, s.start_time + s.slot_minutes * interval '1 minute', case when s.n = 1 then 'open' else 'protected' end
-  from (select x.*, row_number() over (order by x.start_time) n from private.slot_starts x where x.slot_minutes = 15) s where s.n <= 2;
+  from (select x.*, row_number() over (order by x.start_time) n from private.slot_starts x where x.slot_minutes = 15) s where s.n <= 3;
+-- (The third: protected before a meeting that was cancelled since; it shows as open.)
+update public.slots s set kind = 'open', before_meeting = 'protected'
+ where s.date = date '2027-06-30' and s.start_time = (select max(x.start_time) from public.slots x where x.date = s.date);
 select pg_temp.short_import();
 select is(private.is_school_day(date '2027-06-30'), false, 'setup: the last school day is out of the year');
 select pg_temp.import();
@@ -1460,19 +1213,21 @@ select is(
   (select to_char(closed_at at time zone 'Asia/Beirut', 'YYYY-MM-DD HH24:MI') from private.days_closed where day = date '2027-06-30'),
   (select to_char(date '2027-06-30' - 2 + cutoff_time, 'YYYY-MM-DD HH24:MI') from public.settings),
   'the day closed before the mistake stays recorded as closed at its real hour');
-select is((select string_agg(kind, ',') from public.slots where date = date '2027-06-30'), 'protected',
+select is((select string_agg(kind, ',') from public.slots where date = date '2027-06-30'), 'protected,protected',
   'her free time there is gone, her protected time stays');
 
--- Codex #4 S5: the year renamed and a holiday added, in one import.
-select lives_ok('select pg_temp.renamed_import()', 'a year renamed with a new holiday in it');
-select is((select string_agg(distinct school_year, ',') from private.days_off where source = 'calendar' and day between date '2026-09-14' and date '2027-06-30'),
-  '1999-2000', 'every day off of that year follows its new name');
+-- Second pass, B2: a year can't be called anything else than its two years.
+select throws_ok($$ update private.school_years set name = '1999-2000' $$, '23514', null, 'a school year can''t be renamed');
+select throws_ok($$ update private.school_years set last_day = last_day + interval '1 year',
+  name = extract(year from first_day)::int || '-' || extract(year from last_day)::int + 1 where name = '2026-2027' $$, '23514', null, 'nor last two years, even with the name to match');
 
 -- Codex #4 B4: a year can't be taken out while it holds bookings.
 insert into public.bookings (source, date, start_time, end_time, status, cancelled_by, request_id)
 values ('in_person', date '2026-09-14', time '07:45', time '07:45' + interval '25 minutes', 'cancelled', 'counselor', gen_random_uuid());
 select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'a year that still holds bookings isn''t taken out');
-update private.school_years set last_day = date '2027-06-28' where name = '1999-2000';
+update private.school_years set first_day = first_day + 1 where name = '2026-2027';
+select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'nor one whose bookings were left before its start, when it was made to start later');
+update private.school_years set last_day = date '2027-06-28' where name = '2026-2027';
 update public.bookings set date = date '2027-06-30';
 select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'nor one whose bookings were left after its end, when it was made shorter');
 delete from public.bookings;

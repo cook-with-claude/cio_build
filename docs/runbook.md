@@ -56,8 +56,8 @@ Two lines, look then close: the days become days off, their appointments are can
    select private.preview_closure('2027-01-20', 1);
    ```
 
-   One line per day, e.g. `Wednesday 2027-01-20: will close, appointments to cancel: 3 (given in person: 1)`. Check the **weekday** and the **number of days**.
-2. **Close:** the last line of the answer starts with `To close, run:`. Copy what follows it, paste it alone in the editor, run it. It only works for exactly what you looked at, and only that day.
+   One line per day, e.g. `Wednesday 2027-01-20: will close, appointments to cancel: 3 (given in person: 1), free times to remove: 5`. Check the **weekday** and the **number of days**.
+2. **Close:** the last line of the answer starts with `To close, run:`. Copy what follows it, paste it alone in the editor, run it. It works once, that day only, and for the same dates, name and meetings in person you looked at. (Students may have booked or cancelled online meanwhile: the number cancelled can differ a little.) **Several separate dates?** Look and close them one at a time: each closure cancels the lines given before it. **No such line in the answer?** There is no school day in those dates: check them.
 
    Success: one line per day, e.g. `Wednesday 2027-01-20: closed, appointments cancelled: 3`, then `Closure number 4. To call it off: …`. **Note that number.** On the day itself, a session that has already started isn't cut.
 3. **Some were given in person?** The app has no address for those students: tell the counselor, who still has them in her list, marked as cancelled (once her live screens exist, M3).
@@ -70,7 +70,7 @@ Both screens will show « Fermeture exceptionnelle » (or the holiday's own name
 | `already closed` | Another closure covers it already: nothing to cancel. It stays closed until both are called off |
 | `a holiday (Saint Maron), now a closure too` | Nobody had an appointment. The day now stays closed even if the holiday moves |
 | `not a school day` | A weekend, or outside the school year. **Check the date.** In summer, before the new year's calendar is in: do it again once it is |
-| Error `preview_changed` | Not what you looked at: another date, another number of days, another day, or a meeting in person added or started since. **Nothing was done.** Look again |
+| Error `preview_changed` | Not what you looked at: another date, another number of days, another day, a meeting in person added or started since, another closure made since, or a line that was already run. **Nothing was done.** Look again: `already closed` means it worked the first time |
 | Error `day_past` | The first day is gone by: check it, the year too. Nothing was done |
 | Error `label_invalid` | The name isn't one of the three above (check the accents) |
 | Error `bad_request` | No date, or not between 1 and 60 days |
@@ -81,19 +81,23 @@ Both screens will show « Fermeture exceptionnelle » (or the holiday's own name
 select private.reopen_closure(4);
 ```
 
-Each day answers `a school day again`, `a holiday again (…)`, `still closed (closure 3)` when another closure covers it, or `gone by, left as it is`. The counselor opens her times again; students can then book, **if the day's usual deadline (2 days before) hasn't passed**. After it, she can only give appointments herself (« Ajouter un rendez-vous »).
+First check which days that number covers: `select * from private.closures where closure = 4;`. **Number lost?** See the last line of this section.
+
+Each day answers `a school day again`, `a holiday again (…)`, `still closed (closure 3)` when another closure covers it, `gone by, left as it is`, or `no longer a closure` (a day that is no longer in the school year: it stays without school). `No closure number 4, nothing done`: a wrong number, or already called off. The counselor opens her times again; students can then book, **if the day's usual deadline (2 days before) hasn't passed**. After it, she can only give appointments herself (« Ajouter un rendez-vous »).
 
 **Which days are closed, and by which number?** `select * from private.closures order by day, closure;`
 
 ## The calendar changes (a holiday moves, a new school year)
 
 1. Change `src/data/schoolCalendar.js`, run `npm run gen:reference`, commit, pull request, merge (`supabase/README.md`, which also lists the tests that name a date: a holiday that moves turns some red, on purpose).
-2. **Before it is sent to a project with real bookings: look first**, with the first step of the section above, on each new day off (only look: the calendar does the closing). **A wrong date in the calendar cancels appointments for good**, and never before the e-mails exist (M4).
-   **Several calendar files waiting to be sent?** (« Send to cio-dev », `preview`, lists them: `…_reference_data.sql`.) They run one after the other, so **a mistake corrected in a later file still cancels the appointments of the wrong day**. So « Send to cio-dev » refuses to send two at once: tick « Several calendar files » only after looking at the new days of **each** file. If a wrong day has appointments, don't send: ask for the wrong file to be taken out first (possible only while no project has received it).
+2. **Before it is sent to a project with real bookings: look first**, with the first step of the section above, on each new day off (only look: the calendar does the closing). **A wrong date in the calendar cancels appointments for good, and removes the counselor's free times** (a day with no appointment has some too): check each new day off against the school's official calendar. Never before the e-mails exist (M4).
+   **Several calendar files waiting to be sent?** (« Send to cio-dev », `preview`, lists them: `…_reference_data.sql`.) They run one after the other, so **a mistake corrected in a later file still cancels the appointments of the wrong day**. So « Send to cio-dev » refuses to send two at once: tick « Several calendar files » only after looking at the new days of **each** file. **If a file holds a wrong day, don't send it,** even if that day has no appointment: ask for the file to be taken out first (possible only while no project has received it).
+   **A wrong day was already sent?** Correct the calendar and send that too: the day is a school day again. What was cancelled doesn't come back: tell the counselor which day, so she opens her times again and sees those students.
 3. Send it. If it is refused, that file changed nothing at all:
+   - `holiday_has_meetings` (the day is next to it): a meeting given in person is on that new day off, and the app can't tell that student. Close that day with the section above, tell the counselor, then send again. The day then counts as a closure too: call it off (`private.reopen_closure`, with its number) and it is an ordinary holiday.
    - `day_off_has_bookings`: the school year now ends earlier (or starts later), and appointments are left on the days taken out. Run the closure line on those days, then send again.
    If the school year gets shorter, the counselor's free times on the days taken out are removed (her protected time stays). If those days come back later, she opens them again.
-   - `school_year_has_bookings`: the new calendar no longer has a school year whose bookings are still there. Keep that year in the file until its year-end deletion has run.
+   - `school_year_has_bookings`: a school year was taken out of the calendar while bookings (cancelled ones included) would be left outside every year. Keep that year in the file until its year-end deletion has run.
    - `bell_grid_has_slots`: the bells changed while times are open. Ask for a developer: new bells go in during the summer, once the old times are gone.
 
 ## Sign-in: once per project (cio-dev, later production)

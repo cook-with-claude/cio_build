@@ -27,7 +27,12 @@
 - Those two; and a second, short Codex pass on the fixes before merging PR #57.
 
 **Known issues / notes**
-- **PR #57 is not merged: it waits for the second Codex pass.** Nothing on `cio-dev`. The new check in « Send to cio-dev » has never run on GitHub.
+- Nothing on `cio-dev`. The new check in « Send to cio-dev » has never run on GitHub.
+
+**Second Codex pass, same day** (`docs/reviews/2026-12-23-closure-line-second-pass.md`: 4 blocking + 6 should-fix, all real)
+- Fixed: one clock for the whole import; a school year's name can't change; no booking left outside every year; a closing line runs once; an import never cancels a meeting given in person; the send check is a tested script. The year-end deletion (M4) is corrected in the design only.
+- Nadim: the year-end deletion waits 7 days after the last day of school; PR #57 is merged once the reviewers and GitHub are green, with no third Codex pass.
+- Results: `npm run test:db` 1785/1785, Advisors exit 0, `npm test` 459/459, lint 0 errors, build OK; 11 more protections removed in turn, a test red each time.
 
 ---
 

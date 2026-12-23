@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(108);
+select plan(126);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -136,7 +136,7 @@ update private.counselors set user_id = '00000000-0000-4000-8000-0000000000e5' w
 
 select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role', 'authenticator', 'supabase_auth_admin']) r,
                  unnest(array['private.preview_closure(date,int,text)', 'private.close_days(date,int,text,text)', 'private.clear_day(date,text,timestamptz)',
-                              'private.reopen_closure(bigint)', 'private.add_holiday(date,text,text)', 'private.settle_before_import()']) f
+                              'private.reopen_closure(bigint)', 'private.add_holiday(date,text,text,timestamptz)', 'private.settle_before_import()', 'private.remove_free_times(date)']) f
             where has_function_privilege(r, f, 'execute')), 0, 'no browser or API role can run the closure line');
 set local role authenticated;
 select pg_temp.sign_in('e5');
@@ -162,9 +162,9 @@ select is(pg_temp.call(q), e, 'the line, ' || what || ': ' || e)
     ('looking at last year', 'day_past', $$ select private.preview_closure('2026-01-14') $$),
     ('not looked at first', 'preview_changed', $$ select private.close_days('2027-01-14', 1, null) $$),
     ('a code that isn''t the right one', 'preview_changed', $$ select private.close_days('2027-01-14', 1, 'x') $$),
-    ('a holiday with no name', 'label_invalid', $$ select private.add_holiday('2027-01-14', null, '2026-2027') $$),
-    ('a holiday outside its school year', 'no_school_year', $$ select private.add_holiday('2027-08-15', 'Assomption', '2026-2027') $$),
-    ('a holiday in a year that isn''t there', 'no_school_year', $$ select private.add_holiday('2027-01-14', 'Fête', '2027-2028') $$),
+    ('a holiday with no name', 'label_invalid', $$ select private.add_holiday('2027-01-14', null, '2026-2027', private.now_moment()) $$),
+    ('a holiday outside its school year', 'no_school_year', $$ select private.add_holiday('2027-08-15', 'Assomption', '2026-2027', private.now_moment()) $$),
+    ('a holiday in a year that isn''t there', 'no_school_year', $$ select private.add_holiday('2027-01-14', 'Fête', '2027-2028', private.now_moment()) $$),
     ('a Saturday', 'Saturday 2027-01-16: not a school day, nothing to do', $$ select private.preview_closure('2027-01-16') $$),
     ('a Saturday inside a break', 'Saturday 2027-02-13: not a school day, nothing to do', $$ select private.preview_closure('2027-02-13') $$),
     ('a day in the summer', 'Wednesday 2027-07-14: not a school day, nothing to do', $$ select private.preview_closure('2027-07-14') $$)) x (what, e, q);
@@ -191,7 +191,7 @@ select is(pg_temp.call($$ select (public.add_in_person_booking('2027-01-14', '13
 select is(pg_temp.call($$ select (public.add_in_person_booking('2027-01-14', '14:30', null, null, 'c4000000-0000-4000-8000-000000000002')) ->> 'status' $$), 'confirmed', 'setup: one on a protected time');
 reset role;
 create temporary table before_look as select * from public.bookings;
-select is(split_part(pg_temp.look('2027-01-14'), E'\n', 1), 'Thursday 2027-01-14: will close, appointments to cancel: 4 (given in person: 2)', 'look first: what would be cancelled, and how many were given in person');
+select is(split_part(pg_temp.look('2027-01-14'), E'\n', 1), 'Thursday 2027-01-14: will close, appointments to cancel: 4 (given in person: 2), free times to remove: 3', 'look first: what would be cancelled, and how many were given in person');
 select is((select count(*)::int from public.bookings b join before_look l on l = b) || ' ' || pg_temp.off('2027-01-14'), '7 none', 'looking changes nothing');
 select is(pg_temp.close('2027-01-14'), 'Thursday 2027-01-14: closed, appointments cancelled: 4', 'the school closes on Thursday: 4 appointments are cancelled');
 set local role authenticated;
@@ -327,15 +327,22 @@ select is(pg_temp.off('2027-02-09'), 'Saint Maron / calendar / 2026-2027', 'as t
 select pg_temp.reset();
 select pg_temp.slots('2027-01-14', 'open', '08:40', '09:05');
 select pg_temp.fixture('10', '2027-01-14', '08:40', 'confirmed');
-select is(pg_temp.call($$ select private.add_holiday('2027-01-14', 'Fête test', '2026-2027') $$), 'Thursday 2027-01-14: a holiday, appointments cancelled: 1', 'a new holiday cancels the appointments on it');
+select is(pg_temp.call($$ select private.add_holiday('2027-01-14', 'Fête test', '2026-2027', private.now_moment()) $$), 'Thursday 2027-01-14: a holiday, appointments cancelled: 1', 'a new holiday cancels the appointments on it');
 select is(pg_temp.off('2027-01-14') || ' / ' || pg_temp.bk('10') || ' / ' || pg_temp.grid('2027-01-14'),
   'Fête test / calendar / 2026-2027 / cancelled 08:40-09:05 holds=0 by=school / empty', 'in its school year, the same way');
-select is(pg_temp.call($$ select private.add_holiday('2027-01-16', 'Fête test', '2026-2027') $$) || ' / ' || pg_temp.off('2027-01-16'),
+select is(pg_temp.call($$ select private.add_holiday('2027-01-16', 'Fête test', '2026-2027', private.now_moment()) $$) || ' / ' || pg_temp.off('2027-01-16'),
   'Saturday 2027-01-16: a holiday, appointments cancelled: 0 / Fête test / calendar / 2026-2027', 'a break covers its weekends');
+-- A meeting given in person: the import never cancels it (Codex #4, second pass, S2).
+select pg_temp.slots('2027-01-19', 'open', '08:40');
+set local role authenticated;
+select is(pg_temp.call($$ select (public.add_in_person_booking('2027-01-19', '08:40', null, null, 'c4000000-0000-4000-8000-000000000011')) ->> 'status' $$), 'confirmed', 'setup: a meeting in person');
+reset role;
+select is(pg_temp.call($$ select private.add_holiday('2027-01-19', 'Fête test', '2026-2027', private.now_moment()) $$), 'holiday_has_meetings [detail]', 'a holiday on a meeting given in person: refused, with the day');
+select is(pg_temp.off('2027-01-19') || ' ' || (select status from public.bookings where date = '2027-01-19'), 'none confirmed', 'and nothing is done');
 -- A day gone by (the calendar corrected late, or loaded on a new database): only written down.
 select pg_temp.slots('2027-01-08', 'open', '08:40', '09:05');
 select pg_temp.fixture('11', '2027-01-08', '08:40', 'confirmed');
-select is(pg_temp.call($$ select private.add_holiday('2027-01-08', 'Fête test', '2026-2027') $$), 'Friday 2027-01-08: a holiday, appointments cancelled: 0', 'a holiday already gone by is accepted');
+select is(pg_temp.call($$ select private.add_holiday('2027-01-08', 'Fête test', '2026-2027', private.now_moment()) $$), 'Friday 2027-01-08: a holiday, appointments cancelled: 0', 'a holiday already gone by is accepted');
 select is(pg_temp.bk('11') || ' / ' || pg_temp.grid('2027-01-08') || ' / ' || pg_temp.closures(), 'confirmed 08:40-09:05 holds=1 / 08:40 open, 09:05 open / none',
   'its appointments stay as they were, and it isn''t recorded as closed: no list for a day gone by');
 delete from private.days_off where label = 'Fête test';
@@ -393,13 +400,36 @@ select set_config('test.line', pg_temp.line('2027-01-20'), true);
 update public.bookings set status = 'confirmed' where id = 'b2000000-0000-4000-8000-000000000011';
 select is(split_part(pg_temp.call('select ' || current_setting('test.line')), E'\n', 1), 'Wednesday 2027-01-20: closed, appointments cancelled: 3', 'an online appointment that changed meanwhile doesn''t stop it');
 
+-- A line runs once (Codex #4, second pass, S1). Closed, called off, a time opened
+-- and booked again: the first line, run once more the same day, is refused.
+select pg_temp.reset();
+select set_config('test.line', pg_temp.line('2027-01-20'), true);
+select is(split_part(pg_temp.call('select ' || current_setting('test.line')), E'\n', 1), 'Wednesday 2027-01-20: closed, appointments cancelled: 0', 'a line run once');
+select is(pg_temp.reopen('2027-01-20'), 'Wednesday 2027-01-20: a school day again', 'its closure called off');
+select pg_temp.slots('2027-01-20', 'open', '08:40');
+select pg_temp.fixture('10', '2027-01-20', '08:40', 'confirmed');
+select is(pg_temp.call('select ' || current_setting('test.line')), 'preview_changed', 'the same line again: refused');
+select is(pg_temp.bk('10'), 'confirmed 08:40-09:05 holds=1', 'and the new appointment stays');
+-- On a day already closed for something else.
+select is(pg_temp.close('2027-01-21', 'Grève'), 'Thursday 2027-01-21: closed, appointments cancelled: 0', 'a day closed');
+select set_config('test.line', pg_temp.line('2027-01-21', 1, 'Intempéries'), true);
+select is(split_part(pg_temp.call('select ' || current_setting('test.line')), E'\n', 1), 'Thursday 2027-01-21: already closed', 'closed for a second reason');
+select is(pg_temp.call('select ' || current_setting('test.line')), 'preview_changed', 'that line twice: refused');
+select is((select count(*)::int from private.closures where day = '2027-01-21'), 2, 'so two closures, not three');
+
+-- A time protected before a cancelled meeting shows as open, but isn't a free time to remove.
+select pg_temp.reset();
+select pg_temp.slots('2027-01-20', 'open', '08:40', '10:05');
+update public.slots set before_meeting = 'protected' where date = '2027-01-20' and start_time = '10:05';
+select is(split_part(pg_temp.look('2027-01-20'), E'\n', 1), 'Wednesday 2027-01-20: will close, appointments to cancel: 0, free times to remove: 1', 'protected time isn''t counted as a free time to remove');
+
 -- A session already started isn't announced as cancelled.
 select pg_temp.reset();
 select pg_temp.slots('2027-01-14', 'open', '08:40', '10:05');
 select pg_temp.fixture('10', '2027-01-14', '08:40', 'confirmed');
 select pg_temp.fixture('11', '2027-01-14', '10:05', 'confirmed');
 select pg_temp.at('2027-01-14 08:55');
-select is(split_part(pg_temp.look('2027-01-14'), E'\n', 1), 'Thursday 2027-01-14: will close, appointments to cancel: 1', 'looking at 08:55: only the appointment still to come is counted');
+select is(split_part(pg_temp.look('2027-01-14'), E'\n', 1), 'Thursday 2027-01-14: will close, appointments to cancel: 1, free times to remove: 0', 'looking at 08:55: only the appointment still to come is counted');
 
 -- --- Called off after the cutoff (Codex #4 S6) ----------------------------------------------------------------------
 
@@ -421,11 +451,39 @@ select is(pg_temp.call($$ select public.book_slot(current_setting('test.slot')::
 select pg_temp.sign_in('e5');
 reset role;
 select matches(pg_temp.closures(), 'Wed 13 closed Mon 11 13:35 list Mon 11 13:40', 'and its list keeps its hour');
--- Closed and called off before any cutoff, her hour moved meanwhile: the hour in force (Nadim, Q3).
+-- Closed before any cutoff, her hour moved while it is closed, then called off: the hour in force (Nadim, Q3).
 select pg_temp.reset();
+update public.settings set cutoff_time = '13:35';
 select is(pg_temp.close('2027-01-14'), 'Thursday 2027-01-14: closed, appointments cancelled: 0', 'closed well before its cutoff');
-select is(pg_temp.reopen('2027-01-14') || ' ' || private.is_locked('2027-01-14', '2027-01-12 17:59', '18:00') || ' ' || private.is_locked('2027-01-14', '2027-01-12 18:00', '18:00'),
-  'Thursday 2027-01-14: a school day again false true', 'called off: it follows the hour in force');
+select pg_temp.at('2027-01-12 13:40');  -- (13:35 has passed)
+set local role authenticated;
+select is(pg_temp.call($$ select public.update_settings(gen_random_uuid(), null, '18:00', null) $$), 'done', 'her hour becomes 18:00 while the day is closed');
+reset role;
+select is(pg_temp.reopen('2027-01-14'), 'Thursday 2027-01-14: a school day again', 'then the closure is called off');
+select pg_temp.slots('2027-01-14', 'open', '08:40');
+select set_config('test.slot', (select id::text from public.slots where date = '2027-01-14'), true);
+set local role authenticated;
+select pg_temp.sign_in('20');
+select is(pg_temp.call($$ select (public.book_slot(current_setting('test.slot')::uuid, 'sat', null, null, null, gen_random_uuid())) ->> 'status' $$), 'pending', 'it follows the hour in force: open until 18:00');
+select pg_temp.sign_in('e5');
+reset role;
+
+-- A closed day taken out of the school year, then called off: still not a school day.
+select pg_temp.reset();
+select pg_temp.at('2027-06-14 10:00');
+select is(pg_temp.close('2027-06-17'), 'Thursday 2027-06-17: closed, appointments cancelled: 0', 'a day closed in June');
+update private.school_years set last_day = '2027-06-16' where name = '2026-2027';
+select is(pg_temp.reopen('2027-06-17') || ' ' || private.is_school_day('2027-06-17'), 'Thursday 2027-06-17: no longer a closure false', 'called off once the year ends before it: not a school day');
+set local session_replication_role = replica;
+insert into public.slots (id, date, start_time, end_time, kind) values ('a4000000-0000-4000-8000-000000000002', '2027-06-17', '08:40', '09:05', 'open');
+set local session_replication_role = origin;
+set local role authenticated;
+select is(pg_temp.call($$ select public.set_cell('2027-06-17', '10:05', 'open', gen_random_uuid()) $$), 'not_school_day', 'she can''t open a time');
+select pg_temp.sign_in('20');
+select is(pg_temp.call($$ select public.book_slot('a4000000-0000-4000-8000-000000000002', 'sat', null, null, null, gen_random_uuid()) $$), 'not_school_day', 'and nobody can book');
+select pg_temp.sign_in('e5');
+reset role;
+update private.school_years set last_day = '2027-06-30' where name = '2026-2027';
 update public.settings set cutoff_time = '13:35';
 
 -- --- New bells: the copy leaves out the times that no longer exist (Codex #4 S8) ------------------------------------------

@@ -13,11 +13,14 @@ declare
   off          record;
   listed       date[] := '{}';
   grid_changes int;
+  at_moment    timestamptz;  -- the import's one clock, read once its locks are held
+  today        date;
 begin
   -- Nobody books, cancels or opens a time meanwhile.
   perform private.lock_settings_alone();
   -- The days already closed for students, under the calendar they closed with.
-  perform private.settle_before_import();
+  at_moment := private.settle_before_import();
+  today := (at_moment at time zone 'Asia/Beirut')::date;
 
   -- School years: add or update (stale years are removed after their days off).
   merge into private.school_years as t
@@ -114,7 +117,7 @@ begin
          set holiday = off.label, label = private.closure_label(t.day, off.label)
        where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      raise notice '%', private.add_holiday(off.day, off.label, off.school_year);
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year, at_moment);
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
@@ -122,25 +125,22 @@ begin
      set holiday = null, label = private.closure_label(t.day, null)
    where t.holiday is not null and t.day <> all (listed);
 
-  -- A year taken out while it still holds bookings: the year-end deletion would
-  -- never find them. Those left after its end by a year made shorter count too, up
-  -- to the next year. (A year only renamed covers the same days.)
-  if exists (select 1 from public.bookings b
-               join private.school_years y on b.date >= y.first_day
-                and b.date < coalesce((select min(n.first_day) from private.school_years n
-                                        where n.name in ('2026-2027') and n.first_day >= y.first_day), 'infinity')
-              where y.name not in ('2026-2027')
-                and not exists (select 1 from private.school_years k
-                                 where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
+  -- A year taken out while bookings would be left outside every school year: its
+  -- own, or some left behind when its first or last day changed. The year-end
+  -- deletion would never find them.
+  if exists (select 1 from private.school_years y where y.name not in ('2026-2027'))
+     and exists (select 1 from public.bookings b
+                  where not exists (select 1 from private.school_years k
+                                     where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
     raise exception 'school_year_has_bookings';
   end if;
   delete from private.school_years where name not in ('2026-2027');
 
   -- Free times on days no longer in a school year: she opens them again herself if
   -- the days come back (Nadim, 2026-12-23). Her protected time stays.
-  delete from public.slots s
-   where s.date >= private.now_local()::date and s.kind = 'open' and not private.is_school_day(s.date)
-     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
+  perform private.remove_free_times(x.date)
+    from (select distinct s.date from public.slots s
+           where s.date >= today and not private.is_school_day(s.date)) x;
 
   -- Topics per level, in order.
   merge into private.topics as t
@@ -253,7 +253,7 @@ begin
     delete;
   get diagnostics grid_changes = row_count;
   -- Times already opened on the old bells would stay bookable across a new one.
-  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= private.now_local()::date) then
+  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= today) then
     raise exception 'bell_grid_has_slots';
   end if;
 end

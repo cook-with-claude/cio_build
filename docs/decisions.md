@@ -8,6 +8,10 @@ Nadim's answers to the questions of `docs/reviews/2026-12-23-closure-line.md`:
 - **The name of a closure comes from a fixed list** (Q3): « Fermeture exceptionnelle », « Grève », « Intempéries ». Students read it, so nobody can type a person's name or a private reason.
 - **A second, short Codex pass on the fixes before PR #57 is merged:** they changed much of the code Codex had read.
 
+After that second pass (`docs/reviews/2026-12-23-closure-line-second-pass.md`):
+- **The year-end deletion waits 7 days after the last day of school,** so a mistake in the calendar can be corrected before every account and booking is erased. The data stays one week longer.
+- **PR #57 is merged once the reviewers and GitHub's checks are green,** with no third Codex pass.
+
 ## 2026-12-23: Codex checkpoint #4 answers (the rest of the counselor's actions)
 Nadim's answers to the questions of `docs/reviews/2026-12-23-counselor-day-and-settings.md`:
 - **« Copier la semaine précédente » into an empty week is an exact copy: it keeps the copied week's slot length** (Q1), even if she has changed « Durée d'un créneau » since. As in the demo. Her settings will say so (M3).

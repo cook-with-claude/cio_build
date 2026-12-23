@@ -32,7 +32,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(365);
+select plan(368);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -1714,6 +1714,23 @@ select pg_sleep(0.6);
 select pg_temp.exec('h1', 'commit');
 select is(pg_temp.result('w4'), 'day_past', 'race 49: after midnight, the day is over: day_past');
 select is_empty($$ select 1 from private.days_off where day = '2027-05-26' $$, 'race 49: and it isn''t a day off');
+
+-- --- 50. A calendar import that crosses a cutoff (Codex #4, second pass, B1) ------------------------------------------------
+
+-- Wednesday 26, half a second before 13:35: the import waits for Friday 28, which
+-- closes meanwhile. It decides with the hour it has once it goes on.
+select pg_temp.open('w5', null, '2027-05-26 13:34:59.5');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-05-28'); end $d$ $q$);
+select pg_temp.exec('w5', 'begin');
+select pg_temp.send('w5', $q$ select private.add_holiday('2027-05-28', 'Fête test', '2026-2027', private.settle_before_import()) $q$);
+select ok(pg_temp.is_waiting('w5', 'h1') and pg_temp.worker_now('w5') < '2027-05-26 13:35', 'race 50: just before the cutoff, the import waits for the day');
+select pg_sleep(0.6);
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('w5'), 'ok', 'race 50: then goes on, after the cutoff');
+select is((select t.r from extensions.dblink('w5', $q$ select to_char(closed_at at time zone 'Asia/Beirut', 'DD HH24:MI') from private.days_closed where day = '2027-05-28' $q$) as t(r text)),
+  '26 13:35', 'race 50: the day is recorded as closed, so it can''t reopen and its list goes out');
+select pg_temp.exec('w5', 'rollback');
 
 -- --- Clean up -------------------------------------------------------------------------------------
 

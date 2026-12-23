@@ -201,6 +201,12 @@ test('a label with a quote reaches the SQL doubled, never closing the string', (
   assert.ok(sql.includes("'Fermeture''); drop table x; --'"))
 })
 
+test('a school year is called by its two years: students\' classes refer to that name', () => {
+  assert.throws(() => buildReferenceData(input({ years: [year({ name: '2029-2030' })] })), /must be 2030-2031/)
+  // A typo in the last day, with the name changed to match.
+  assert.throws(() => buildReferenceData(input({ years: [year({ name: '2030-2032', lastDay: '2032-06-25' })] })), /must end the year after it starts/)
+})
+
 test('the output is the same every time (no date, no random order)', () => {
   const data = referenceDataFromApp()
   assert.equal(renderMigration(data), renderMigration(referenceDataFromApp()))
@@ -214,9 +220,9 @@ test('the import changes everything or nothing, and never adds a day off by itse
   assert.ok(sql.trimEnd().endsWith('$import$;'))
   assert.match(sql, /perform private\.lock_settings_alone\(\);[^]*merge into private\.school_years/)
   // The closed days are settled before the calendar changes (Codex #4 B1, B3).
-  assert.match(sql, /private\.settle_before_import\(\);[^]*merge into private\.school_years/)
+  assert.match(sql, /at_moment := private\.settle_before_import\(\);[^]*merge into private\.school_years/)
   // private.add_holiday cancels the appointments of a new day off.
-  assert.match(sql, /private\.add_holiday\(off\.day, off\.label, off\.school_year\)/)
+  assert.match(sql, /private\.add_holiday\(off\.day, off\.label, off\.school_year, at_moment\)/)
   assert.doesNotMatch(sql, /insert into private\.days_off/)
 })
 

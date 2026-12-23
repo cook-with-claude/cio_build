@@ -37,6 +37,27 @@ begin
 end
 $$;
 
+-- Removes the free times of day d. A time she had protected before a meeting is
+-- protected again. (If a copy made it count as protected, « Annuler » of that
+-- copy removes it.)
+create function private.remove_free_times(d date)
+returns void
+language plpgsql
+volatile
+set search_path = ''
+as $$
+begin
+  update public.slots s set kind = 'protected', copy_batch = s.before_meeting_batch
+   where s.date = d
+     and s.before_meeting = 'protected'
+     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
+  delete from public.slots s
+   where s.date = d
+     and s.kind = 'open'
+     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
+end
+$$;
+
 -- What « Annuler les rendez-vous de la journée », a closure and a new holiday all
 -- do to day d:
 --   1. every appointment and request whose session hasn't started is cancelled
@@ -72,16 +93,7 @@ begin
   -- (M4: queue the kind « annulé » e-mail for each here, none for a meeting
   -- given in person, and remove their reminders and any confirmation that
   -- settle_day has just queued.)
-  -- A time she had protected before a meeting is protected again.
-  -- (If a copy made it count as protected, « Annuler » of that copy removes it.)
-  update public.slots s set kind = 'protected', copy_batch = s.before_meeting_batch
-   where s.date = d
-     and s.before_meeting = 'protected'
-     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
-  delete from public.slots s
-   where s.date = d
-     and s.kind = 'open'
-     and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
+  perform private.remove_free_times(d);
   return cancelled;
 end
 $$;
@@ -209,13 +221,16 @@ $$;
 -- have no address here, so nobody but the counselor can tell them: the line is
 -- refused if one was added since (Codex #4 B5). An appointment booked online
 -- meanwhile doesn't refuse it: its student gets the e-mail like the others (M4).
+-- And how many closures were made so far: the next one voids every line given
+-- before it, so a line never runs twice, even once its closure is called off
+-- (Codex #4, second pass, S1).
 create function private.closure_code(first_day date, days int, label text, now_local timestamp)
 returns text
 language sql
 stable
 set search_path = ''
 as $$
-  select left(md5(concat_ws('|', now_local::date, first_day, days, coalesce('=' || label, '-'),
+  select left(md5(concat_ws('|', (select n.last_value || ' ' || n.is_called from private.closure_numbers n), now_local::date, first_day, days, coalesce('=' || label, '-'),
            (select string_agg(c.effect, ',' order by c.day) from private.closure_days(first_day, days) c),
            (select string_agg(b.id::text, ',' order by b.id) from public.bookings b
              where b.source = 'in_person' and b.status = 'confirmed'
@@ -251,7 +266,7 @@ $$;
 
 -- Look first. Changes nothing. One line per day, the weekday first (a date typed
 -- in another order is read as another day), then the line to run:
---   Wednesday 2027-01-20: will close, appointments to cancel: 3 (given in person: 1)
+--   Wednesday 2027-01-20: will close, appointments to cancel: 3 (given in person: 1), free times to remove: 5
 --   Tuesday 2027-02-09: a holiday (Saint Maron), will stay closed even if it moves
 --   Thursday 2027-01-21: already closed
 --   Saturday 2027-01-16: not a school day, nothing to do
@@ -272,6 +287,8 @@ begin
              'will close, appointments to cancel: ' || count(b.id)
              || case when count(b.id) filter (where b.source = 'in_person') > 0
                      then ' (given in person: ' || count(b.id) filter (where b.source = 'in_person') || ')' else '' end
+             || ', free times to remove: ' || (select count(*) from public.slots s where s.date = c.day and s.kind = 'open' and s.before_meeting is distinct from 'protected'
+                                                  and not exists (select 1 from public.slot_holds h where h.slot_id = s.id))
            when 'holiday' then
              'a holiday (' || (select o.label from private.days_off o where o.day = c.day) || '), will stay closed even if it moves'
            when 'closed' then 'already closed'
@@ -297,7 +314,7 @@ $$;
 --   Saturday 2027-01-16: not a school day, nothing done
 --   Closure number 4. To call it off: select private.reopen_closure(4);
 -- Errors: bad_request, label_invalid, day_past, preview_changed (other dates than
--- those looked at, another day, or a meeting in person added since: look again).
+-- those looked at, another day, a meeting in person or a closure added since: look again).
 create function private.close_days(p_first_day date, p_days int, p_code text, p_label text default null)
 returns setof text
 language plpgsql
@@ -420,42 +437,54 @@ $$;
 -- a day taken out of the school year would be forgotten and could reopen (Codex
 -- #4 B1), and a holiday of a year just added would pass for a school day and get
 -- a list (B3).
+-- Returns the import's own moment, read once the locks are held: the import goes
+-- on with it, so that nothing is decided on two sides of a cutoff (Codex #4,
+-- second pass, B1).
 create function private.settle_before_import()
-returns void
+returns timestamptz
 language plpgsql
 volatile
 set search_path = ''
 as $$
 declare
   cutoff     time;
-  now_moment timestamptz;
   today      date;
+  now_moment timestamptz;
 begin
   perform private.lock_settings_alone();
   select t.cutoff_time into cutoff from public.settings t where t.id;
+  -- One day more than needed, in case midnight passes while waiting (as in
+  -- update_settings).
+  today := private.now_local()::date;
+  perform private.lock_days(today, today + 3);
   now_moment := private.now_moment();
   today := (now_moment at time zone 'Asia/Beirut')::date;
   for i in 0 .. 2 loop
     perform private.settle_if_closed(today + i, cutoff, now_moment);
   end loop;
+  return now_moment;
 end
 $$;
 
 -- A new day off from the calendar, in its own school year: emptied like a closure.
--- Only for the import, which has settled the closed days first. A day gone by is
--- only written down.
--- Errors: bad_request, label_invalid, no_school_year (not a day of that year).
-create function private.add_holiday(p_day date, p_label text, p_school_year text)
+-- Only for the import: p_moment is what private.settle_before_import gave it. A
+-- day gone by is only written down.
+-- It never cancels a meeting given in person: nobody looked at it first, and the
+-- app has no address for that student. The day is closed by hand first
+-- (docs/runbook.md, « The calendar changes »), then the import goes through.
+-- Errors: bad_request, label_invalid, no_school_year (not a day of that year),
+-- holiday_has_meetings (the day is in the detail).
+create function private.add_holiday(p_day date, p_label text, p_school_year text, p_moment timestamptz)
 returns text
 language plpgsql
 volatile
 set search_path = ''
 as $$
 declare
-  now_moment timestamptz;
-  cancelled  int := 0;
+  now_local timestamp := p_moment at time zone 'Asia/Beirut';
+  cancelled int := 0;
 begin
-  if p_day is null then
+  if p_day is null or p_moment is null then
     raise exception 'bad_request';
   end if;
   if not coalesce(private.is_clean_text(p_label, 80), false) then
@@ -466,14 +495,25 @@ begin
   end if;
   perform private.lock_settings_alone();
   perform private.lock_days(p_day, p_day);
-  now_moment := private.now_moment();
-  if p_day >= (now_moment at time zone 'Asia/Beirut')::date then
-    cancelled := private.clear_day(p_day, 'school', now_moment);
+  if p_day >= now_local::date then
+    if exists (select 1 from public.bookings b
+                where b.date = p_day and b.source = 'in_person' and b.status = 'confirmed' and b.date + b.start_time > now_local) then
+      raise exception 'holiday_has_meetings' using detail = to_char(p_day, 'FMDay YYYY-MM-DD');
+    end if;
+    cancelled := private.clear_day(p_day, 'school', p_moment);
   end if;
   insert into private.days_off (day, label, source, school_year) values (p_day, p_label, 'calendar', p_school_year);
   return to_char(p_day, 'FMDay YYYY-MM-DD') || ': a holiday, appointments cancelled: ' || cancelled;
 end
 $$;
+
+-- A school year is called by its two years, and nothing else. The name is what
+-- students' classes and timetables refer to: renamed, every student could choose
+-- a class again (Codex #4, second pass, B2). The two years follow each other: a
+-- typo in the last day would otherwise change the name too.
+alter table private.school_years add constraint school_years_name
+  check (extract(year from last_day) = extract(year from first_day) + 1
+         and name = extract(year from first_day)::int || '-' || extract(year from last_day)::int);
 
 -- --- What the counselor reads: the meetings in person the school cancelled ---------------------------
 -- Nobody else can tell those students: the app has no address for them (Codex #4
@@ -567,6 +607,7 @@ $$;
 revoke execute on function
   private.is_closure_name(text),
   private.settle_if_closed(date, time, timestamptz),
+  private.remove_free_times(date),
   private.clear_day(date, text, timestamptz),
   private.closure_label(date, text),
   private.closure_days(date, int),
@@ -576,5 +617,5 @@ revoke execute on function
   private.close_days(date, int, text, text),
   private.reopen_closure(bigint),
   private.settle_before_import(),
-  private.add_holiday(date, text, text)
+  private.add_holiday(date, text, text, timestamptz)
   from public, anon, authenticated, service_role;
