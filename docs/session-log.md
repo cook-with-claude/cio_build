@@ -9,7 +9,7 @@
 **Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-hwcuww`
 
 **Plan:** STATUS task 3, « Next step ». Database only: no screen, no new library, nothing applied to `cio-dev`.
-- **`my_bookings()`**: the student's own bookings, with their effective status, and nobody else's. Active ones; refused or cancelled ones from today on, so the screen can say so while it matters.
+- **`my_bookings()`**: the student's own bookings, with their effective status, and nobody else's. Active ones; refused or cancelled ones from today on, so the screen can say so while it matters. The topic and the student's words only until the session ends (audit of this plan).
 - **`list_bookable_slots()`**: tomorrow → today + 14 days. The open and free times (id, date, start, end) and, for each weekday, why it is closed if it is: `holiday` with its name, `closed`, `same_week`. Plus the times of the student's own booking, marked with its id. Never a word on protected, taken or closed times.
   - No dates to send, unlike the design's `(from, to)`: the screens load the whole window at once (architecture 13), so there is nothing to check or misuse.
   - A day closed only by the same-week rule still lists its free times: the student saw them this morning and sees them again tomorrow, and the note « Réservable demain avant 13h35 » needs them (`availability.js`). `book_slot` still refuses them.
@@ -19,6 +19,15 @@
 - **Rules, enforced on the server (9):** the caller comes from the sign-in, never from the request (2); every time rule through `private.booking_block`, the one `book_slot` uses (4); no words can be saved in a timetable (2).
 - **Risks:** a read that says too much (a taken or protected time, another student's booking). Reads only, apart from the student's own timetable. A migration is permanent once applied: Codex #4 first.
 - **Proof:** database tests (`45_student_reads`: every caller, the exact fields returned, the days around the cutoff), each list compared with what `book_slot` accepts, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
+
+**Done**
+- `security-privacy-auditor` on the plan first: nothing critical or high. Taken in: less in `my_bookings` (topics of past or cancelled bookings), the clock read before the bookings there, the caller checked on the locked profile in `save_my_timetable`, a timetable saved again always takes the new year and date, endless dates refused by `list_days_off`, « used » in the year-end design read from the timetable's school year.
+- One migration, `20261224000000_student_reads.sql`, applied nowhere but the local test database. What was built and why: `docs/architecture.md` 8.4.
+- Tests: `45_student_reads` (new, 91 checks), race 51 in `41_booking_races` (368 → 372), the list of callable functions in `21_access_rules`, one JS test that compares the days-off words with `dayOffLabel`. 45 protections removed in turn: a test turned red for 44. The last one (only the caller's **active** bookings mark a time as theirs) changes nothing: a cancelled booking holds no time any more. Kept as a second lock.
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- **Missing: the date of one Q1 week, and the school's answer about holidays** (Nadim). Only « Compatible » waits for it.
 
 ---
 
