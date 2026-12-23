@@ -4,6 +4,35 @@
 
 ---
 
+## 2026-12-23 · Daytime cloud thread: a sudden school closure (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread (Nadim: "run the next task", in place of that night's shift), branch `claude/project-thread-4gupqt`
+
+**Plan:** STATUS task 3, « the closure line » (architecture 9, Q12). Database and generator only: no screen, no new library, nothing applied to `cio-dev`.
+- **The runbook line:** `select private.cancel_day('2027-01-20');` makes the day a day off (« Fermeture exceptionnelle », or a label of your own) and cancels what hasn't started on it. Run twice, it does nothing more. It answers how many appointments it cancelled.
+- **The same steps as her « Annuler les rendez-vous de la journée »**, written once: `private.clear_day`, used by both.
+- **A holiday that moves:** the generator (`npm run gen:reference`) sends each new day off through the same function, so the bookings on it are cancelled. Its « bookings exist » stop goes away. A day already gone by is only written down.
+- **Who cancelled:** a new value, `school`, next to `student` and `counselor`, so the student's screen never says the counselor cancelled when the school closed (rule 7).
+- **Not in this step:** the e-mails (M4, places marked), `list_days_off` and the students' reads (M2).
+- **Rules, enforced on the server (9):** only the database's owner can run it, no browser role (2); school days only (4); a session under way is never cut; a closed day keeps its times and its list.
+- **Risks:** it cancels for good (reopening the day doesn't bring appointments back), so a date gone by or a day that isn't a school day is refused or does nothing, and the runbook has a line to look first. A migration is permanent once applied: Codex #4 first.
+- **Proof:** database tests (`44_closure`, the generated sync test with an appointment on a new day off), races with two connections, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
+
+**Done**
+- `security-privacy-auditor` on the plan first: one blocking point (a closure on a day that is already a holiday must survive the holiday moving) and seven smaller ones, all taken in or written in the runbook.
+- Migrations `20261223100000_closure.sql` and the regenerated reference data (`20261223100001`, same calendar), applied nowhere but the local test database. What was built and why: `docs/architecture.md` 8.3. By hand: `docs/runbook.md`, « The school closes suddenly » and « The calendar changes ».
+- Her « Annuler les rendez-vous de la journée » now runs the same shared steps (`private.clear_day`); its tests pass unchanged.
+- Tests: `44_closure` (new, 63 checks), races 49 in `41_booking_races` (345 → 362), `10_reference_data_sync` (11 → 18). 27 sabotages (a check, a step or a lock removed): a test turned red each time.
+- Rehearsed on a copy of the database: Fitr moved from 10 to 11 March in the calendar, with an appointment on the 11th: cancelled, the 10th a school day again.
+RESULTS
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- Like her whole-day button, **the closure line and a new holiday must not meet real students' bookings before the e-mails exist (M4)**.
+- New bells can't be loaded while times are open (`bell_grid_has_slots`): same as today, where every change was refused.
+
+---
+
 ## 2026-12-23 · Session 40: Codex checkpoint #4 on the rest of the counselor's actions
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-qq88lm` (PR #54)

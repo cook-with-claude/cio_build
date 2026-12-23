@@ -120,7 +120,7 @@ test('refuses a Toussaint break that does not include 1 November', () => {
 })
 
 test('refuses a label with $, \\ or an invisible character', () => {
-  for (const label of ['Fête $$', 'a\\b', 'Noël\u2028', '\u202eNoël']) {
+  for (const label of ['Fête $$', 'a\\b', 'Noël\u2028', '\u202eNoël', 'No\u200bël', ' Noël']) {
     const bad = year({ daysOff: [...year().daysOff, { from: '2031-03-03', label }] })
     assert.throws(() => buildReferenceData(input({ years: [bad] })), /2031-03-03.*invisible/)
   }
@@ -205,6 +205,17 @@ test('the output is the same every time (no date, no random order)', () => {
   const data = referenceDataFromApp()
   assert.equal(renderMigration(data), renderMigration(referenceDataFromApp()))
   assert.equal(renderSyncTest(data), renderSyncTest(referenceDataFromApp()))
+})
+
+test('the import changes everything or nothing, and never adds a day off by itself', () => {
+  const sql = renderMigration(referenceDataFromApp())
+  // One statement: the settings stay locked, and a refusal undoes it all.
+  assert.equal(sql.match(/^do \$import\$$/gm).length, 1)
+  assert.ok(sql.trimEnd().endsWith('$import$;'))
+  assert.match(sql, /perform private\.lock_settings_alone\(\);[^]*merge into private\.school_years/)
+  // private.cancel_day cancels the appointments of a new day off.
+  assert.match(sql, /perform private\.cancel_day\(off\.day, off\.label, 'calendar'\)/)
+  assert.doesNotMatch(sql, /insert into private\.days_off/)
 })
 
 // --- The committed files match the JS (CI fails if someone forgot) -------------

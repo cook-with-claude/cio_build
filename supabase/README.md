@@ -27,6 +27,8 @@ The database keeps its own copy of the official calendar (`src/data/schoolCalend
 2. Commit both files. `npm test` (and CI) fails while they are out of date.
 3. The migration reaches `cio-dev` or production only when Nadim asks.
 
+**A new day off cancels the appointments already on it, for good** (`private.cancel_day`). Before applying one: `docs/runbook.md`, « The calendar changes ». The import is one statement, all or nothing. It refuses new bells while times are open (`bell_grid_has_slots`), and a shorter school year while appointments are left on the days taken out (`day_off_has_bookings`).
+
 A sudden closure added later (`source = 'closure'`) is never touched by a new import.
 
 ## Run the database tests on your PC

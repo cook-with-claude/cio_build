@@ -42,6 +42,69 @@ Supabase › Access Tokens › delete it (it stops working at once), then make a
 
 To prove the weekly check really catches a hand-made change: in the cio-dev dashboard, SQL editor, run a harmless change (Claude Code gives the exact line, e.g. a comment on a table), then run the workflow in `check` mode: it must turn **red**. Undo the change, run `check` again: **green**.
 
+## The school closes suddenly (strike, security, weather)
+
+One line: the day becomes a day off, its appointments are cancelled, and nobody can book it. No new version of the app.
+
+> **Not with real students before the e-mails exist (M4):** nobody would tell them, and they would come for nothing. Until then, only on cio-dev, with fake data.
+
+**It cancels for good:** taking the closure back later doesn't bring the appointments back. So look first, then run it.
+
+1. Supabase › the project › **SQL Editor**. **Look first** (replace the date, twice the same for one day): how many appointments are on it.
+
+   ```sql
+   select date, count(*) as appointments
+     from public.bookings
+    where date between '2027-01-20' and '2027-01-20' and status in ('pending', 'confirmed')
+    group by date order by date;
+   ```
+
+   No line in the result: no appointment on that day.
+2. **Close the day:**
+
+   ```sql
+   select private.cancel_day('2027-01-20');
+   ```
+
+   Success: `closed, appointments cancelled: 3`. On the day itself, a session that has already started isn't cut.
+
+Both screens will show « Fermeture exceptionnelle ». For another name (80 characters at most): `select private.cancel_day('2027-01-20', 'Grève');` **Students read it: never a person's name or a private reason.**
+
+**Several days in a row** (first and last day; weekends are skipped by themselves):
+
+```sql
+select d::date as day, private.cancel_day(d::date)
+  from generate_series(date '2027-01-20', date '2027-01-26', '1 day') d
+ order by 1;
+```
+
+| Answer | What it means |
+|---|---|
+| `closed, appointments cancelled: 3` | Done. (Meetings given in person count too: nobody has their address, so the counselor tells those students) |
+| `already_off` | A holiday, or already closed: nothing to cancel |
+| `not_a_school_day` | A weekend, or outside the school year: nothing was done. **Check the date.** In summer, before the new year's calendar is in: run the line again once it is |
+| `day_past` | The date is gone by: check it, the year too. Nothing was done |
+
+**The closure is called off, or it was the wrong day:**
+
+```sql
+delete from private.days_off where day = '2027-01-20' and source = 'closure';
+```
+
+Students can book that day again once the counselor opens times on it. **If that day was a holiday before the closure**, put the holiday back instead (its name and year are in `src/data/schoolCalendar.js`):
+
+```sql
+update private.days_off set source = 'calendar', label = 'Saint Maron', school_year = '2026-2027' where day = '2027-02-09';
+```
+
+## The calendar changes (a holiday moves, a new school year)
+
+1. Change `src/data/schoolCalendar.js`, run `npm run gen:reference`, commit, pull request, merge (`supabase/README.md`).
+2. **Before it is sent to a project with real bookings: look first**, with the first line of the section above, on each new day off. **A wrong date in the calendar cancels appointments for good.** And, as above, never before the e-mails exist (M4).
+3. Send it. If it is refused, nothing at all was changed:
+   - `day_off_has_bookings`: the school year now ends earlier (or starts later), and appointments are left on the days taken out. Run the closure line on those days, then send again.
+   - `bell_grid_has_slots`: the bells changed while times are open. Ask for a developer: new bells go in during the summer, once the old times are gone.
+
 ## Sign-in: once per project (cio-dev, later production)
 
 **When:** after the sign-in migration (`20261222000000_sign_in.sql`) is on that project (« Send to cio-dev », `send`), and only once Codex checkpoint #3 is handled. The migration refuses to run if the project already has accounts. Until these steps are done, **nobody** can sign in: every lock is closed by default.
