@@ -27,7 +27,8 @@
 - Those two; and a second, short Codex pass on the fixes before merging PR #57.
 
 **Known issues / notes**
-- Nothing on `cio-dev`. The new check in « Send to cio-dev » has never run on GitHub.
+- Sent to `cio-dev` the same day on Nadim's order, after the merge: preview, send, then the comparison, clean. The new check in « Send to cio-dev » read the CLI's list correctly on GitHub (1 calendar file waiting). It has not had to refuse a send there yet.
+- PR #58 merged (Nadim): a build tool's update that closes GitHub's one security warning.
 
 **Second Codex pass, same day** (`docs/reviews/2026-12-23-closure-line-second-pass.md`: 4 blocking + 6 should-fix, all real)
 - Fixed: one clock for the whole import; a school year's name can't change; no booking left outside every year; a closing line runs once; an import never cancels a meeting given in person; the send check is a tested script. The year-end deletion (M4) is corrected in the design only.
