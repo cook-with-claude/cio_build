@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(91);
+select plan(94);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -210,7 +210,7 @@ select is(public.my_bookings(), '[]'::jsonb, 'nothing booked: an empty list');
 select pg_temp.sign_in('a1');
 select is(pg_temp.my_ids(), 'a2 a1', 'A: their own two bookings, the past one first, nobody else''s');
 select is((select string_agg(distinct k, ',') from jsonb_array_elements(public.my_bookings()) b, lateral (select string_agg(x, ' ' order by x) from jsonb_object_keys(b) x) y (k)),
-  'auto_accepted cancelled_by date end_time id late_reason long_reason long_reason_other long_status start_time status topic topic_other',
+  'auto_accepted cancelled_by date end_time id long_reason long_reason_other long_status start_time status topic topic_other',
   'exactly these fields: no account, name, class, address nor request id');
 select is(pg_temp.mine('a1'),
   '{"status": "confirmed", "auto_accepted": false, "date": "2027-01-14", "start_time": "08:40", "end_time": "09:05", "topic": "autre", "topic_other": "Mot secret a1"}'::jsonb,
@@ -230,6 +230,11 @@ select is(pg_temp.my_ids(), 'b2', 'B: theirs only');
 select is(pg_temp.mine('b2') - 'topic' - 'topic_other',
   '{"status": "confirmed", "auto_accepted": false, "date": "2027-01-14", "start_time": "10:05", "end_time": "10:55", "long_status": "granted", "long_reason": "autre", "long_reason_other": "Raison secrète b2"}'::jsonb,
   'a 50-minute appointment is one booking, with its whole time and its reason');
+select pg_temp.at('2027-01-14 10:54');
+select is(pg_temp.mine('b2') ->> 'topic_other', 'Mot secret b2', 'its topic stays through its second half');
+select pg_temp.at('2027-01-14 10:55');
+select is(pg_temp.mine('b2') ->> 'topic_other', null, 'and goes at its end');
+select pg_temp.at('2027-01-11 10:00');
 
 -- A request, before and after its day's cutoff, without the timed job.
 select pg_temp.sign_in('c3');
@@ -296,7 +301,8 @@ reset role;
 
 set local role authenticated;
 select pg_temp.sign_in('09');
-select is((select string_agg(x, ' ' order by x) from jsonb_object_keys(public.list_bookable_slots()) x), 'days slots', 'two lists');
+select is((select string_agg(x, ' ' order by x) from jsonb_object_keys(public.list_bookable_slots()) x), 'days now slots', 'the time and two lists');
+select is(public.list_bookable_slots() ->> 'now', '2027-01-11T10:00:00', 'the server''s Beirut time');
 select is((select string_agg(distinct k, ',') from jsonb_array_elements(public.list_bookable_slots() -> 'slots') s, lateral (select string_agg(x, ' ' order by x) from jsonb_object_keys(s) x) y (k)),
   'booking_id date end_time id start_time', 'a time: exactly these fields, never whether it is protected or who has it');
 select is((select string_agg(distinct k, ',') from jsonb_array_elements(public.list_bookable_slots() -> 'days') d, lateral (select string_agg(x, ' ' order by x) from jsonb_object_keys(d) x) y (k)),
@@ -448,7 +454,7 @@ rollback to closed_days;
 savepoint no_settings;
 delete from public.settings;
 set local role authenticated;
-select is(public.list_bookable_slots(), '{"days": [], "slots": []}'::jsonb, 'no settings: nothing is listed');
+select is(public.list_bookable_slots(), '{"now": "2027-01-11T10:00:00", "days": [], "slots": []}'::jsonb, 'no settings: nothing is listed');
 reset role;
 rollback to no_settings;
 

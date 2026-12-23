@@ -63,7 +63,8 @@ $$;
 -- effective status (private.booking_answer): the active ones, and those refused or
 -- cancelled from today on, so the screen can say what became of them.
 -- What it was about (topic, reason for a longer time, their own words) comes only
--- while it matters, until the end of the session (rule 2; audit, 2026-12-24).
+-- while it matters, until the end of the session, and the reason of a late
+-- cancellation never (rule 2; audit, 2026-12-24).
 -- « volatile », so that the bookings are read after the clock: the other way round,
 -- a request she refuses just before the cutoff could be read as still waiting,
 -- then shown as accepted by a clock already past it.
@@ -82,12 +83,11 @@ begin
   now_local := private.now_local();
   return (
     select coalesce(jsonb_agg(
-             a.seen || jsonb_build_object(
+             a.seen - 'late_reason' || jsonb_build_object(
                'topic', case when a.current then b.topic end,
                'topic_other', case when a.current then b.topic_other end,
                'long_reason', case when a.current and a.long_alive then b.long_reason end,
-               'long_reason_other', case when a.current and a.long_alive then b.long_reason_other end,
-               'late_reason', null)
+               'long_reason_other', case when a.current and a.long_alive then b.long_reason_other end)
              order by b.date, b.start_time, b.created_at), '[]'::jsonb)
       from public.settings t
       join public.bookings b on b.student_id = auth.uid()
@@ -102,6 +102,8 @@ $$;
 
 -- --- list_bookable_slots ----------------------------------------------------------------
 -- From tomorrow to the booking horizon (today + 14 days), as one JSON value:
+--   now    the server's Beirut time this answer was worked out at, so that a phone
+--          with a wrong clock shows the same day as closed
 --   days   every weekday, with the reason it can't be booked now, or null:
 --            'holiday'    no school; label: its name
 --            'closed'     past its cutoff
@@ -109,7 +111,7 @@ $$;
 --   slots  the open and free times: id, date, start_time, end_time. None on a
 --          'closed' day or a holiday. On a 'same_week' day they are listed, not
 --          bookable: the screen needs them for « Réservable demain avant … »,
---          and they were on it this morning. book_slot refuses them.
+--          and will list them tomorrow morning. book_slot refuses them.
 --          Plus every time the caller's own active bookings hold (both halves
 --          of 50 minutes), whatever the day, with that booking_id.
 -- Nothing tells a time she closed or protected from one someone else took. The
@@ -153,6 +155,7 @@ begin
         join public.slots s on s.id = h.slot_id
        where b.student_id = auth.uid() and b.status in ('pending', 'confirmed'))
     select jsonb_build_object(
+      'now', to_char(now_local, 'YYYY-MM-DD"T"HH24:MI:SS'),
       'days', (select coalesce(jsonb_agg(jsonb_build_object(
                         'date', d.day, 'reason', d.reason, 'label', d.label) order by d.day), '[]'::jsonb)
                  from days d),

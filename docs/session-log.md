@@ -12,7 +12,7 @@
 - **`my_bookings()`**: the student's own bookings, with their effective status, and nobody else's. Active ones; refused or cancelled ones from today on, so the screen can say so while it matters. The topic and the student's words only until the session ends (audit of this plan).
 - **`list_bookable_slots()`**: tomorrow → today + 14 days. The open and free times (id, date, start, end) and, for each weekday, why it is closed if it is: `holiday` with its name, `closed`, `same_week`. Plus the times of the student's own booking, marked with its id. Never a word on protected, taken or closed times.
   - No dates to send, unlike the design's `(from, to)`: the screens load the whole window at once (architecture 13), so there is nothing to check or misuse.
-  - A day closed only by the same-week rule still lists its free times: the student saw them this morning and sees them again tomorrow, and the note « Réservable demain avant 13h35 » needs them (`availability.js`). `book_slot` still refuses them.
+  - A day closed only by the same-week rule still lists its free times: the student sees them tomorrow morning anyway, and the note « Réservable demain avant 13h35 » needs them (`availability.js`). `book_slot` still refuses them.
 - **`list_days_off(from, to)`**: days off with their name, for both sides. Any week, not only the booking window as the design says: `demo-final` shows a holiday's name on every week, and the calendar is public.
 - **`save_my_timetable(weeks)`, `delete_my_timetable()`**: only the class / no class grid, for the current school year; anything else is refused (`timetable_invalid`).
 - **Not built, waiting for Nadim: which weeks are Q1 and which are Q2.** The date of one Q1 week of 2026-2027 isn't in the repo, and whether the alternation runs through the holidays is still to be asked to the school. Saving a timetable doesn't need it; « Compatible » does.
@@ -23,10 +23,14 @@
 **Done**
 - `security-privacy-auditor` on the plan first: nothing critical or high. Taken in: less in `my_bookings` (topics of past or cancelled bookings), the clock read before the bookings there, the caller checked on the locked profile in `save_my_timetable`, a timetable saved again always takes the new year and date, endless dates refused by `list_days_off`, « used » in the year-end design read from the timetable's school year.
 - One migration, `20261224000000_student_reads.sql`, applied nowhere but the local test database. What was built and why: `docs/architecture.md` 8.4.
-- Tests: `45_student_reads` (new, 91 checks), race 51 in `41_booking_races` (368 → 372), the lists of functions in `21_access_rules` and `31_time_rules`, one JS test that compares the days-off words with `dayOffLabel`. 45 protections removed in turn: a test turned red for 44. The last one (only the caller's **active** bookings mark a time as theirs) changes nothing: a cancelled booking holds no time any more. Kept as a second lock.
+- Tests: `45_student_reads` (new, 94 checks), race 51 in `41_booking_races` (368 → 372), the lists of functions in `21_access_rules` and `31_time_rules`, one JS test that compares the days-off words with `dayOffLabel`. 45 protections removed in turn: a test turned red for 44. The last one (only the caller's **active** bookings mark a time as theirs) changes nothing: a cancelled booking holds no time any more. Kept as a second lock.
+
+- Reviews of the result, nothing blocking. `code-reviewer` compared the days with the screens' own rules at 1,272 moments (September to July): no difference. From it: the server's time added to `list_bookable_slots`, and four points for the M2 store written in 8.4 (50 minutes, recorded closed days, closures, the end of a session). `security-privacy-auditor`: no way to another student's data found.
+- Results: `npm run test:db` 1883/1883, Advisors exit 0, `npm test` 460 (459 pass, 1 skipped = private Pronote PDF), lint 0 errors, build OK.
 
 **Known issues / notes**
 - **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- The auditor raised again what Nadim accepted on 2026-12-21 (Codex #4 on `book_slot`, B5): on a closed day, trying to book a time seen earlier tells whether it was removed since or still exists. No name, nothing about who. Left as it is. `list_bookable_slots` is where a student gets those ids.
 - **Missing: the date of one Q1 week, and the school's answer about holidays** (Nadim). Only « Compatible » waits for it.
 
 ---
