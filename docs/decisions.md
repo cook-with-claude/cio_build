@@ -2,6 +2,12 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-23: Codex checkpoint #4 answers (the rest of the counselor's actions)
+Nadim's answers to the questions of `docs/reviews/2026-12-23-counselor-day-and-settings.md`:
+- **« Copier la semaine précédente » into an empty week is an exact copy: it keeps the copied week's slot length** (Q1), even if she has changed « Durée d'un créneau » since. As in the demo. Her settings will say so (M3).
+- **When she cancels a meeting given in person and closes its time, a time she had protected before is protected again** (Q2), so « Ouvrir toute la journée » doesn't offer it to students.
+- **A holiday moved back to a school day follows the cutoff hour in force** (Q3), like any other day.
+
 ## 2026-12-22: Codex checkpoint #4 answers (the counselor's first actions)
 Nadim's answers to the questions of `docs/reviews/2026-12-22-counselor-actions.md`:
 - **Once a longer appointment can no longer be given, she no longer sees the reason the student gave for it** (Q2). She sees it while the request waits, and once she has given the 50 minutes.

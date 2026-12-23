@@ -158,7 +158,7 @@ select results_eq(
       where n.nspname in ('private', 'public') and p.prosecdef
       order by 1 $$,
   $$ values ('add_in_person_booking'), ('answer_request'), ('before_user_created'), ('book_slot'),
-            ('bookings_holds_check'), ('cancel_booking'), ('cancel_day'), ('cancel_my_booking'), ('choose_my_class'),
+            ('bookings_holds_check'), ('calendar_guard'), ('cancel_booking'), ('cancel_day'), ('cancel_my_booking'), ('choose_my_class'),
             ('close_day'), ('copy_previous_week'), ('counselor_bookings'), ('counselor_slots'),
             ('identities_guard'), ('link_counselor'), ('list_classes'), ('my_role'),
             ('open_day'), ('set_cell'), ('slot_holds_check'), ('undo_copy'), ('update_settings'),

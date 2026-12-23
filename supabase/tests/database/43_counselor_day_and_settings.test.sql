@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(221);
+select plan(277);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -100,6 +100,12 @@ create function pg_temp.cancel_day(n int, d date) returns text language sql as $
   select pg_temp.call(format('select public.cancel_day(%L, %L)', d, pg_temp.id(n)))
 $f$;
 create function pg_temp.at(t text) returns text language sql as $f$ select set_config('test.now', t, true) $f$;
+
+-- Cancels the appointment at that time, as she would from her screen.
+create function pg_temp.cancel_at(d date, t text, close boolean) returns text language sql as $f$
+  select pg_temp.call(format('select (public.cancel_booking(%L, %L)) ->> ''status''',
+    (select b ->> 'id' from jsonb_array_elements(public.counselor_bookings(d)) b where b ->> 'date' = d::text and b ->> 'start_time' = t), close))
+$f$;
 
 -- Between two parts: an empty calendar and her usual settings.
 create function pg_temp.reset() returns void language sql security definer as $f$
@@ -401,6 +407,85 @@ select is(pg_temp.grid('2027-01-21'), '08:40 open, 09:05 open, 10:05 open, 11:00
 select is(pg_temp.copy(95, '2027-01-25'), '3', 'then the week after that');
 select is(pg_temp.grid('2027-01-28'), '08:40 open, 09:05 open, 10:05 protected', 'nothing is lost, and nothing she never opened is offered');
 
+-- An undo takes back everything its copy changed (Codex #4 B2). 7:45 was open
+-- last week and is closed this week, but for a meeting she records there.
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'open', '07:45');
+select pg_temp.slots('2027-01-14', 'protected', '08:10');
+set local role authenticated;
+select is(pg_temp.meet(110 + n, '2027-01-21', t::time), 'confirmed', 'setup: a meeting the week after, on a closed time, at ' || t)
+  from (values (1, '07:45'), (2, '08:10')) x (n, t);
+select is(pg_temp.copy(113, '2027-01-18'), '0', 'she copies last week: no time is filled');
+select is(pg_temp.undo(113), 'done', 'and undoes it');
+select is(pg_temp.grid('2027-01-21'), '07:45 open, 08:10 open', 'the meetings stay');
+select is(pg_temp.copy(114, '2027-01-25'), '0', 'the week after: the two times count as closed again');
+select is(pg_temp.grid('2027-01-28'), 'empty', 'so 7:45 is never offered online by a copy she undid');
+select is(pg_temp.copy(115, '2027-01-18'), '0', 'she copies again and keeps it');
+select is(pg_temp.undo(113), 'done', 'the first undo sent again');
+select is(pg_temp.copy(116, '2027-01-25'), '2', 'changes nothing: the times count as what she had');
+select is(pg_temp.grid('2027-01-28'), '07:45 open, 08:10 protected', 'open and protected, as two weeks before');
+select is(pg_temp.undo(116), 'done', 'setup: that week emptied');
+select pg_temp.at('2027-01-22 09:00');
+select is(pg_temp.undo(115), 'done', 'undone once the day is over');
+select is(pg_temp.copy(117, '2027-01-25'), '2', 'a day gone by isn''t changed, like its times');
+
+-- The same once the meeting is cancelled: a time that only the copy made count
+-- as protected goes with the copy.
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'protected', '08:10', '08:40');
+select pg_temp.slots('2027-01-15', 'protected', '08:10');
+set local role authenticated;
+select is(pg_temp.meet(130, '2027-01-21', '08:10') || ' ' || pg_temp.meet(131, '2027-01-22', '08:10'), 'confirmed confirmed', 'setup: two meetings on closed times, protected last week');
+select is(pg_temp.copy(132, '2027-01-18'), '1', 'setup: she copies last week');
+select is(pg_temp.cancel_at('2027-01-21', '08:10', true) || ' ' || pg_temp.cancel_day(133, '2027-01-22'), 'cancelled done', 'she cancels one meeting, and the other one''s whole day');
+select is(pg_temp.grid('2027-01-21') || ' / ' || pg_temp.grid('2027-01-22'), '08:10 protected, 08:40 protected / 08:10 protected', 'both times are protected');
+select is(pg_temp.undo(132), 'done', 'she undoes the copy');
+select is(pg_temp.grid('2027-01-21') || ' / ' || pg_temp.grid('2027-01-22'), 'empty / empty', 'nothing of it is left');
+
+-- A copied time she recorded a meeting on, or left open when cancelling, is
+-- her own choice: undoing the copy leaves it, in either order (Codex #4 S4).
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'open', '08:40', '09:05', '10:05', '10:30', '11:00');
+set local role authenticated;
+select is(pg_temp.copy(120, '2027-01-18'), '5', 'setup: a copied week');
+select is(pg_temp.meet(121, '2027-01-21', '08:40') || ' ' || pg_temp.meet(122, '2027-01-21', '09:05'), 'confirmed confirmed', 'setup: two meetings on copied times');
+select pg_temp.fixture('28', '2027-01-21', '10:05', 'confirmed');
+select pg_temp.fixture('29', '2027-01-21', '10:30', 'confirmed');
+select is(pg_temp.cancel_at('2027-01-21', '08:40', false), 'cancelled', 'one is cancelled before the undo, the time left open');
+select is(pg_temp.cancel_at('2027-01-21', '10:05', false), 'cancelled', 'so is a student''s appointment');
+select is(pg_temp.undo(120), 'done', 'she undoes the copy');
+select is(pg_temp.cancel_at('2027-01-21', '09:05', false) || ' ' || pg_temp.cancel_at('2027-01-21', '10:30', false), 'cancelled cancelled',
+  'the two others are cancelled after it');
+select is(pg_temp.undo(120), 'done', 'and an old tab sends the undo again');
+select is(pg_temp.grid('2027-01-21'), '08:40 open, 09:05 open, 10:05 open, 10:30 open', 'all four times stay open; only the untouched one went');
+
+-- Cancelling a meeting and closing its time: a time she had protected is
+-- protected again, so « Ouvrir toute la journée » doesn't offer it (Codex #4 Q2).
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'protected', '08:40');
+select pg_temp.slots('2027-01-14', 'open', '09:05');
+set local role authenticated;
+select is(pg_temp.meet(123, '2027-01-14', '08:40') || ' ' || pg_temp.meet(124, '2027-01-14', '09:05') || ' ' || pg_temp.meet(125, '2027-01-14', '10:05'),
+  'confirmed confirmed confirmed', 'setup: meetings on a protected, an open and a closed time');
+select is(pg_temp.cancel_at('2027-01-14', t, true), 'cancelled', 'she cancels and closes ' || t) from unnest(array['08:40', '09:05', '10:05']) t;
+select is(pg_temp.grid('2027-01-14'), '08:40 protected', 'the protected time is protected again, the two others are closed');
+select is(pg_temp.call($$ select public.open_day('2027-01-14', gen_random_uuid()) $$), 'done', 'then she opens the whole day');
+select matches(pg_temp.grid('2027-01-14'), '08:40 protected, 09:05 open', 'her protected time isn''t offered');
+
+-- On a 50-minute appointment, neither of its two times can take a meeting.
+reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'open', '10:05', '10:30');
+select pg_temp.fixture('10', '2027-01-14', '10:05', 'pending', 'requested');
+set local role authenticated;
+select is(pg_temp.call($$ select (public.answer_request('b2000000-0000-4000-8000-000000000010', 'accept_long')) ->> 'status' $$), 'confirmed', 'setup: 50 minutes given');
+select is(pg_temp.meet(126, '2027-01-14', '10:30'), 'slot_not_available', 'a meeting on its second half: slot_not_available');
+select is(pg_temp.bk('10'), 'confirmed granted 10:05-10:55 holds=2', 'it keeps both');
+
 -- Lengths: an empty week takes last week's, a prepared one keeps its own.
 reset role;
 select pg_temp.reset();
@@ -567,16 +652,57 @@ end
 $f$;
 select is(pg_temp.moved(m), m.days, 'changing the hour ' || m.what) from moments m;
 
--- A day off that still holds an appointment has a list too.
+-- The step itself, run twice as the timed job may: the second run changes
+-- nothing, even with other times.
 reset role;
+select pg_temp.reset();
+select pg_temp.slots('2027-01-13', 'open', '08:40', '10:05');
+select pg_temp.fixture('22', '2027-01-13', '08:40', 'pending', 'requested');
+select pg_temp.fixture('23', '2027-01-13', '10:05', 'confirmed', 'requested');
+select private.settle_day('2027-01-13', '2027-01-11 13:35+02', '2027-01-11 13:36+02');
+select private.settle_day('2027-01-13', '2027-01-11 15:00+02', '2027-01-11 15:01+02');
+select is(pg_temp.closures(), 'Wed 13 closed Mon 11 13:35 list Mon 11 13:40', 'settled twice: the first times stay');
+select is(pg_temp.bk('22') || ' / ' || pg_temp.bk('23'),
+  'confirmed dropped 08:40-09:05 holds=1 auto / confirmed dropped 10:05-10:30 holds=1', 'accepted once, and only the request is marked « auto »');
+select is((select string_agg(distinct to_char(updated_at at time zone 'Asia/Beirut', 'HH24:MI'), ' ') from public.bookings where date = '2027-01-13'), '13:36',
+  'the second run writes nothing');
+
+-- A day with an appointment still to come can't become a day off by itself:
+-- its bookings are cancelled in the same transaction (Codex #4 B3).
+select pg_temp.reset();
+select pg_temp.slots('2027-01-14', 'open', '08:40', '10:05', '10:30');
+select pg_temp.fixture('22', '2027-01-14', '08:40', 'confirmed');
+select pg_temp.fixture('23', '2027-01-14', '10:05', 'pending', 'requested');
+create function pg_temp.close_school(d date) returns text language sql as $f$
+  select pg_temp.call(format('insert into private.days_off (day, label, source) values (%L, ''Fermeture exceptionnelle'', ''closure'') returning ''added''', d))
+$f$;
+select is(pg_temp.close_school('2027-01-14'), 'day_off_has_bookings', 'a closure on a day with appointments: refused');
+update public.bookings set status = 'cancelled', cancelled_by = 'counselor' where id = 'b2000000-0000-4000-8000-000000000022';
+select is(pg_temp.close_school('2027-01-14'), 'day_off_has_bookings', 'a request still waiting is enough');
+select throws_ok($$ update private.days_off set day = '2027-01-14' where day = '2027-01-20' $$, 'P0001', 'day_off_has_bookings', 'nor can another day off be moved there');
+set constraints all deferred;
+select is(pg_temp.close_school('2027-01-14'), 'added', 'added first, in one transaction with the cancellation');
+update public.bookings set status = 'refused', long_status = 'dropped' where id = 'b2000000-0000-4000-8000-000000000023';
+select lives_ok('set constraints all immediate', 'then accepted: nobody is left on that day');
+delete from private.days_off where day = '2027-01-14';
+-- The same for a school year made shorter.
+select pg_temp.reset();
+select pg_temp.slots('2027-06-01', 'open', '08:40');
+select pg_temp.fixture('22', '2027-06-01', '08:40', 'confirmed');
+select throws_ok($$ update private.school_years set last_day = '2027-05-31' where '2027-06-01' between first_day and last_day $$, 'P0001', 'day_off_has_bookings',
+  'a school year can''t end before an appointment still to come');
+select lives_ok($$ update private.school_years set last_day = '2027-06-01' where '2027-06-01' between first_day and last_day $$, 'but on that day it can');
+update private.school_years set last_day = '2027-06-30' where last_day = '2027-06-01';
+
+-- Closed at midday, once a session is over: that day still has its list.
 select pg_temp.reset();
 select pg_temp.slots('2027-02-08', 'open', '08:40');
 select pg_temp.fixture('23', '2027-02-08', '08:40', 'confirmed');
-insert into private.days_off (day, label, source) values ('2027-02-08', 'Fermeture exceptionnelle', 'closure') on conflict (day) do nothing;
-select pg_temp.at('2027-02-06 14:00');
+select pg_temp.at('2027-02-08 12:00');
+select is(pg_temp.close_school('2027-02-08'), 'added', 'a closure after the day''s last session is accepted');
 set local role authenticated;
-select is(pg_temp.hour(65, '18:00'), 'done', 'a closure on Monday with an appointment left on it');
-select is(pg_temp.closures(), 'Mon 08 closed Sat 06 13:35 list Sat 06 13:40', 'it is recorded');
+select is(pg_temp.hour(65, '18:00'), 'done', 'then she moves the hour');
+select matches(pg_temp.closures(), '^Mon 08 closed Sat 06 13:35 list Sat 06 13:40', 'the day is recorded with its real time');
 
 -- --- « Annuler les rendez-vous de la journée » -----------------------------------------------------------
 
@@ -588,6 +714,7 @@ select is(pg_temp.call(q), e, 'cancel_day, ' || what || ': ' || e)
                ('a date with no end', 'bad_request', $$ select public.cancel_day('infinity', gen_random_uuid()) $$),
                ('a date past every calendar', 'bad_request', $$ select public.cancel_day('300000-01-03', gen_random_uuid()) $$),
                ('no request id', 'bad_request', $$ select public.cancel_day('2027-01-14', null) $$),
+               ('the id of another action', 'bad_request', format('select public.cancel_day(''2027-01-14'', %L)', pg_temp.id(65))),
                ('yesterday', 'day_past', $$ select public.cancel_day('2027-01-10', gen_random_uuid()) $$)) x (what, e, q);
 
 -- Thursday, before its cutoff.
@@ -618,6 +745,10 @@ select pg_temp.fixture('27', '2027-01-14', '08:40', 'confirmed');
 select is(pg_temp.cancel_day(71, '2027-01-14'), 'done', 'the first click is sent again: success');
 select is(pg_temp.bk('27') || ' / ' || pg_temp.grid('2027-01-14'), 'confirmed 08:40-09:05 holds=1 / 07:45 protected, 08:40 open, 14:30 protected', 'and changes nothing');
 select is(pg_temp.cancel_day(71, '2027-01-15'), 'bad_request', 'its id for another day: bad_request, never a false success');
+select is(pg_temp.meet(71, '2027-01-14', '10:05'), 'bad_request', 'or for a meeting');
+select is(pg_temp.call(format('select public.set_cell(''2027-01-14'', ''10:05'', ''open'', %L)', pg_temp.id(71))), 'bad_request', 'or a click on her grid');
+select is(pg_temp.hour(71, '18:00') || ' ' || pg_temp.copy(71, '2027-01-18'), 'bad_request bad_request', 'or a setting, or a copy');
+select is(pg_temp.cancel_day(70, '2027-01-14'), 'bad_request', 'and a meeting''s id can''t cancel the day (Codex #4 S2)');
 select pg_temp.at('2027-01-15 09:00');
 select is(pg_temp.cancel_day(71, '2027-01-14'), 'done', 'sent again the next day: still a success, not day_past');
 
@@ -655,27 +786,29 @@ select pg_temp.at('2027-01-14 08:40');
 select is(pg_temp.cancel_day(73, '2027-01-14'), 'done', 'at 08:40 sharp');
 select is(pg_temp.bk('10') || ' / ' || pg_temp.bk('11'), 'confirmed 08:40-09:05 holds=1 / cancelled dropped 10:05-10:30 holds=0 by=counselor auto',
   'the session that starts then stays');
+select is(pg_temp.meet(75, '2027-01-14', '08:10'), 'confirmed', 'so does the meeting going on since 08:10');
+select is(pg_temp.grid('2027-01-14'), '08:10 open, 08:40 open', 'with its time, not protected under it');
 
 -- In the 5 minutes between the cutoff and her list: a closed day keeps its times.
 reset role;
 select pg_temp.reset();
 select pg_temp.slots('2027-01-13', 'open', '08:40', '09:05');
 select pg_temp.fixture('10', '2027-01-13', '08:40', 'pending');
-insert into private.days_closed (day, closed_at, list_due_at) values ('2027-01-13', '2027-01-11 13:20+02', '2027-01-11 13:25+02');
+insert into private.days_closed (day, closed_at, list_due_at) values ('2027-01-13', '2027-01-11 13:33+02', '2027-01-11 13:38+02');
 select pg_temp.at('2027-01-11 13:37');
 set local role authenticated;
-select is(pg_temp.cancel_day(74, '2027-01-13'), 'done', 'a day already recorded as closed');
-select is(pg_temp.closures(), 'Wed 13 closed Mon 11 13:20 list Mon 11 13:25', 'its record isn''t changed');
+select is(pg_temp.cancel_day(77, '2027-01-13'), 'done', 'a day already recorded as closed');
+select is(pg_temp.closures(), 'Wed 13 closed Mon 11 13:33 list Mon 11 13:38', 'its record isn''t changed');
 select is(pg_temp.bk('10'), 'cancelled 08:40-09:05 holds=0 by=counselor auto', 'its request was accepted, then cancelled');
 
 -- A Saturday, and a closure with an appointment left on it.
-select is(pg_temp.cancel_day(75, '2027-01-16'), 'done', 'a Saturday: nothing to cancel');
+select is(pg_temp.cancel_day(78, '2027-01-16'), 'done', 'a Saturday: nothing to cancel');
 select pg_temp.at('2027-01-15 10:00');
 select is(pg_temp.cancel_day(76, '2027-01-16'), 'done', 'or once it is past its « cutoff »');
-select is(pg_temp.closures(), 'Wed 13 closed Mon 11 13:20 list Mon 11 13:25', 'no list will ever be sent for a Saturday');
+select is(pg_temp.closures(), 'Wed 13 closed Mon 11 13:33 list Mon 11 13:38', 'no list will ever be sent for a Saturday');
 reset role;
-select is((select string_agg(day::text, ' ' order by created_at, day) from private.day_cancellations),
-  '2027-01-14 2027-01-13 2027-01-16 2027-01-14 2027-01-14 2027-01-16', 'one line per finished click, retries and refusals left out');
+select is((select string_agg(day::text, ' ' order by created_at, day) from private.grid_requests where action = 'cancel_day'),
+  '2027-01-14 2027-01-22 2027-01-13 2027-01-16 2027-01-14 2027-01-14 2027-01-16', 'one line per finished click, retries and refusals left out');
 
 -- --- The table's own lock: a click with no day is only ever about her settings --------------------------
 

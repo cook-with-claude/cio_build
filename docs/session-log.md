@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-23 · Session 40: Codex checkpoint #4 on the rest of the counselor's actions
+
+**Who:** Nadim + Claude Code (local), branch `claude/project-thread-qq88lm` (PR #54)
+
+**Plan:** check each of Codex's findings in the code and on a running database, fix the real ones in this step's migration (on no hosted database), strengthen the tests it names, prove each new test bites. No screen changes.
+
+**Done**
+- Codex's review saved, with notes per finding: `docs/reviews/2026-12-23-counselor-day-and-settings.md`. 3 blocking + 10 should-fix, all real.
+- **B1:** a click that waited for its own id is refused, never recorded with an old clock. **B2:** « Annuler » of a week copy takes back everything the copy changed. **B3:** a day can't become a day off while an appointment is still to come on it.
+- Also: one list for all her clicks (`private.day_cancellations` dropped); the copy locks the week it reads; a time left open when cancelling is her own choice; a protected time is protected again; 19 more invisible characters refused, on both sides.
+- Left for M4, written in the architecture: `book_slot`'s first check of a retry (S5, 8.1) and which clicks the year-end deletion keeps (S3, 9).
+- Tests: races 39–48 in `41_booking_races` (290 → 345), `43_counselor_day_and_settings` (221 → 277); the race file puts her settings back and removes only its own rows.
+- `docs/STATUS.md` said PR #53 wasn't on `cio-dev`; it is, since 2026-12-22.
+- `security-privacy-auditor` and `code-reviewer`: nothing blocking; five points fixed, the main one: a script sending bookings in a loop can no longer keep her from cancelling a day (end of the review file).
+- Results: `npm run test:db` 1610/1610, Advisors exit 0, `npm test` 454/454, lint 0 errors, build OK. Each new protection removed in turn: a test turned red each time.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- A week copy keeps the copied week's slot length; a protected time is protected again after a cancelled meeting; a holiday moved back follows the hour in force.
+- Commit, push and merge PR #54 once the reviewers and CI are clear. `cio-dev`: only when he asks.
+
+---
+
 ## 2026-12-23 · Night shift: the rest of the counselor's actions (Codex checkpoint #4)
 
 **Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-qq88lm`

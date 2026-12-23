@@ -396,12 +396,15 @@ select is(
   'she reads why a longer time was asked while it waits or once she gave it, not once it was declined');
 
 -- A day that became a closure with a request still waiting (a closure cancels
--- it itself: this is the second guard, Codex #4 S3).
+-- it itself: this is the second guard, Codex #4 S3; the first, calendar_guard,
+-- is switched off here to get there).
 reset role;
 insert into public.slots (date, start_time, end_time, kind) values
   ('2027-02-10', '08:40', '09:05', 'open'), ('2027-02-10', '09:05', '09:30', 'open');
 select pg_temp.fixture('14', '2027-02-10', '08:40', 'pending', 'requested');
+set local session_replication_role = replica;
 insert into private.days_off (day, label, source) values ('2027-02-10', 'Fermeture exceptionnelle', 'closure');
+set local session_replication_role = origin;
 set local role authenticated;
 select is(pg_temp.answer('14', 'accept'), 'not_school_day', 'a closure: a request there can''t be accepted');
 select is(pg_temp.answer('14', 'accept_long'), 'not_school_day', 'nor at 50 minutes');

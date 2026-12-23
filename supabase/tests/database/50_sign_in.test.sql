@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(164);
+select plan(165);
 
 create or replace function private.now_moment()
 returns timestamptz
@@ -156,6 +156,14 @@ select is_empty($$
    where n not between 55296 and 57343
      and not private.is_clean_text(private.clean_name('a' || chr(n) || 'b', 'x@example.test'), 200) $$,
   'name: whatever the character, the result is a name the table accepts');
+-- And it is the name that was given, cleaned: never the address instead (the
+-- lists of clean_name and is_clean_text are the same).
+select is_empty($$
+  select to_hex(n) from (select generate_series(1, 65535) union all select generate_series(77824, 78943)
+                         union all select generate_series(917504, 921599)) x (n)
+   where n not between 55296 and 57343
+     and private.clean_name('a' || chr(n) || 'b', 'x@example.test') = 'x' $$,
+  'name: one odd character never costs the student their name');
 
 -- --- An account never changes ------------------------------------------------------------------------
 

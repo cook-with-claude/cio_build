@@ -388,8 +388,11 @@ select is(
 reset role;
 update private.config set maintenance = false;
 
--- A school closure added after her slots were opened.
+-- A school closure added after her slots were opened (its guard switched off:
+-- the day still has an appointment, which a real closure cancels first).
+set local session_replication_role = replica;
 insert into private.days_off (day, label, source) values ('2027-01-15', 'Fermeture test', 'closure');
+set local session_replication_role = origin;
 set local role authenticated;
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000009', 'sat', null, null, null, gen_random_uuid()) $$,
   'P0001', 'not_school_day', 'a day closed by the school after the slot was opened: not_school_day');

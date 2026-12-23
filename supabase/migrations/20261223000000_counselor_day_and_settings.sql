@@ -15,15 +15,36 @@
 -- rules -> the writes. A refusal is a fixed error code (architecture 7.4), never
 -- a table constraint's own message.
 --
--- update_settings and cancel_day take the settings row for themselves (for
--- update): every function that changes a booking or a slot shares that row, so
--- these two run alone. No booking can slip in between « find the day's
--- bookings » and « remove the free times ».
+-- update_settings and cancel_day take the settings for themselves
+-- (private.lock_settings_alone): every function that changes a booking or a slot
+-- shares that row, so these two run alone. No booking can slip in between
+-- « find the day's bookings » and « remove the free times ».
+--
+-- Also here, from Codex's review of this step (2026-12-23): cancel_booking,
+-- is_clean_text and clean_name again, each with a small change, and a guard on
+-- the school calendar.
 --
 -- Not here yet: a sudden closure (private.cancel_day, architecture 9), the
 -- e-mails (M4, places marked below), her calendar's busy times (M4b).
 
 -- --- Helpers (private: never callable from the browser) --------------------------
+
+-- The settings, for an action that must run alone. A lock on the table and not
+-- on its row (« for update »): the others share the row, and Postgres goes on
+-- letting new ones share it while someone waits for it alone, so a script
+-- sending bookings in a loop could keep her from cancelling a day. On the
+-- table, whoever comes after her waits behind her (security audit, 2026-12-23).
+-- Reading the settings is never blocked. Always the first lock taken.
+create function private.lock_settings_alone()
+returns void
+language plpgsql
+volatile
+set search_path = ''
+as $$
+begin
+  lock table public.settings in exclusive mode;
+end
+$$;
 
 -- The locks of an action on several days: each day, in date order, then every
 -- booking, slot and hold of those days.
@@ -46,8 +67,22 @@ begin
 end
 $$;
 
--- Her settings have no day, so a click on them is kept in private.grid_requests
--- with an empty one. Same function as before, except that two empty days match.
+-- Every action of hers that carries a click's id keeps it in
+-- private.grid_requests, whole-day cancellations included: one list, so an id
+-- already used for anything else is always refused (Codex #4 S2). The separate
+-- table planned for those is dropped; nothing ever wrote in it.
+drop table private.day_cancellations;
+
+-- Her settings have no day, so a click on them is kept with an empty one. Same
+-- function as before, except that two empty days match, and that it never
+-- waits unnoticed (Codex #4 B1): the caller has already read the clock. Two
+-- actions sharing an id on different days don't share a day lock, so the
+-- second would wait here for the first; if the first then failed, it would go
+-- on with an old clock (a meeting recorded after its start). The lock (3, id)
+-- shows that wait: whoever had to wait is a bug in the app, never a new click.
+-- (A real retry is on the same days: it waited for them before the clock. Only
+-- if the first call failed and is a fraction of a millisecond from having
+-- released everything could it be refused here too; nothing is written then.)
 alter table private.grid_requests alter column day drop not null;
 alter table private.grid_requests add constraint grid_requests_day
   check (day is not null or action like 'update\_settings %');
@@ -58,11 +93,19 @@ language plpgsql
 volatile
 set search_path = ''
 as $$
+declare
+  waited boolean := not pg_try_advisory_xact_lock(3, hashtext(request::text));
 begin
+  if waited then
+    perform pg_advisory_xact_lock(3, hashtext(request::text));
+  end if;
   insert into private.grid_requests (request_id, day, action, created_at)
   values (request, d, asked, at_moment)
   on conflict (request_id) do nothing;
   if found then
+    if waited then
+      raise exception 'bad_request';
+    end if;
     return true;
   end if;
   if not exists (select 1 from private.grid_requests r
@@ -83,7 +126,7 @@ $$;
 --   - her requests still waiting are accepted, at their normal length;
 --   - every longer time still waiting is declined, on confirmed bookings too.
 -- Run twice, it changes nothing the second time. The caller checks that the day
--- is closed, and holds the settings row.
+-- is closed, and holds the settings lock.
 create function private.settle_day(d date, p_closed_at timestamptz, at_moment timestamptz)
 returns void
 language plpgsql
@@ -109,14 +152,57 @@ begin
 end
 $$;
 
+-- A day can't stop being a school day (a closure, a holiday that moves, a school
+-- year made shorter) while an appointment or a request is still to come on it
+-- (Codex #4 B3): the student would go on seeing « confirmé » for a day the
+-- school is closed, and settle_day would accept a waiting request there.
+-- Whoever changes the calendar cancels those bookings in the same transaction
+-- (private.cancel_day, architecture 9, not built yet); checked at commit, so in
+-- either order. The settings lock makes it wait for a booking under way.
+-- (Owner's rights, as for every check made at commit: 20261220000000.)
+create function private.calendar_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  now_local timestamp;
+begin
+  perform private.lock_settings_alone();
+  now_local := private.now_local();
+  if exists (select 1 from public.bookings b
+              where b.date >= now_local::date
+                and b.date + b.start_time > now_local
+                and b.status in ('pending', 'confirmed')
+                and not private.is_school_day(b.date)) then
+    raise exception 'day_off_has_bookings';
+  end if;
+  return null;
+end
+$$;
+create constraint trigger calendar_guard
+  after insert or update of day on private.days_off
+  deferrable initially deferred
+  for each row execute function private.calendar_guard();
+create constraint trigger calendar_guard
+  after update of first_day, last_day or delete on private.school_years
+  deferrable initially deferred
+  for each row execute function private.calendar_guard();
+
 -- Recording a meeting opens the time it is on, even one she had closed or
 -- protected. The slot remembers what it was, so that « Copier la semaine
 -- précédente » gives back what she had chosen, and never offers online a time
 -- she hasn't opened herself (even once the meeting is cancelled). Null: she
 -- opened it. Choosing something else for that time forgets it.
+-- before_meeting_batch: the copy that replaced « closed » by what she had last
+-- week (copy_previous_week); « Annuler » of that copy puts « closed » back
+-- (Codex #4 B2).
 alter table public.slots add column before_meeting text
   check (before_meeting in ('closed', 'protected'));
-alter table public.slots add constraint slots_before_meeting check (before_meeting is null or kind = 'open');
+alter table public.slots add column before_meeting_batch uuid;
+alter table public.slots add constraint slots_before_meeting
+  check ((before_meeting is null and before_meeting_batch is null) or kind = 'open');
 
 create function private.slots_forget_before_meeting()
 returns trigger
@@ -125,6 +211,7 @@ set search_path = ''
 as $$
 begin
   new.before_meeting := null;
+  new.before_meeting_batch := null;
   return new;
 end
 $$;
@@ -240,7 +327,8 @@ $$;
 -- or left empty.
 -- p_batch_id: one per click, chosen by the app; it marks the copied slots, for
 -- « Annuler », and is kept even if nothing was copied, so a retry copies nothing.
--- Returns how many of the copied slots are there (0: nothing to copy).
+-- Returns how many of the copied slots are there. 0: no time was filled, but
+-- « Annuler » may still have something to take back (before_meeting_batch).
 -- Errors: not_signed_in, not_counselor, bad_request, day_past (the whole week).
 create function public.copy_previous_week(p_week_start date, p_batch_id uuid)
 returns int
@@ -259,7 +347,9 @@ begin
     raise exception 'bad_request';
   end if;
   perform 1 from public.settings where id for share;
-  perform private.lock_days(p_week_start, p_week_start + 6);
+  -- Last week's days too: it is read twice below, and must not change in between
+  -- (Codex #4 S1).
+  perform private.lock_days(p_week_start - 7, p_week_start + 6);
   perform pg_advisory_xact_lock(1, p_week_start - date '2000-01-03');  -- the week lock (slots_guard)
   perform private.recheck_counselor();
   now_moment := private.now_moment();
@@ -281,11 +371,14 @@ begin
        and not exists (select 1 from public.slots o where o.date = s.date + 7 and o.start_time = s.start_time);
     -- A time there only because she recorded a meeting before copying: it now
     -- counts as what she had last week, else the next copies would lose it.
+    -- Marked with this copy, so that « Annuler » takes it back.
     update public.slots s
-       set before_meeting = case when l.kind = 'protected' then l.kind else l.before_meeting end
+       set before_meeting = case when l.kind = 'protected' then l.kind else l.before_meeting end,
+           before_meeting_batch = p_batch_id
       from public.slots l
      where s.date between greatest(p_week_start, today) and p_week_start + 6
        and s.before_meeting = 'closed'
+       and l.before_meeting is distinct from 'closed'
        and l.date = s.date - 7 and l.start_time = s.start_time and l.end_time = s.end_time;
   end if;
   return (select count(*)::int from public.slots s where s.copy_batch = p_batch_id);
@@ -294,7 +387,8 @@ $$;
 
 -- « Annuler » right after a copy: removes the copied times, from today on,
 -- except those that hold an appointment. Those become ordinary slots, so a
--- retry (or an old tab) removes nothing more, even once they are free again.
+-- retry (or an old tab) removes nothing more, even once they are free again. A
+-- time that held a meeting before the copy counts again as closed before it.
 -- Errors: not_signed_in, not_counselor, bad_request (not the id of a copy).
 create function public.undo_copy(p_batch_id uuid)
 returns void
@@ -321,6 +415,10 @@ begin
      and s.date >= (now_moment at time zone 'Asia/Beirut')::date
      and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
   update public.slots s set copy_batch = null where s.copy_batch = p_batch_id;
+  update public.slots s
+     set before_meeting = case when s.date >= (now_moment at time zone 'Asia/Beirut')::date then 'closed' else s.before_meeting end,
+         before_meeting_batch = null
+   where s.before_meeting_batch = p_batch_id;
   for i in 0 .. 6 loop
     perform private.drop_long_requests(monday + i, now_moment);
   end loop;
@@ -363,7 +461,8 @@ begin
   if p_request_id is null or coalesce(p_slot_minutes::text, p_cutoff_time::text, p_approval_mode::text) is null then
     raise exception 'bad_request';
   end if;
-  select t.cutoff_time into old_cutoff from public.settings t where t.id for update;
+  perform private.lock_settings_alone();
+  select t.cutoff_time into old_cutoff from public.settings t where t.id;
   -- The days to lock come from a first look at the clock; one day more than
   -- needed, in case midnight passes while waiting for them.
   today := private.now_local()::date;
@@ -410,8 +509,8 @@ $$;
 -- time stays. The day isn't a holiday: she can open it again.
 -- A day past its cutoff is settled first, so what is cancelled is what the
 -- students saw (a request the cutoff accepted), and her list still goes out.
--- p_request_id: one per click, kept in private.day_cancellations; a retry
--- changes nothing, even if the day was opened and booked again since.
+-- p_request_id: one per click; a retry changes nothing, even if the day was
+-- opened and booked again since.
 -- Errors: not_signed_in, not_counselor, bad_request, day_past.
 create function public.cancel_day(p_date date, p_request_id uuid)
 returns void
@@ -421,7 +520,6 @@ set search_path = ''
 as $$
 declare
   cutoff     time;
-  done_day   date;
   now_moment timestamptz;
   now_local  timestamp;
 begin
@@ -429,18 +527,15 @@ begin
   if p_date is null or p_date not between '2000-01-03' and '2100-01-01' or p_request_id is null then
     raise exception 'bad_request';
   end if;
-  select t.cutoff_time into cutoff from public.settings t where t.id for update;
+  perform private.lock_settings_alone();
+  select t.cutoff_time into cutoff from public.settings t where t.id;
   perform private.lock_days(p_date, p_date);
   perform private.recheck_counselor();
   now_moment := private.now_moment();
   now_local := now_moment at time zone 'Asia/Beirut';
 
   -- Before « day_past », so a late retry isn't refused.
-  select c.day into done_day from private.day_cancellations c where c.request_id = p_request_id;
-  if found then
-    if done_day <> p_date then
-      raise exception 'bad_request';
-    end if;
+  if not private.is_new_grid_request(p_request_id, p_date, 'cancel_day', now_moment) then
     return;
   end if;
   if p_date < now_local::date then
@@ -463,7 +558,8 @@ begin
   -- given in person, and remove their reminders and any confirmation that
   -- settle_day has just queued.)
   -- A time she had protected before a meeting is protected again.
-  update public.slots s set kind = 'protected'
+  -- (If a copy made it count as protected, « Annuler » of that copy removes it.)
+  update public.slots s set kind = 'protected', copy_batch = s.before_meeting_batch
    where s.date = p_date
      and s.before_meeting = 'protected'
      and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
@@ -471,7 +567,115 @@ begin
    where s.date = p_date
      and s.kind = 'open'
      and not exists (select 1 from public.slot_holds h where h.slot_id = s.id);
-  insert into private.day_cancellations (request_id, day, created_at) values (p_request_id, p_date, now_moment);
+end
+$$;
+
+-- --- cancel_booking, with two changes (Codex #4 S4, Q2) ----------------------------------------
+-- The function of 20261222100000, except for what becomes of the time:
+--   closed: a time she had protected before a meeting in person is protected
+--     again, as cancel_day does, so « Ouvrir toute la journée » can't offer it
+--     online;
+--   left open: it is her own choice now, « Annuler » of a copy no longer
+--     removes it.
+create or replace function public.cancel_booking(p_booking_id uuid, p_close_slot boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  booking    public.bookings%rowtype;
+  held       uuid[];
+  now_moment timestamptz;
+  now_local  timestamp;
+  cutoff     time;
+begin
+  perform private.require_counselor();
+  if p_booking_id is null or p_close_slot is null then
+    raise exception 'bad_request';
+  end if;
+  booking := private.lock_booking(p_booking_id);
+  now_moment := private.now_moment();
+  now_local := now_moment at time zone 'Asia/Beirut';
+  select t.cutoff_time into cutoff from public.settings t where t.id;
+
+  if booking.status not in ('pending', 'confirmed') then
+    return private.counselor_booking_answer(booking, now_local, cutoff);
+  end if;
+  if now_local >= booking.date + booking.start_time then
+    raise exception 'session_started';
+  end if;
+
+  select array_agg(h.slot_id) into held from public.slot_holds h where h.booking_id = booking.id;
+  -- Its holds go in the same statement (trigger bookings_free_holds), so the
+  -- slots can be closed after it. As in cancel_my_booking, a request past its
+  -- cutoff is stored as the accepted appointment it was, and a longer time
+  -- still waiting as dropped.
+  update public.bookings b
+     set status = 'cancelled',
+         cancelled_by = 'counselor',
+         auto_accepted = b.auto_accepted
+                         or (b.status = 'pending' and private.is_locked(b.date, now_local, cutoff)),
+         long_status = case when b.long_status = 'requested' then 'dropped' else b.long_status end,
+         updated_at = now_moment
+   where b.id = booking.id;
+  if p_close_slot then
+    -- (If a copy made it count as protected, « Annuler » of that copy removes it.)
+    update public.slots s set kind = 'protected', copy_batch = s.before_meeting_batch
+     where s.id = any (held) and s.before_meeting = 'protected';
+    delete from public.slots s where s.id = any (held) and s.kind = 'open';
+  else
+    update public.slots s set copy_batch = null where s.id = any (held) and s.copy_batch is not null;
+  end if;
+  -- (M4: queue the kind « annulé » e-mail here; none for a meeting recorded in
+  -- person, which has no address.)
+  select * into booking from public.bookings b where b.id = booking.id;  -- slot_id is empty if closed
+  return private.counselor_booking_answer(booking, now_local, cutoff);
+end
+$$;
+
+-- --- Free text: the invisible characters that were missing (Codex #4 S9) -------------------------
+-- The function of 20261220000000 plus 19 characters: U+0890, U+0891, U+08E2 and
+-- U+13430-1343F. With them, every « format » character of Unicode 17 is refused.
+-- The same list as HIDDEN in src/lib/text.js (a unit test compares the two).
+create or replace function private.is_clean_text(t text, max_chars int)
+returns boolean
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  select char_length(t) between 1 and max_chars
+     and t !~ '^[[:space:]\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]'
+     and t !~ '[[:space:]\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]$'
+     and t !~ '[\u0001-\u001F\u007F-\u009F\u00AD\u034F\u0600-\u0605\u061C\u06DD\u070F\u0890\u0891\u08E2\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]'
+     -- at most two combining accents in a row (French needs one): no "stacked" text
+     and t !~ '[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]{3}'
+$$;
+
+-- The name Google gives (20261222000000), with the same 19 characters taken out,
+-- so a real name holding one is cleaned, not replaced by the address.
+create or replace function private.clean_name(raw_name text, email text)
+returns text
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  candidate text;
+begin
+  foreach candidate in array array[raw_name, regexp_replace(split_part(email, '@', 1), '[._+-]+', ' ', 'g')] loop
+    candidate := regexp_replace(normalize(candidate, nfc),
+      '[\u0001-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+', ' ', 'g');
+    candidate := regexp_replace(candidate,
+      '[\u00AD\u034F\u0600-\u0605\u061C\u06DD\u070F\u0890\u0891\u08E2\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]',
+      '', 'g');
+    candidate := btrim(left(btrim(regexp_replace(candidate, ' +', ' ', 'g')), 200));
+    if private.is_clean_text(candidate, 200) then
+      return candidate;
+    end if;
+  end loop;
+  return 'Compte CPF';
 end
 $$;
 
@@ -479,8 +683,10 @@ $$;
 -- Postgres lets everyone run a new function: take it back, then let only
 -- signed-in users call the public ones (each checks for her accounts first).
 revoke execute on function
+  private.lock_settings_alone(),
   private.lock_days(date, date),
   private.settle_day(date, timestamptz, timestamptz),
+  private.calendar_guard(),
   private.slots_forget_before_meeting(),
   public.add_in_person_booking(date, time, text, text, uuid),
   public.copy_previous_week(date, uuid),
