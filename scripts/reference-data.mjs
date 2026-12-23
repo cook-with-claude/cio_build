@@ -201,7 +201,7 @@ const values = (rows, render) => rows.map((r) => `    (${render(r)})`).join(',\n
 
 // The statement that brings the four tables in line with the JS, all or nothing.
 // Safe to run again: unchanged rows stay, and closures (source 'closure') are
-// never touched. It refuses, and changes nothing:
+// never undone. It refuses, and changes nothing:
 //   - new bells while times are open from today on (bell_grid_has_slots);
 //   - a school year made shorter while appointments are left on the days taken
 //     out (day_off_has_bookings, private.calendar_guard): run the closure line on
@@ -235,7 +235,8 @@ ${years}
     insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
 
   -- Days off from the calendar. A new one goes through private.cancel_day, which
-  -- cancels the appointments on it. A closure on the same date is left as it is.
+  -- cancels the appointments on it. A closure on the same date stays one: it
+  -- only learns the holiday's name (private.reopen_day gives the holiday back).
   for off in
     select s.day, s.label, s.school_year
       from (values
@@ -248,11 +249,14 @@ ${days}
       update private.days_off t set label = off.label, school_year = off.school_year
        where t.day = off.day and t.source = 'calendar'
          and (t.label, t.school_year) is distinct from (off.label, off.school_year);
+      update private.days_off t set holiday = off.label
+       where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      perform private.cancel_day(off.day, off.label, 'calendar');
+      raise notice '%', private.cancel_day(off.day, off.label, 'calendar');
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
+  update private.days_off t set holiday = null where t.holiday is not null and t.day <> all (listed);
 
   delete from private.school_years
    where name not in (${schoolYears.map((y) => sqlString(y.name)).join(', ')});
@@ -380,7 +384,7 @@ ${startsQ} $$,
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(21);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -424,6 +428,13 @@ select is(
   'Fermeture exceptionnelle / closure',
   'a second import keeps a closure on a date the calendar also lists'
 );
+select is(
+  private.reopen_day(date ${sqlString(removedDay)}),
+  to_char(date ${sqlString(removedDay)}, 'FMDay YYYY-MM-DD') || ': a holiday again (' || ${sqlString(daysOff.at(-1).label)} || ')',
+  'the import told that closure about the holiday: called off, the holiday is back'
+);
+select is((select source from private.days_off where day = date ${sqlString(removedDay)}), 'calendar', 'as a calendar day');
+update private.days_off set source = 'closure', school_year = null, holiday = label where day = date ${sqlString(removedDay)};
 select is(
   (select count(*)::int from private.days_off where source = 'closure'),
   2,
@@ -474,6 +485,11 @@ select is(
   'the day is off again'
 );
 select is_empty($$ select 1 from public.slots where date = date ${sqlString(bookedDay)} $$, 'and its open time is gone');
+
+-- A closure that remembers a holiday the calendar no longer has.
+update private.days_off set holiday = 'Fête déplacée' where day = date ${sqlString(closureDay)};
+select pg_temp.import();
+select is((select concat_ws(' ', source, holiday) from private.days_off where day = date ${sqlString(closureDay)}), 'closure', 'a holiday that moved away is forgotten, the closure stays');
 
 select * from finish();
 rollback;

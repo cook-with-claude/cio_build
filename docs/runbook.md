@@ -48,60 +48,53 @@ One line: the day becomes a day off, its appointments are cancelled, and nobody 
 
 > **Not with real students before the e-mails exist (M4):** nobody would tell them, and they would come for nothing. Until then, only on cio-dev, with fake data.
 
-**It cancels for good:** taking the closure back later doesn't bring the appointments back. So look first, then run it.
+**It cancels for good:** calling the closure off later doesn't bring the appointments back. So look first, then run it. **Dates are always year-month-day** (`2027-01-20`): in another order, the database reads another day.
 
-1. Supabase › the project › **SQL Editor**. **Look first** (replace the date, twice the same for one day): how many appointments are on it.
-
-   ```sql
-   select date, count(*) as appointments
-     from public.bookings
-    where date between '2027-01-20' and '2027-01-20' and status in ('pending', 'confirmed')
-    group by date order by date;
-   ```
-
-   No line in the result: no appointment on that day.
-2. **Close the day:**
+1. Supabase › the project › **SQL Editor**. **Look first.** Replace the date with the first day closed, and the `1` after the comma with the number of days (weekends included):
 
    ```sql
-   select private.cancel_day('2027-01-20');
+   select to_char(d, 'FMDay YYYY-MM-DD') as day,
+          (select count(*) from public.bookings b where b.date = d and b.status in ('pending', 'confirmed')) as appointments,
+          (select count(*) from public.bookings b where b.date = d and b.status = 'confirmed' and b.source = 'in_person') as given_in_person
+     from (select date '2027-01-20' + n - 1 as d from generate_series(1, 1) n) days
+    order by d;
    ```
 
-   Success: `closed, appointments cancelled: 3`. On the day itself, a session that has already started isn't cut.
+   Check the **weekday** and the number of lines. **`given_in_person` isn't 0?** Nobody has those students' addresses: ask the counselor to note who they are on her screen **before** the next step (after it, she no longer sees them there).
+2. **Close**, with the same date and the same number of days:
 
-Both screens will show « Fermeture exceptionnelle ». For another name (80 characters at most): `select private.cancel_day('2027-01-20', 'Grève');` **Students read it: never a person's name or a private reason.**
+   ```sql
+   select private.cancel_day(date '2027-01-20' + n - 1) from generate_series(1, 1) n;
+   ```
 
-**Several days in a row** (first and last day; weekends are skipped by themselves):
+   Success: one line per day, e.g. `Wednesday 2027-01-20: closed, appointments cancelled: 3`. On the day itself, a session that has already started isn't cut.
 
-```sql
-select d::date as day, private.cancel_day(d::date)
-  from generate_series(date '2027-01-20', date '2027-01-26', '1 day') d
- order by 1;
-```
+Both screens will show « Fermeture exceptionnelle » (or the holiday's own name, on a holiday). For another name, 80 characters at most: `private.cancel_day(date '2027-01-20' + n - 1, 'Grève')`. **Students read it: never a person's name or a private reason.**
 
 | Answer | What it means |
 |---|---|
-| `closed, appointments cancelled: 3` | Done. (Meetings given in person count too: nobody has their address, so the counselor tells those students) |
-| `already_off` | A holiday, or already closed: nothing to cancel |
-| `not_a_school_day` | A weekend, or outside the school year: nothing was done. **Check the date.** In summer, before the new year's calendar is in: run the line again once it is |
-| `day_past` | The date is gone by: check it, the year too. Nothing was done |
+| `closed, appointments cancelled: 3` | Done |
+| `already closed` | Closed before: nothing to cancel |
+| `a holiday (Saint Maron), now a closure too` | Nobody had an appointment. The day now stays closed even if the holiday moves. A mistake? Call it off, below |
+| `not a school day, nothing done` | A weekend, or outside the school year. **Check the date.** In summer, before the new year's calendar is in: run the line again once it is |
+| Error `day_past` | One of the dates is gone by: check them, the year too. Nothing was done, for any day |
 
-**The closure is called off, or it was the wrong day:**
-
-```sql
-delete from private.days_off where day = '2027-01-20' and source = 'closure';
-```
-
-Students can book that day again once the counselor opens times on it. **If that day was a holiday before the closure**, put the holiday back instead (its name and year are in `src/data/schoolCalendar.js`):
+**The closure is called off, or it was the wrong day** (same date, same number of days):
 
 ```sql
-update private.days_off set source = 'calendar', label = 'Saint Maron', school_year = '2026-2027' where day = '2027-02-09';
+select private.reopen_day(date '2027-01-20' + n - 1) from generate_series(1, 1) n;
 ```
+
+Each day answers `a school day again`, or `a holiday again (…)`. The counselor opens her times again; students can then book, **if the day's usual deadline (2 days before) hasn't passed**. After it, she can only give appointments herself (« Ajouter un rendez-vous »).
+
+**Which days are closed?** `select * from private.days_off where source = 'closure' order by day;`
 
 ## The calendar changes (a holiday moves, a new school year)
 
 1. Change `src/data/schoolCalendar.js`, run `npm run gen:reference`, commit, pull request, merge (`supabase/README.md`).
-2. **Before it is sent to a project with real bookings: look first**, with the first line of the section above, on each new day off. **A wrong date in the calendar cancels appointments for good.** And, as above, never before the e-mails exist (M4).
-3. Send it. If it is refused, nothing at all was changed:
+2. **Before it is sent to a project with real bookings: look first**, with the first step of the section above, on each new day off. **A wrong date in the calendar cancels appointments for good**, and never before the e-mails exist (M4).
+   **Several calendar files waiting to be sent?** (« Send to cio-dev », `preview`, lists them: `…_reference_data.sql`.) They run one after the other, so **a mistake corrected in a later file still cancels the appointments of the wrong day**. Look at the new days of **each** file, not only of the last one. If a wrong day has appointments, don't send: ask for the wrong file to be taken out first (possible only while no project has received it).
+3. Send it. If it is refused, that file changed nothing at all:
    - `day_off_has_bookings`: the school year now ends earlier (or starts later), and appointments are left on the days taken out. Run the closure line on those days, then send again.
    - `bell_grid_has_slots`: the bells changed while times are open. Ask for a developer: new bells go in during the summer, once the old times are gone.
 

@@ -29,7 +29,8 @@ begin
     insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
 
   -- Days off from the calendar. A new one goes through private.cancel_day, which
-  -- cancels the appointments on it. A closure on the same date is left as it is.
+  -- cancels the appointments on it. A closure on the same date stays one: it
+  -- only learns the holiday's name (private.reopen_day gives the holiday back).
   for off in
     select s.day, s.label, s.school_year
       from (values
@@ -107,11 +108,14 @@ begin
       update private.days_off t set label = off.label, school_year = off.school_year
        where t.day = off.day and t.source = 'calendar'
          and (t.label, t.school_year) is distinct from (off.label, off.school_year);
+      update private.days_off t set holiday = off.label
+       where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
     else
-      perform private.cancel_day(off.day, off.label, 'calendar');
+      raise notice '%', private.cancel_day(off.day, off.label, 'calendar');
     end if;
   end loop;
   delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
+  update private.days_off t set holiday = null where t.holiday is not null and t.day <> all (listed);
 
   delete from private.school_years
    where name not in ('2026-2027');

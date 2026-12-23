@@ -214,7 +214,7 @@ test('the import changes everything or nothing, and never adds a day off by itse
   assert.ok(sql.trimEnd().endsWith('$import$;'))
   assert.match(sql, /perform private\.lock_settings_alone\(\);[^]*merge into private\.school_years/)
   // private.cancel_day cancels the appointments of a new day off.
-  assert.match(sql, /perform private\.cancel_day\(off\.day, off\.label, 'calendar'\)/)
+  assert.match(sql, /private\.cancel_day\(off\.day, off\.label, 'calendar'\)/)
   assert.doesNotMatch(sql, /insert into private\.days_off/)
 })
 

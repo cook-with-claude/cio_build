@@ -1,6 +1,6 @@
 # Status: read this first
 
-_Last updated: 2026-12-23 (session 40: Codex checkpoint #4 on the rest of the counselor's actions handled, **PR #54 merged** on Nadim's order). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-23 (daytime thread: the closure line built, **waiting for Codex checkpoint #4**; before it, session 40: PR #54 merged). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
 - **2026-12-18: the proviseur gave his formal go** (start as soon as possible), and **the counselor answered the rules e-mail** (`docs/decisions.md`, 2026-12-18). Her answers changed the design: approval mode is **on by default** and **accepts** an unanswered request at the cutoff (she can refuse it afterwards); the cutoff hour is **13:35**; 7:45 is protected by default; and students can ask for a **longer appointment** (two 25-min slots, only with her yes). **Codex reviewed these design changes** (`docs/reviews/2026-12-18-counselor-answers.md`): 6 blocking + 9 should-fix, all real, all fixed in `docs/architecture.md` (main change: one booking per appointment, with `slot_holds` for the slots it occupies). No hold any more once PR #34 is merged; the formal checkpoints #2 and #4 still review the real tables and time functions.
