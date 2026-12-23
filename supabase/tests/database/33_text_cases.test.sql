@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(32);
 
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('5374616765206427c3a974c3a9', 'hex'), 'UTF8')), 25), false), true, 'ordinary words (max 25)');
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('61616161616161616161616161616161616161616161616161', 'hex'), 'UTF8')), 25), false), true, '25 letters (max 25)');
@@ -32,6 +32,9 @@ select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('5374616765e2808e', 'hex'), 'UTF8')), 25), false), false, 'a direction mark (max 25)');
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('5374616765e280a8c3a974c3a9', 'hex'), 'UTF8')), 25), false), false, 'a line separator inside (max 25)');
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('c2855374616765', 'hex'), 'UTF8')), 25), false), false, 'a next-line control in front (not trimmed) (max 25)');
+select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('537461e0a3a26765', 'hex'), 'UTF8')), 25), false), false, 'an Arabic format mark inside (max 25)');
+select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('537461e0a2906765', 'hex'), 'UTF8')), 25), false), false, 'an Arabic pound mark above (max 25)');
+select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('537461f09390b06765', 'hex'), 'UTF8')), 25), false), false, 'a hieroglyph joiner (max 25)');
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('4d6572636920e29da4efb88f', 'hex'), 'UTF8')), 25), false), false, 'an emoji with a variation selector (max 25)');
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('65cc817465cc81', 'hex'), 'UTF8')), 25), false), true, 'an accent typed as a separate mark (max 25)');
 select is(coalesce(private.is_clean_text(private.trim_text(convert_from(decode('65cc81cc81cc81', 'hex'), 'UTF8')), 25), false), false, 'three accents stacked (max 25)');

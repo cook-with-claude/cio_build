@@ -11,7 +11,8 @@
 -- its fake data through a "setup" connection and removes it at the end (and
 -- at the start, in case an earlier run stopped half-way). Fake data only
 -- (rule 6), each row by its exact id, ids this file alone uses, except the
--- slots her actions open, removed by date (see the fixtures below).
+-- slots her actions open, removed by date (see the fixtures below). The
+-- settings it changes are put back as they were.
 --
 -- The clock: for the same reason, the test clock is committed too, for the
 -- length of this file: private.now_moment() is replaced by the real clock plus
@@ -31,7 +32,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(207);
+select plan(345);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -46,11 +47,20 @@ begin
      or exists (select 1 from auth.users where email not like '%.test') then
     raise exception '41_booking_races commits fake rows: run it only on a local test database';
   end if;
-  -- Her actions open slots with ids of their own on five of these days, all
-  -- removed at the end, and close the whole day on 22 and 25 January: so
-  -- nothing else may be there (Codex #4 S1).
+  -- Her actions open slots with ids of their own on some of these days, all
+  -- removed at the end, and close or cancel whole days: so nothing else may be
+  -- there (Codex #4 S1).
   if exists (select 1 from public.slots where date in ('2027-01-22', '2027-01-25', '2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03')) then
     raise exception '41_booking_races needs 22, 25 and 28 January, 2-3 February and 2-3 March 2027 empty, and won''t remove slots it didn''t create: clear them, or run npm run db:reset';
+  end if;
+  if exists (select 1 from public.slots where date between '2027-03-08' and '2027-04-02' or date between '2027-05-03' and '2027-05-28')
+     or exists (select 1 from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28') then
+    raise exception '41_booking_races needs 8 March to 2 April and 3 to 28 May 2027 empty (slots and closed days), and won''t remove what it didn''t create: clear them, or run npm run db:reset';
+  end if;
+  -- Her clicks and meetings are removed by their exact ids (Codex #4 S6).
+  if exists (select 1 from private.grid_requests r where r.request_id in (select ('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 250) n))
+     or exists (select 1 from public.bookings b where b.request_id in (select ('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 250) n)) then
+    raise exception '41_booking_races found clicks with its own ids, and won''t remove what it didn''t create: clear them, or run npm run db:reset';
   end if;
 end
 $$;
@@ -74,6 +84,7 @@ begin
   perform extensions.dblink_connect(name, pg_temp.conn_str());
   perform extensions.dblink_exec(name, format(
     $q$do $d$ begin perform set_config('test.clock_offset', %L, false); end $d$$q$, offset_::text));
+  perform extensions.dblink_exec(name, 'set lock_timeout = ''10s''');  -- a missing lock turns red, never hangs
   perform set_config('test.offset_' || name, offset_::text, false);
   perform set_config('test.pid_' || name,
     (select t.pid::text from extensions.dblink(name, 'select pg_backend_pid()') as t(pid int)), false);
@@ -84,6 +95,12 @@ begin
     perform extensions.dblink_exec(name, 'set role authenticated');
   end if;
 end
+$f$;
+
+-- Closes every connection the next races don't use. The database takes 100 at
+-- most: left open, one more race would make this file fail.
+create function pg_temp.hang_up(but text[]) returns void language sql as $f$
+  select extensions.dblink_disconnect(c) from unnest(extensions.dblink_get_connections()) c where c <> all (array_prepend('setup', but))
 $f$;
 
 create function pg_temp.pid(name text) returns int language sql as $f$
@@ -132,6 +149,22 @@ begin
 end
 $f$;
 
+-- True once the connection's call waits for any lock (5 seconds at most): for a
+-- crowd, where each waits for the one before it and not for the first holder.
+create function pg_temp.is_blocked(name text) returns boolean language plpgsql as $f$
+declare
+  deadline timestamptz := clock_timestamp() + interval '5 seconds';
+begin
+  while cardinality(pg_blocking_pids(pg_temp.pid(name))) = 0 loop
+    if clock_timestamp() > deadline or extensions.dblink_is_busy(name) = 0 then
+      return false;
+    end if;
+    perform pg_sleep(0.02);
+  end loop;
+  return true;
+end
+$f$;
+
 -- The answer of the call sent on `name`: 'ok' or the error's message (e.g.
 -- 'slot_not_available'), and for a booking call 'ok:<status>'; 'timeout' if
 -- it hasn't finished within 10 seconds (Codex #4 S4).
@@ -152,6 +185,9 @@ begin
   if r ~ '^\{' then
     return 'ok:' || (r::jsonb ->> 'status');
   end if;
+  if r ~ '^[0-9]+$' then
+    return 'ok:' || r;  -- how many times a copy filled (Codex #4 S7)
+  end if;
   return 'ok';
 end
 $f$;
@@ -164,21 +200,30 @@ $f$;
 -- 00000000-0000-4000-9000-0000000000NN (01-80; 30 is a counselor account),
 -- slots a9000000-0000-4000-8000-0000000000NN (01-60), the two in-person
 -- request ids e9000000-0000-4000-8000-00000000000N, her clicks
--- c9000000-0000-4000-8000-NNNNNNNNNNNN. Her actions (races 20 and up) also open
+-- c9000000-0000-4000-8000-NNNNNNNNNNNN (1-250). Her actions (races 20 and up) also open
 -- slots with ids of their own on Thu 28 January, Tue 2 and Wed 3 of February and March 2027,
--- days checked to be empty before anything is committed (above).
+-- from 8 March to 2 April (races 33 and up, closed days too) and from 3 to 28
+-- May (races 39 and up), days checked
+-- to be empty before anything is committed (above).
 create function pg_temp.cleanup_sql() returns text language sql as $f$
   select $q$
     delete from public.bookings
      where student_id in (select format('00000000-0000-4000-9000-0000000000%s', lpad(n::text, 2, '0'))::uuid
                             from generate_series(1, 80) n)
         or (student_id is null and request_id in ('e9000000-0000-4000-8000-000000000001',
-                                                  'e9000000-0000-4000-8000-000000000002'));
+                                                  'e9000000-0000-4000-8000-000000000002'))
+        or (student_id is null and request_id in (select ('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
+                                                    from generate_series(1, 250) n));
     delete from public.slots
      where id in (select format('a9000000-0000-4000-8000-0000000000%s', lpad(n::text, 2, '0'))::uuid
                     from generate_series(1, 60) n)
-        or date in ('2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03');
-    delete from private.grid_requests where request_id::text like 'c9000000-0000-4000-8000-%';
+        or date in ('2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03')
+        or date between '2027-03-08' and '2027-04-02'
+        or date between '2027-05-03' and '2027-05-28';
+    delete from private.days_off where day = '2027-05-19' and source = 'closure' and label = 'Fermeture test';  -- race 47, if it went wrong
+    delete from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28';
+    delete from private.grid_requests
+     where request_id in (select ('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 250) n);
     delete from private.config
      where allowed_domain = 'example.test' and counselor_notify_email = 'conseillere.course@example.test';
     delete from private.counselors where email in ('conseillere.course@example.test', 'eleve.course41@example.test',
@@ -205,6 +250,11 @@ end
 $$;
 
 select pg_temp.exec('setup', pg_temp.cleanup_sql());
+
+-- Her settings as they are, put back at the end, and the usual ones meanwhile.
+select slot_minutes as real_minutes, cutoff_time as real_cutoff, approval_mode as real_approval, updated_at as real_updated_at
+  from public.settings \gset
+select pg_temp.exec('setup', $q$ update public.settings set slot_minutes = 25, cutoff_time = '13:35', approval_mode = true $q$);
 
 select pg_temp.exec('setup', $q$
   create or replace function private.now_moment()
@@ -322,9 +372,14 @@ select is((select count(*)::int from public.slot_holds where slot_id = 'a9000000
 
 select pg_temp.open(format('m%s', n), format('00000000-0000-4000-9000-0000000000%s', lpad(n::text, 2, '0')), '2027-01-11 10:00')
   from generate_series(3, 22) n;
+select pg_temp.open('h0', null, '2027-01-11 10:00');  -- holds the day until all twenty are there (Codex #4 S7)
+select pg_temp.exec('h0', 'begin');
+select pg_temp.exec('h0', $q$ do $d$ begin perform private.lock_day('2027-01-13'); end $d$ $q$);
 select pg_temp.send(format('m%s', n),
          $q$ select public.book_slot('a9000000-0000-4000-8000-000000000002', 'sat', null, null, null, gen_random_uuid())::text $q$)
   from generate_series(3, 22) n;
+select is((select count(*)::int from generate_series(3, 22) n where pg_temp.is_blocked('m' || n)), 20, 'race 2: all twenty wait together');
+select pg_temp.exec('h0', 'commit');
 select ok(pg_temp.wait_all(array(select format('m%s', n) from generate_series(3, 22) n)),
   'race 2: all twenty calls finish (no deadlock)');
 create temporary table race2 as
@@ -338,10 +393,14 @@ select is((select count(*)::int from public.bookings where slot_id = 'a9000000-0
 
 select pg_temp.open(format('t%s', n), '00000000-0000-4000-9000-000000000023', '2027-01-11 10:00')
   from generate_series(1, 5) n;
+select pg_temp.exec('h0', 'begin');  -- holds the student's profile until all five taps are there
+select pg_temp.exec('h0', $q$ do $d$ begin perform 1 from public.profiles where id = '00000000-0000-4000-9000-000000000023' for update; end $d$ $q$);
 select pg_temp.send(format('t%s', n),
          format($q$ select public.book_slot(%L, 'sat', null, null, null, gen_random_uuid())::text $q$,
                 format('a9000000-0000-4000-8000-0000000000%s', lpad((n + 2)::text, 2, '0'))))
   from generate_series(1, 5) n;
+select is((select count(*)::int from generate_series(1, 5) n where pg_temp.is_blocked('t' || n)), 5, 'race 3: all five wait together');
+select pg_temp.exec('h0', 'commit');
 create temporary table race3 as
   select n, pg_temp.result(format('t%s', n)) as answer from generate_series(1, 5) n;
 select is((select count(*)::int from race3 where answer = 'ok:pending'), 1, 'race 3: one booking out of five at once');
@@ -351,6 +410,7 @@ select is((select count(*)::int from public.bookings where student_id = '0000000
 
 -- --- 4. The same tap sent twice at once (a retry while the first still runs) -------------------
 
+select pg_temp.hang_up('{}');
 select pg_temp.open('r1', '00000000-0000-4000-9000-000000000024', '2027-01-11 10:00');
 select pg_temp.open('r2', '00000000-0000-4000-9000-000000000024', '2027-01-11 10:00');
 select pg_temp.exec('r1', 'begin');
@@ -739,6 +799,7 @@ select is(pg_temp.result('auth'), 'has_appointment', 'race 19: and is refused');
 -- c1 and c2: her account (30, linked in race 8) signed in on two devices.
 -- `pend` books past book_slot, so a race can start from a known state.
 
+select pg_temp.hang_up(array['h1', 'w1']);
 select pg_temp.open('c1', '00000000-0000-4000-9000-000000000030', '2027-01-11 10:00');
 select pg_temp.open('c2', '00000000-0000-4000-9000-000000000030', '2027-01-11 10:00');
 
@@ -1057,14 +1118,13 @@ select is((select count(*)::int from public.slots where date = '2027-02-02'), (s
 -- closes on Wednesday 27; the hour is put back right after.)
 select pg_temp.pend(71, 55, null);
 select pg_temp.open('c9', '00000000-0000-4000-9000-000000000030', '2027-01-27 13:00');
-select cutoff_time as real_cutoff from public.settings \gset
 select pg_temp.exec('h1', 'begin');
 select pg_temp.exec('h1', $q$ update public.settings set cutoff_time = '12:00' $q$);
 select pg_temp.send('c9', $q$ select public.answer_request('b9000000-0000-4000-8000-000000000071', 'refuse')::text $q$);
 select ok(pg_temp.is_waiting('c9', 'h1'), 'race 31: « Refuser » at 13:00 waits while the cutoff moves from 13:35 to 12:00');
 select pg_temp.exec('h1', 'commit');
 select is(pg_temp.result('c9'), 'request_expired', 'race 31: then follows the new hour: request_expired');
-select pg_temp.exec('setup', format('update public.settings set cutoff_time = %L', :'real_cutoff'));
+select pg_temp.exec('setup', $q$ update public.settings set cutoff_time = '13:35', slot_minutes = 25 $q$);
 
 -- --- 32. Her account is taken off the list while it acts (Codex #4 B2) -----------------------------------------
 
@@ -1103,18 +1163,507 @@ select is(pg_temp.result('w1'), 'ok', 'race 32: then is done');
 select pg_temp.send('c1', $q$ select public.set_cell('2027-01-28', '11:00', 'none', 'c9000000-0000-4000-8000-000000000018')::text $q$);
 select is(pg_temp.result('c1'), 'not_counselor', 'race 32: and her next click is refused');
 
+-- --- Her other actions (races 33 and up): d1 and d2, two of her devices, on Mon 15 March 10:00 -----------------
+
+select pg_temp.exec('setup', $q$
+  update private.counselors set user_id = '00000000-0000-4000-9000-000000000030' where email = 'conseillere.course@example.test';
+  insert into public.slots (date, start_time, end_time, kind)
+  select d::date, t::time, t::time + interval '25 minutes', 'open'
+    from (values ('2027-03-08', '08:40'), ('2027-03-08', '09:05'), ('2027-03-08', '10:05'), ('2027-03-11', '08:40'),
+                 ('2027-03-11', '10:05'), ('2027-03-12', '08:40'),
+                 ('2027-03-22', '08:40'), ('2027-03-22', '10:05'), ('2027-03-23', '08:40'), ('2027-03-23', '10:05'),
+                 ('2027-03-24', '08:40'), ('2027-03-24', '10:05'), ('2027-03-31', '08:40'), ('2027-03-31', '10:05'),
+                 ('2027-04-01', '08:40'), ('2027-04-01', '10:05')) x (d, t);
+$q$);
+select pg_temp.hang_up(array['h1']);
+select pg_temp.open('d1', '00000000-0000-4000-9000-000000000030', '2027-03-15 10:00');
+select pg_temp.open('d2', '00000000-0000-4000-9000-000000000030', '2027-03-15 10:00');
+select pg_temp.open('s' || n, '00000000-0000-4000-9000-0000000000' || n, '2027-03-15 10:00') from unnest(array[72, 73, 74, 77, 78]) n;
+
+-- The calls, as text for pg_temp.send. `n` is her click.
+create function pg_temp.book(d date, t time) returns text language sql as $f$
+  select format('select public.book_slot(%L, ''sat'', null, null, null, gen_random_uuid())::text',
+                (select id from public.slots where date = d and start_time = t))
+$f$;
+create function pg_temp.her(action text, n int) returns text language sql as $f$
+  select format('select (public.%s)::text', replace(action, '#', quote_literal('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))))
+$f$;
+create function pg_temp.of(d date, t time) returns text language sql as $f$
+  select coalesce(string_agg(concat_ws(' ', b.source, b.status, 'by=' || b.cancelled_by,
+                                       'holds=' || (select count(*) from public.slot_holds h where h.booking_id = b.id)), ', ' order by b.created_at), 'none')
+    from public.bookings b where b.date = d and b.start_time = t
+$f$;
+create function pg_temp.day(d date) returns text language sql as $f$
+  select coalesce(string_agg(to_char(start_time, 'HH24:MI') || ' ' || kind, ', ' order by start_time), 'empty') from public.slots where date = d
+$f$;
+
+-- --- 33. She records a meeting while the same time is booked online, or changed on her other device (R13) --------
+
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$add_in_person_booking('2027-03-22', '08:40', 'Élève Test 1', null, #)$$, 101));
+select is(pg_temp.result('d1'), 'ok:confirmed', 'race 33: she records a meeting on Monday 08:40 (not committed yet)');
+select pg_temp.send('s72', pg_temp.book('2027-03-22', '08:40'));
+select ok(pg_temp.is_waiting('s72', 'd1'), 'race 33: student 72, booking it, waits for her');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('s72'), 'slot_not_available', 'race 33: then is told it is taken');
+
+select pg_temp.exec('s72', 'begin');
+select pg_temp.send('s72', pg_temp.book('2027-03-22', '10:05'));
+select is(pg_temp.result('s72'), 'ok:pending', 'race 33: student 72 books Monday 10:05 (not committed yet)');
+select pg_temp.send('d1', pg_temp.her($$add_in_person_booking('2027-03-22', '10:05', null, null, #)$$, 102));
+select ok(pg_temp.is_waiting('d1', 's72'), 'race 33: she records a meeting there, and waits');
+select pg_temp.exec('s72', 'commit');
+select is(pg_temp.result('d1'), 'slot_not_available', 'race 33: then learns it was booked online');
+select is(pg_temp.of('2027-03-22', '10:05'), 'online pending holds=1', 'race 33: only the student''s booking is there');
+
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$add_in_person_booking('2027-03-22', '11:00', null, null, #)$$, 103));
+select is(pg_temp.result('d1'), 'ok:confirmed', 'race 33: a meeting on a closed time, Monday 11:00 (not committed yet)');
+select pg_temp.send('d2', pg_temp.her($$set_cell('2027-03-22', '11:00', 'protected', #)$$, 104));
+select ok(pg_temp.is_waiting('d2', 'd1'), 'race 33: protecting it on the other device waits');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('d2'), 'cell_has_booking', 'race 33: then is told it holds an appointment');
+select pg_temp.exec('d2', 'begin');
+select pg_temp.send('d2', pg_temp.her($$set_cell('2027-03-22', '13:35', 'open', #)$$, 105));
+select is(pg_temp.result('d2'), 'ok', 'race 33: she opens Monday 13:35 on one device (not committed yet)');
+select pg_temp.send('d1', pg_temp.her($$add_in_person_booking('2027-03-22', '13:35', null, null, #)$$, 106));
+select ok(pg_temp.is_waiting('d1', 'd2'), 'race 33: a meeting there on the other waits');
+select pg_temp.exec('d2', 'commit');
+select is(pg_temp.result('d1'), 'ok:confirmed', 'race 33: then takes the slot just opened, with no raw error');
+
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$add_in_person_booking('2027-03-22', '14:30', 'Élève Test 2', 'sat', #)$$, 107));
+select is(pg_temp.result('d1'), 'ok:confirmed', 'race 33: a meeting at 14:30 (not committed yet)');
+select pg_temp.send('d2', pg_temp.her($$add_in_person_booking('2027-03-22', '14:30', 'Élève Test 2', 'sat', #)$$, 107));
+select ok(pg_temp.is_waiting('d2', 'd1'), 'race 33: the same click sent again meanwhile waits');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('d2'), 'ok:confirmed', 'race 33: then gets the same meeting');
+select is(pg_temp.of('2027-03-22', '14:30'), 'in_person confirmed holds=1', 'race 33: recorded once');
+-- One id for two days at once: a bug in the app, but no raw error.
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$add_in_person_booking('2027-03-19', '14:30', null, null, #)$$, 108));
+select is(pg_temp.result('d1'), 'ok:confirmed', 'race 33: a meeting on Friday (not committed yet)');
+select pg_temp.send('d2', pg_temp.her($$add_in_person_booking('2027-03-24', '14:30', null, null, #)$$, 108));
+select ok(pg_temp.is_waiting('d2', 'd1'), 'race 33: the same id for another day waits');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('d2'), 'bad_request', 'race 33: then is refused');
+
+-- --- 34. The week copied while a day of it changes, and on two devices (R11) ----------------------------------------
+
+select pg_temp.exec('d2', 'begin');
+select pg_temp.send('d2', pg_temp.her($$set_cell('2027-03-18', '08:40', 'protected', #)$$, 110));
+select is(pg_temp.result('d2'), 'ok', 'race 34: she protects Thursday 18 08:40 (not committed yet)');
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$copy_previous_week('2027-03-15', #)$$, 111));
+select ok(pg_temp.is_waiting('d1', 'd2'), 'race 34: copying the week before into it waits for Thursday');
+select pg_temp.exec('d2', 'commit');
+select is(pg_temp.result('d1'), 'ok:5', 'race 34: then copies five times, with no deadlock (not committed yet)');
+select pg_temp.send('d2', pg_temp.her($$copy_previous_week('2027-03-15', #)$$, 112));
+select ok(pg_temp.is_waiting('d2', 'd1'), 'race 34: a second copy on the other device waits');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('d2'), 'ok:0', 'race 34: then finds nothing left to fill');
+select is(pg_temp.day('2027-03-15') || ' / ' || pg_temp.day('2027-03-18') || ' / ' || pg_temp.day('2027-03-19'),
+  '08:40 open, 09:05 open, 10:05 open / 08:40 protected, 10:05 open / 08:40 open, 14:30 open',
+  'race 34: copied once; her protected time stays');
+select is((select count(*)::int from public.slots where copy_batch = 'c9000000-0000-4000-8000-000000000112'), 0,
+  'race 34: the second copy added nothing');
+
+-- --- 35. A copy undone while a student books a copied time (R11) -------------------------------------------------------
+
+select pg_temp.exec('s73', 'begin');
+select pg_temp.send('s73', pg_temp.book('2027-03-18', '10:05'));
+select is(pg_temp.result('s73'), 'ok:pending', 'race 35: student 73 books Thursday 10:05, a copied time (not committed yet)');
+select pg_temp.send('d1', pg_temp.her('undo_copy(#)', 111));
+select ok(pg_temp.is_waiting('d1', 's73'), 'race 35: she undoes the copy, and waits');
+select pg_temp.exec('s73', 'commit');
+select is(pg_temp.result('d1'), 'ok', 'race 35: then it is undone');
+select is(pg_temp.day('2027-03-15') || ' / ' || pg_temp.day('2027-03-18') || ' / ' || pg_temp.day('2027-03-19'),
+  'empty / 08:40 protected, 10:05 open / 14:30 open', 'race 35: all but the time booked since');
+select is(pg_temp.of('2027-03-18', '10:05'), 'online pending holds=1', 'race 35: and the booking survives');
+
+select pg_temp.send('d1', pg_temp.her($$copy_previous_week('2027-03-15', #)$$, 113));
+select is(pg_temp.result('d1'), 'ok:4', 'race 35: she copies again');
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her('undo_copy(#)', 113));
+select is(pg_temp.result('d1'), 'ok', 'race 35: and undoes it (not committed yet)');
+select pg_temp.send('s74', pg_temp.book('2027-03-19', '08:40'));
+select ok(pg_temp.is_waiting('s74', 'd1'), 'race 35: student 74, booking a copied time, waits');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('s74'), 'slot_not_available', 'race 35: then is told it is not available');
+
+-- --- 36. Her settings against a booking, and a save that waits past the cutoff ------------------------------------------------
+
+-- Wednesday 31 closes on Monday 29 (a holiday) at 13:35.
+select pg_temp.open('d3', '00000000-0000-4000-9000-000000000030', '2027-03-29 10:00');
+select pg_temp.open('s75b', '00000000-0000-4000-9000-000000000075', '2027-03-29 10:00');
+select pg_temp.exec('s75b', 'begin');
+select pg_temp.send('s75b', pg_temp.book('2027-03-31', '08:40'));
+select is(pg_temp.result('s75b'), 'ok:pending', 'race 36: student 75 books Wednesday 31 (not committed yet)');
+select pg_temp.send('d3', pg_temp.her('update_settings(#, p_approval_mode => false)', 120));
+select ok(pg_temp.is_waiting('d3', 's75b'), 'race 36: she switches approval mode off, and waits');
+select pg_temp.exec('s75b', 'commit');
+select is(pg_temp.result('d3'), 'ok', 'race 36: then it is off');
+select is(pg_temp.of('2027-03-31', '08:40'), 'online pending holds=1', 'race 36: the request made before still waits for her');
+select pg_temp.exec('d3', 'begin');
+select pg_temp.send('d3', pg_temp.her('update_settings(#, p_approval_mode => true)', 121));
+select is(pg_temp.result('d3'), 'ok', 'race 36: she switches it on again (not committed yet)');
+select pg_temp.open('s76b', '00000000-0000-4000-9000-000000000076', '2027-03-29 10:00');
+select pg_temp.send('s76b', pg_temp.book('2027-04-01', '08:40'));
+select ok(pg_temp.is_waiting('s76b', 'd3'), 'race 36: student 76, booking Thursday, waits');
+select pg_temp.exec('d3', 'commit');
+select is(pg_temp.result('s76b'), 'ok:pending', 'race 36: then books under the new setting: a request');
+
+select pg_temp.open('d4', '00000000-0000-4000-9000-000000000030', '2027-03-29 13:34:59.5');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-03-31'); end $d$ $q$);
+select pg_temp.send('d4', pg_temp.her($$update_settings(#, p_cutoff_time => '18:00')$$, 122));
+select ok(pg_temp.is_waiting('d4', 'h1'), 'race 36: the hour moved to 18:00 at 13:34:59.5 waits for a day');
+select ok(pg_temp.worker_now('d4') < '2027-03-29 13:35', 'race 36: and it was already waiting before 13:35');
+select pg_sleep(0.6);
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('d4'), 'ok', 'race 36: then it is saved');
+select is((select string_agg(day || ' ' || to_char(closed_at at time zone 'Asia/Beirut', 'MM-DD HH24:MI:SS'), ', ' order by day)
+             from private.days_closed where day between '2027-03-08' and '2027-04-02'),
+  '2027-03-30 03-28 13:35:00, 2027-03-31 03-29 13:35:00',
+  'race 36: the 13:35 deadline passed while it waited: Wednesday stays closed (Monday, a holiday, has no list)');
+select is((select status || ' ' || auto_accepted from public.bookings where date = '2027-03-31'), 'confirmed true',
+  'race 36: and its request is accepted');
+-- Two saves at once: the second waits before it holds anything, else each
+-- would wait for the other.
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-03-31'); end $d$ $q$);
+select pg_temp.send('d3', pg_temp.her('update_settings(#, 30)', 123));
+select ok(pg_temp.is_waiting('d3', 'h1'), 'race 36: a save waits for a day');
+select pg_temp.send('d4', pg_temp.her('update_settings(#, 45)', 124));
+select ok(pg_temp.is_waiting('d4', 'd3'), 'race 36: two devices save at once: the second waits for the first');
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('d3') || ' ' || pg_temp.result('d4'), 'ok ok', 'race 36: then both are saved (no deadlock)');
+select is((select slot_minutes from public.settings), 45, 'race 36: and the second one counts');
+select pg_temp.exec('setup', $q$ update public.settings set cutoff_time = '13:35', slot_minutes = 25 $q$);
+
+-- --- 37. A whole day cancelled while a student books or cancels in it ---------------------------------------------------------------
+
+select pg_temp.exec('s77', 'begin');
+select pg_temp.send('s77', pg_temp.book('2027-03-23', '08:40'));
+select is(pg_temp.result('s77'), 'ok:pending', 'race 37: student 77 books Tuesday 23 (not committed yet)');
+select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-23', #)$$, 130));
+select ok(pg_temp.is_waiting('d1', 's77'), 'race 37: she cancels the whole day, and waits');
+select pg_temp.exec('s77', 'commit');
+select is(pg_temp.result('d1'), 'ok', 'race 37: then it is done');
+select is(pg_temp.of('2027-03-23', '08:40') || ' / ' || pg_temp.day('2027-03-23'), 'online cancelled by=counselor holds=0 / empty',
+  'race 37: the booking made meanwhile is cancelled too');
+
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-24', #)$$, 131));
+select is(pg_temp.result('d1'), 'ok', 'race 37: she cancels Wednesday 24 (not committed yet)');
+select pg_temp.send('s78', pg_temp.book('2027-03-24', '08:40'));
+select ok(pg_temp.is_waiting('s78', 'd1'), 'race 37: student 78, booking in it, waits');
+select pg_temp.send('s77', pg_temp.book('2027-03-22', '08:40'));
+select ok(pg_temp.is_waiting('s77', 'd1'), 'race 37: on another day too: she cancels a day alone');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('s77'), 'slot_not_available', 'race 37: then that call gets its normal answer');
+select is(pg_temp.result('s78'), 'slot_not_available', 'race 37: then is told it is not available');
+select is(pg_temp.of('2027-03-24', '08:40'), 'none', 'race 37: no booking is left on a day she cancelled');
+-- The same click twice at once.
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-24', #)$$, 132));
+select is(pg_temp.result('d1'), 'ok', 'race 37: a click (not committed yet)');
+select pg_temp.send('d2', pg_temp.her($$cancel_day('2027-03-24', #)$$, 132));
+select ok(pg_temp.is_waiting('d2', 'd1'), 'race 37: sent again meanwhile, it waits');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('d2'), 'ok', 'race 37: then succeeds, nothing more to do');
+
+select pg_temp.exec('s72', 'begin');
+select pg_temp.send('s72', format('select public.cancel_my_booking(%L, null)::text',
+  (select id from public.bookings where date = '2027-03-22' and student_id is not null)));
+select is(pg_temp.result('s72'), 'ok:cancelled', 'race 37: student 72 cancels Monday 10:05 (not committed yet)');
+select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-22', #)$$, 133));
+select ok(pg_temp.is_waiting('d1', 's72'), 'race 37: she cancels Monday, and waits');
+select pg_temp.exec('s72', 'commit');
+select is(pg_temp.result('d1'), 'ok', 'race 37: then it is done');
+select is(pg_temp.of('2027-03-22', '10:05') || ' / ' || pg_temp.of('2027-03-22', '14:30'),
+  'online cancelled by=student holds=0 / in_person cancelled by=counselor holds=0', 'race 37: one cancellation each');
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-18', #)$$, 134));
+select is(pg_temp.result('d1'), 'ok', 'race 37: she cancels Thursday 18 (not committed yet)');
+select pg_temp.send('s73', format('select public.cancel_my_booking(%L, null)::text',
+  (select id from public.bookings where date = '2027-03-18')));
+select ok(pg_temp.is_waiting('s73', 'd1'), 'race 37: student 73, cancelling, waits');
+select pg_temp.exec('d1', 'commit');
+select is(pg_temp.result('s73'), 'ok:cancelled', 'race 37: then gets it back already cancelled');
+select is(pg_temp.of('2027-03-18', '10:05'), 'online cancelled by=counselor holds=0', 'race 37: by her');
+
+-- A session that starts while she waits (Friday 19, 14:30).
+select pg_temp.open('d5', '00000000-0000-4000-9000-000000000030', '2027-03-19 14:29:59.5');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-03-19'); end $d$ $q$);
+select pg_temp.send('d5', pg_temp.her($$cancel_day('2027-03-19', #)$$, 135));
+select ok(pg_temp.is_waiting('d5', 'h1'), 'race 37: half a second before a session, cancelling the day waits');
+select ok(pg_temp.worker_now('d5') < '2027-03-19 14:30', 'race 37: and it was already waiting before the session');
+select pg_sleep(0.6);
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('d5'), 'ok', 'race 37: then it is done');
+select is(pg_temp.of('2027-03-19', '14:30'), 'in_person confirmed holds=1', 'race 37: the session that started meanwhile stays');
+
+-- --- 38. Her account is taken off the list while one of these actions waits ----------------------------------------------------------
+
+create function pg_temp.removed(query text) returns text language plpgsql as $f$
+declare
+  waited boolean;
+  answer text;
+begin
+  perform pg_temp.exec('h1', 'begin');
+  perform pg_temp.exec('h1', $q$ do $d$ begin perform 1 from public.settings for update; end $d$ $q$);
+  perform pg_temp.send('d2', query);
+  waited := pg_temp.is_waiting('d2', 'h1');
+  perform pg_temp.exec('setup', $q$ update private.counselors set user_id = null where email = 'conseillere.course@example.test' $q$);
+  perform pg_temp.exec('h1', 'commit');
+  answer := pg_temp.result('d2');
+  perform pg_temp.exec('setup', $q$ update private.counselors set user_id = '00000000-0000-4000-9000-000000000030'
+                                     where email = 'conseillere.course@example.test' $q$);
+  return case when waited then 'waited, ' else 'did not wait, ' end || answer;
+end
+$f$;
+select is(pg_temp.removed(pg_temp.her(q, n)), 'waited, not_counselor', 'race 38: ' || what || ', once the account is off the list: not_counselor')
+  from (values ('a meeting given in person', $$add_in_person_booking('2027-04-01', '11:00', null, null, #)$$, 140),
+               ('a copy', $$copy_previous_week('2027-03-15', #)$$, 141),
+               ('its undo', 'undo_copy(#)', 113),
+               ('a setting', $$update_settings(#, 30, '20:00', false)$$, 142),
+               ('a whole day cancelled', $$cancel_day('2027-04-01', #)$$, 143)) x (what, q, n);
+select is(pg_temp.day('2027-04-01') || ' / ' || pg_temp.of('2027-04-01', '08:40') || ' / ' || pg_temp.day('2027-03-15')
+          || (select concat_ws(' ', ' /', slot_minutes, cutoff_time = '13:35', approval_mode) from public.settings),
+  '08:40 open, 10:05 open / online pending holds=1 / empty / 25 t t', 'race 38: nothing changed');
+
+-- --- Races 39 and up (Codex's review of this step): from Mon 3 to Fri 28 May; "today" is Mon 10 May 10:00 ----------------
+
+select pg_temp.hang_up(array['h1']);
+select pg_temp.exec('setup', $q$
+  insert into public.slots (date, start_time, end_time, kind)
+  select d::date, t::time, t::time + interval '25 minutes', 'open'
+    from (values ('2027-05-12', '08:40'), ('2027-05-12', '10:05'), ('2027-05-12', '10:30'), ('2027-05-12', '11:00'), ('2027-05-12', '11:25'),
+                 ('2027-05-13', '08:40'),
+                 ('2027-05-18', '08:40'), ('2027-05-18', '10:05'), ('2027-05-19', '08:40'), ('2027-05-19', '10:05'),
+                 ('2027-05-20', '08:40'), ('2027-05-20', '09:05'), ('2027-05-21', '08:40'), ('2027-05-21', '10:05')) x (d, t);
+$q$);
+select pg_temp.open('d1', '00000000-0000-4000-9000-000000000030', '2027-05-10 10:00');
+select pg_temp.open('d2', '00000000-0000-4000-9000-000000000030', '2027-05-10 10:00');
+select pg_temp.open('s' || n, '00000000-0000-4000-9000-0000000000' || n, '2027-05-10 10:00') from generate_series(60, 68) n;
+
+create function pg_temp.book_long(d date, t time) returns text language sql as $f$
+  select format('select public.book_slot(%L, ''sat'', null, ''dossier'', null, gen_random_uuid())::text',
+                (select id from public.slots where date = d and start_time = t))
+$f$;
+create function pg_temp.booking_at(d date, t time) returns uuid language sql as $f$
+  select id from public.bookings where date = d and start_time = t and status in ('pending', 'confirmed')
+$f$;
+create function pg_temp.answers(d date, t time, a text) returns text language sql as $f$
+  select format('select public.answer_request(%L, %L)::text', pg_temp.booking_at(d, t), a)
+$f$;
+-- One call left open on `first`, the other sent on `second` and seen waiting
+-- for it, then the first ends (p_end: commit or rollback): both answers.
+create function pg_temp.meet_up(first text, first_call text, second text, second_call text, p_end text default 'commit') returns text language plpgsql as $f$
+declare
+  a text; waited boolean;
+begin
+  perform pg_temp.exec(first, 'begin');
+  perform pg_temp.send(first, first_call);
+  a := pg_temp.result(first);
+  perform pg_temp.send(second, second_call);
+  waited := pg_temp.is_waiting(second, first);
+  perform pg_temp.exec(first, p_end);
+  return a || case when waited then ', waits, ' else ', DID NOT WAIT, ' end || pg_temp.result(second);
+end
+$f$;
+
+-- --- 39. « 50 min » and a meeting given in person on its second half ---------------------------------------
+
+select pg_temp.send('s60', pg_temp.book_long('2027-05-12', '10:05'));
+select is(pg_temp.result('s60'), 'ok:pending', 'race 39: student 60 asks for 50 minutes at 10:05');
+select is(pg_temp.meet_up('d1', pg_temp.answers('2027-05-12', '10:05', 'accept_long'),
+                          'd2', pg_temp.her($$add_in_person_booking('2027-05-12', '10:30', null, null, #)$$, 150)),
+  'ok:confirmed, waits, slot_not_available', 'race 39: she gives the 50 minutes; a meeting at 10:30 on her other device waits, then is refused');
+select pg_temp.send('s61', pg_temp.book_long('2027-05-12', '11:00'));
+select is(pg_temp.result('s61'), 'ok:pending', 'race 39: student 61 asks for 50 minutes at 11:00');
+select is(pg_temp.meet_up('d1', pg_temp.her($$add_in_person_booking('2027-05-12', '11:25', null, null, #)$$, 151),
+                          'd2', pg_temp.answers('2027-05-12', '11:00', 'accept_long')),
+  'ok:confirmed, waits, not_requested', 'race 39: the meeting at 11:25 first: « 50 min » waits, then can''t be given');
+select is(pg_temp.of('2027-05-12', '10:05') || ' / ' || pg_temp.of('2027-05-12', '11:00') || ' / ' || pg_temp.of('2027-05-12', '11:25'),
+  'online confirmed holds=2 / online pending holds=1 / in_person confirmed holds=1', 'race 39: nothing overlaps');
+
+-- --- 40. A copy while the week it copies changes (Codex #4 S1), or a meeting goes into the week it fills --------
+
+select is(pg_temp.meet_up('d2', pg_temp.her($$close_day('2027-05-20', #)$$, 152), 'd1', pg_temp.her($$copy_previous_week('2027-05-24', #)$$, 153)),
+  'ok, waits, ok:4', 'race 40: she closes Thursday 20; copying that week waits, then copies what is left');
+select is(pg_temp.day('2027-05-27'), 'empty', 'race 40: nothing of the closed day');
+select pg_temp.send('d1', pg_temp.her('undo_copy(#)', 153));
+select is(pg_temp.result('d1'), 'ok', 'race 40: she undoes it');
+select is(pg_temp.meet_up('d2', pg_temp.her($$add_in_person_booking('2027-05-26', '08:40', null, null, #)$$, 154),
+                          'd1', pg_temp.her($$copy_previous_week('2027-05-24', #)$$, 155)),
+  'ok:confirmed, waits, ok:3', 'race 40: a meeting on an empty time; the copy waits, then fills the others');
+select is(pg_temp.meet_up('d1', pg_temp.her('undo_copy(#)', 155), 'd2', pg_temp.her($$add_in_person_booking('2027-05-26', '10:05', null, null, #)$$, 156)),
+  'ok, waits, ok:confirmed', 'race 40: an undo; a meeting on a time it removes waits, then opens it');
+select is(pg_temp.meet_up('d1', pg_temp.her($$copy_previous_week('2027-05-24', #)$$, 157),
+                          'd2', pg_temp.her($$add_in_person_booking('2027-05-28', '08:40', null, null, #)$$, 158)),
+  'ok:2, waits, ok:confirmed', 'race 40: a copy; a meeting on a time it fills waits, then takes that slot');
+select is(pg_temp.day('2027-05-26') || ' / ' || pg_temp.day('2027-05-28'), '08:40 open, 10:05 open / 08:40 open, 10:05 open', 'race 40: one slot each');
+select pg_temp.send('d1', pg_temp.her('undo_copy(#)', 157));
+select is(pg_temp.result('d1') || ' ' || pg_temp.day('2027-05-28'), 'ok 08:40 open', 'race 40: undone, only the time with her meeting stays');
+
+-- --- 41. A new slot length while a student books in a week already prepared ----------------------------------------
+
+select is(pg_temp.meet_up('d1', pg_temp.her('update_settings(#, 30)', 160), 's62', pg_temp.book('2027-05-18', '08:40')),
+  'ok, waits, ok:pending', 'race 41: she picks 30 minutes; a booking waits, then goes through');
+select is(pg_temp.meet_up('s63', pg_temp.book('2027-05-18', '10:05'), 'd1', pg_temp.her('update_settings(#, 25)', 161)),
+  'ok:pending, waits, ok', 'race 41: the other way round too');
+select is((select string_agg(distinct (end_time - start_time)::text, ' ') from public.bookings where date = '2027-05-18'), '00:25:00',
+  'race 41: both appointments keep that week''s 25 minutes');
+
+-- --- 42. The cutoff hour moves while a student cancels ----------------------------------------------------------------
+
+-- Thursday 13 closes on Tuesday 11. At 13:00 she moves the hour to 12:00.
+select pg_temp.send('s64', pg_temp.book('2027-05-13', '08:40'));
+select is(pg_temp.result('s64'), 'ok:pending', 'race 42: student 64 books Thursday 13');
+select pg_temp.open('d3', '00000000-0000-4000-9000-000000000030', '2027-05-11 13:00');
+select pg_temp.open('s64b', '00000000-0000-4000-9000-000000000064', '2027-05-11 13:00');
+select is(pg_temp.meet_up('d3', pg_temp.her($$update_settings(#, p_cutoff_time => '12:00')$$, 162),
+                          's64b', format('select public.cancel_my_booking(%L, null)::text', pg_temp.booking_at('2027-05-13', '08:40'))),
+  'ok, waits, reason_required', 'race 42: a cancellation without a reason waits, then follows the new hour: it is late');
+select is(pg_temp.of('2027-05-13', '08:40'), 'online confirmed holds=1', 'race 42: the appointment stands');
+select pg_temp.exec('setup', $q$ update public.settings set cutoff_time = '13:35' $q$);
+-- Friday 21 closes on Wednesday 19.
+select pg_temp.send('s65', pg_temp.book('2027-05-21', '08:40'));
+select is(pg_temp.result('s65'), 'ok:pending', 'race 42: student 65 books Friday 21');
+select pg_temp.open('d4', '00000000-0000-4000-9000-000000000030', '2027-05-19 13:00');
+select pg_temp.open('s65b', '00000000-0000-4000-9000-000000000065', '2027-05-19 13:00');
+select is(pg_temp.meet_up('s65b', format('select public.cancel_my_booking(%L, null)::text', pg_temp.booking_at('2027-05-21', '08:40')),
+                          'd4', pg_temp.her($$update_settings(#, p_cutoff_time => '12:00')$$, 163)),
+  'ok:cancelled, waits, ok', 'race 42: cancelled in time first: the new hour waits');
+select is(pg_temp.of('2027-05-21', '08:40') || ' / ' || pg_temp.day('2027-05-21'), 'online cancelled by=student holds=0 / 08:40 open, 10:05 open',
+  'race 42: it stays a free cancellation');
+select pg_temp.exec('setup', $q$ update public.settings set cutoff_time = '13:35' $q$);
+select pg_temp.exec('setup', $q$ delete from private.days_closed where day between '2027-05-18' and '2027-05-21' $q$);
+
+-- --- 43. A day closed by the timed job while she moves the hour -----------------------------------------------------------
+
+-- The job doesn't exist yet: h1 plays it, with its locks (settings shared, then
+-- the day). It closes Friday 14 at 13:35 on Wednesday 12.
+select pg_temp.open('d5', '00000000-0000-4000-9000-000000000030', '2027-05-12 13:36');
+create function pg_temp.job(d date, closed timestamptz) returns text language sql as $f$
+  select format($q$ with s as materialized (select 1 from public.settings for share) select private.settle_day(%L, %L, %L)::text from s $q$, d, closed, closed)
+$f$;
+select is(pg_temp.meet_up('h1', pg_temp.job('2027-05-14', '2027-05-12 13:35:10+03'), 'd5', pg_temp.her($$update_settings(#, p_cutoff_time => '18:00')$$, 164)),
+  'ok, waits, ok', 'race 43: the job closes a day; moving the hour waits for it');
+select is((select to_char(closed_at at time zone 'Asia/Beirut', 'HH24:MI:SS') || ' ' || to_char(list_due_at at time zone 'Asia/Beirut', 'HH24:MI:SS')
+             from private.days_closed where day = '2027-05-14'), '13:35:10 13:40:10', 'race 43: the times the job wrote stay');
+select pg_temp.exec('setup', $q$ delete from private.days_closed where day = '2027-05-14' $q$);
+select pg_temp.exec('setup', $q$ update public.settings set cutoff_time = '13:35' $q$);
+select is(pg_temp.meet_up('d5', pg_temp.her($$update_settings(#, p_cutoff_time => '18:00')$$, 165), 'h1', pg_temp.job('2027-05-14', '2027-05-12 13:36:10+03')),
+  'ok, waits, ok', 'race 43: she moves the hour first: the job waits');
+select is((select to_char(closed_at at time zone 'Asia/Beirut', 'HH24:MI:SS') from private.days_closed where day = '2027-05-14'), '13:35:00',
+  'race 43: and keeps the times she recorded');
+select pg_temp.exec('setup', $q$ update public.settings set cutoff_time = '13:35' $q$);
+
+-- --- 44. A whole day cancelled against her other device ----------------------------------------------------------------------
+
+select pg_temp.send('s66', pg_temp.book('2027-05-21', '08:40'));
+select is(pg_temp.result('s66'), 'ok:pending', 'race 44: student 66 asks for Friday 21');
+select is(pg_temp.meet_up('d1', pg_temp.her($$cancel_day('2027-05-21', #)$$, 170), 'd2', pg_temp.answers('2027-05-21', '08:40', 'accept')),
+  'ok, waits, already_answered', 'race 44: she cancels the day; « Accepter » waits, then is told it is over');
+select is(pg_temp.meet_up('d2', pg_temp.her($$set_cell('2027-05-21', '11:00', 'open', #)$$, 171), 'd1', pg_temp.her($$cancel_day('2027-05-21', #)$$, 172)),
+  'ok, waits, ok', 'race 44: a time opened there first: the cancellation waits');
+select is(pg_temp.of('2027-05-21', '08:40') || ' / ' || pg_temp.day('2027-05-21'),
+  'online cancelled by=student holds=0, online cancelled by=counselor holds=0 / empty', 'race 44: nothing is left on that day');
+select pg_temp.send('s67', pg_temp.book('2027-05-19', '08:40'));
+select is(pg_temp.result('s67'), 'ok:pending', 'race 44: student 67 asks for Wednesday 19');
+select is(pg_temp.meet_up('d2', pg_temp.answers('2027-05-19', '08:40', 'accept'), 'd1', pg_temp.her($$cancel_day('2027-05-19', #)$$, 173)),
+  'ok:confirmed, waits, ok', 'race 44: accepted first: the cancellation waits');
+select is(pg_temp.of('2027-05-19', '08:40'), 'online cancelled by=counselor holds=0', 'race 44: then cancels it');
+select is(pg_temp.meet_up('d2', pg_temp.her($$copy_previous_week('2027-05-17', #)$$, 174), 'd1', pg_temp.her($$cancel_day('2027-05-19', #)$$, 175)),
+  'ok:6, waits, ok', 'race 44: a copy into that week first: the cancellation waits');
+select is(pg_temp.day('2027-05-19') || ' / ' || pg_temp.day('2027-05-20'), 'empty / 08:40 open', 'race 44: then empties its day, and only that one');
+
+-- --- 45. A copy, and an undo, that wait past midnight -------------------------------------------------------------------------
+
+-- A week that ends while its copy waits.
+select pg_temp.open('d6', '00000000-0000-4000-9000-000000000030', '2027-05-16 23:59:59.5');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-05-14'); end $d$ $q$);
+select pg_temp.send('d6', pg_temp.her($$copy_previous_week('2027-05-10', #)$$, 180));
+select ok(pg_temp.is_waiting('d6', 'h1') and pg_temp.worker_now('d6') < '2027-05-17 00:00', 'race 45: on Sunday at 23:59:59.5, copying into that week waits');
+select pg_sleep(0.6);
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('d6'), 'day_past', 'race 45: after midnight the week is over: day_past');
+-- A day that ends while its copy is undone: Tuesday 18 has a free copied time, 11:00, and so has Thursday 20.
+select pg_temp.open('d7', '00000000-0000-4000-9000-000000000030', '2027-05-18 23:59:59.5');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform private.lock_day('2027-05-20'); end $d$ $q$);
+select pg_temp.exec('setup', $q$ insert into public.slots (date, start_time, end_time, kind) values ('2027-05-18', '11:00', '11:25', 'open') $q$);
+select pg_temp.exec('setup', $q$ update public.slots set copy_batch = 'c9000000-0000-4000-8000-000000000174' where date = '2027-05-18' $q$);
+select pg_temp.send('d7', pg_temp.her('undo_copy(#)', 174));
+select ok(pg_temp.is_waiting('d7', 'h1') and pg_temp.worker_now('d7') < '2027-05-19 00:00', 'race 45: on Tuesday at 23:59:59.5, an undo waits');
+select pg_sleep(0.6);
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('d7'), 'ok', 'race 45: then is done');
+select is(pg_temp.day('2027-05-18') || ' / ' || pg_temp.day('2027-05-20'), '08:40 open, 10:05 open, 11:00 open / empty',
+  'race 45: Tuesday, gone by, isn''t touched; Thursday''s copied time is removed');
+
+-- --- 46. One id for two clicks, the first failing while the second waits (Codex #4 B1) --------------------------------------------
+
+select pg_temp.open('d8', '00000000-0000-4000-9000-000000000030', '2027-05-13 10:04:59.5');
+select pg_temp.exec('d1', 'begin');
+select pg_temp.send('d1', pg_temp.her($$add_in_person_booking('2027-05-20', '14:30', null, null, #)$$, 190));
+select is(pg_temp.result('d1'), 'ok:confirmed', 'race 46: a meeting on Thursday 20 (not committed yet)');
+select pg_temp.send('d8', pg_temp.her($$add_in_person_booking('2027-05-13', '10:05', null, null, #)$$, 190));
+select ok(pg_temp.is_waiting('d8', 'd1') and pg_temp.worker_now('d8') < '2027-05-13 10:05',
+  'race 46: half a second before 10:05, the same id for a meeting at 10:05 waits');
+select pg_sleep(0.6);
+select pg_temp.exec('d1', 'rollback');
+select is(pg_temp.result('d8'), 'bad_request', 'race 46: the first is given up after 10:05: the second is refused, not recorded with an old clock');
+select is(pg_temp.of('2027-05-13', '10:05') || ' / ' || pg_temp.of('2027-05-20', '14:30'), 'none / none', 'race 46: no meeting was recorded');
+
+-- --- 47. A school closure added while a student books that day (Codex #4 B3) --------------------------------------------------------
+
+select pg_temp.open('w2', null, '2027-05-10 10:00');
+select pg_temp.exec('setup', $q$ insert into public.slots (date, start_time, end_time, kind) values ('2027-05-19', '10:05', '10:30', 'open') $q$);
+select is(pg_temp.meet_up('s68', pg_temp.book('2027-05-19', '10:05'),
+                          'w2', $q$ insert into private.days_off (day, label, source) values ('2027-05-19', 'Fermeture test', 'closure') returning 'added' $q$),
+  'ok:pending, waits, day_off_has_bookings', 'race 47: a closure waits for the booking, then is refused: it has to cancel it');
+select ok(private.is_school_day('2027-05-19'), 'race 47: the day is still a school day');
+
+-- --- 48. A crowd of calls can't keep her waiting (security audit) ---------------------------------------------------------------------
+
+-- A call shares the settings; she cancels a day, and waits for it; a call that
+-- comes after her waits behind her instead of passing in front.
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ do $d$ begin perform 1 from public.settings for share; end $d$ $q$);
+select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-05-27', #)$$, 191));
+select ok(pg_temp.is_waiting('d1', 'h1'), 'race 48: she cancels a day while a call runs: she waits for it');
+select pg_temp.send('s62', pg_temp.book('2027-05-19', '10:05'));
+select ok(pg_temp.is_waiting('s62', 'd1'), 'race 48: a booking sent after her waits behind her');
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('d1'), 'ok', 'race 48: she goes first');
+select is(pg_temp.result('s62'), 'slot_not_available', 'race 48: then the booking gets its normal answer');
+
 -- --- Clean up -------------------------------------------------------------------------------------
 
-select extensions.dblink_disconnect(c) from unnest(extensions.dblink_get_connections()) c where c <> 'setup';
+select pg_temp.hang_up('{}');
 select pg_temp.exec('setup', pg_temp.cleanup_sql());
+select pg_temp.exec('setup', format('update public.settings set slot_minutes = %L, cutoff_time = %L, approval_mode = %L, updated_at = %L',
+  :'real_minutes', :'real_cutoff', :'real_approval', :'real_updated_at'));
+select is((select concat_ws(' ', slot_minutes, cutoff_time, approval_mode, updated_at) from public.settings),
+  concat_ws(' ', :'real_minutes', :'real_cutoff', :'real_approval', :'real_updated_at'), 'her settings are as they were');
 select pg_temp.exec('setup', :'real_now_moment');
 -- (Asked on the connection that put it back: this session may still have the
 -- test clock in its cache.)
 select is((select t.d from extensions.dblink('setup', $q$ select pg_get_functiondef('private.now_moment()'::regprocedure) $q$) as t(d text)),
   :'real_now_moment', 'the real clock is back');
 select is_empty($$ select 1 from public.slots where id::text like 'a9000000-%'
-                       or date in ('2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03') $$, 'the fake slots are gone, those she opened included');
-select is_empty($$ select 1 from private.grid_requests where request_id::text like 'c9000000-%' $$, 'and her clicks');
+                       or date in ('2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03')
+                       or date between '2027-03-08' and '2027-04-02' or date between '2027-05-03' and '2027-05-28' $$, 'the fake slots are gone, those she opened included');
+select is_empty($$ select 1 from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28' $$, 'and the days she closed');
+select is_empty($$ select 1 from private.grid_requests where request_id::text in (select 'c9000000-0000-4000-8000-' || lpad(n::text, 12, '0') from generate_series(1, 250) n) $$, 'and her clicks');
+select is_empty($$ select 1 from public.bookings where student_id is null
+                      and request_id::text in (select 'c9000000-0000-4000-8000-' || lpad(n::text, 12, '0') from generate_series(1, 250) n) $$, 'and the meetings she recorded');
 select is_empty($$ select 1 from auth.users where id::text like '00000000-0000-4000-9000-%' $$, 'the fake accounts are gone');
 select extensions.dblink_disconnect('setup');
 

@@ -4,6 +4,58 @@
 
 ---
 
+## 2026-12-23 · Session 40: Codex checkpoint #4 on the rest of the counselor's actions
+
+**Who:** Nadim + Claude Code (local), branch `claude/project-thread-qq88lm` (PR #54)
+
+**Plan:** check each of Codex's findings in the code and on a running database, fix the real ones in this step's migration (on no hosted database), strengthen the tests it names, prove each new test bites. No screen changes.
+
+**Done**
+- Codex's review saved, with notes per finding: `docs/reviews/2026-12-23-counselor-day-and-settings.md`. 3 blocking + 10 should-fix, all real.
+- **B1:** a click that waited for its own id is refused, never recorded with an old clock. **B2:** « Annuler » of a week copy takes back everything the copy changed. **B3:** a day can't become a day off while an appointment is still to come on it.
+- Also: one list for all her clicks (`private.day_cancellations` dropped); the copy locks the week it reads; a time left open when cancelling is her own choice; a protected time is protected again; 19 more invisible characters refused, on both sides.
+- Left for M4, written in the architecture: `book_slot`'s first check of a retry (S5, 8.1) and which clicks the year-end deletion keeps (S3, 9).
+- Tests: races 39–48 in `41_booking_races` (290 → 345), `43_counselor_day_and_settings` (221 → 277); the race file puts her settings back and removes only its own rows.
+- `docs/STATUS.md` said PR #53 wasn't on `cio-dev`; it is, since 2026-12-22.
+- `security-privacy-auditor` and `code-reviewer`: nothing blocking; five points fixed, the main one: a script sending bookings in a loop can no longer keep her from cancelling a day (end of the review file).
+- Results: `npm run test:db` 1610/1610, Advisors exit 0, `npm test` 454/454, lint 0 errors, build OK. Each new protection removed in turn: a test turned red each time.
+
+**Decisions** (Nadim's, also copied to `docs/decisions.md`)
+- A week copy keeps the copied week's slot length; a protected time is protected again after a cancelled meeting; a holiday moved back follows the hour in force.
+- Commit, push and merge PR #54 once the reviewers and CI are clear. `cio-dev`: only when he asks.
+
+---
+
+## 2026-12-23 · Night shift: the rest of the counselor's actions (Codex checkpoint #4)
+
+**Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-qq88lm`
+
+**Plan:** STATUS task 3, the next M1 step (architecture 7.3, 7.5, 8). Database only: no screen, no new library, nothing applied to `cio-dev`.
+- **« Ajouter un rendez-vous »:** `add_in_person_booking(date, start, name, topic, request_id)`: a confirmed meeting on any time with no appointment, from now on; creates the slot if the time was closed, opens it if it was protected.
+- **« Copier la semaine précédente » and « Annuler »:** `copy_previous_week(week_start, batch_id)`, `undo_copy(batch_id)`: fills only empty times, from today on, school days only, one length per week; « Annuler » leaves what a student has booked since.
+- **Her settings:** `update_settings(slot length, cutoff hour, approval mode, request_id)`. Before a new hour counts, `private.settle_day` records the days already closed under the old one (and the day that closes because she saves), so a closed day never reopens and its list keeps its time. The timed job (M4) will use the same `settle_day`.
+- **« Annuler les rendez-vous de la journée »:** `cancel_day(date, request_id)`: every appointment of the day not started yet, then the free open times.
+- **Not in this step:** the closure line (`private.cancel_day`, with the generator), the e-mails (M4), her calendar (M4b), the reads for M2, any screen.
+- **Rules, enforced on the server (9):** counselor accounts only (2); her typed name 40 characters, no topic « Autre », no hidden characters (2); school days, bell grid, lunch, one length per week (4); a closed day never reopens (4); every action safe to send twice.
+- **Risks:** a migration is permanent once applied, so Codex #4 reviews it first. `update_settings` and `cancel_day` take the settings lock for themselves, so nothing else runs meanwhile; same lock order everywhere, the clock read once after the locks.
+- **Proof:** database tests (each refusal sent directly, as a student and signed out too), two-connection races, the inventories of who may run what, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
+
+**Done**
+- `security-privacy-auditor` on the plan first; its points taken in before building.
+- Migration `20261223000000_counselor_day_and_settings.sql` (applied nowhere but the local test database). What it does, why, and what M3 and M4 must do: `docs/architecture.md` 8.2. One new error code (`name_invalid`), one new column (`slots.before_meeting`: what a time was before a meeting given in person opened it).
+- Tests: `43_counselor_day_and_settings` (new, 221 checks), races 33–38 in `41_booking_races` (207 → 290), inventories in 21 and 31.
+- **The race file was about to break by itself:** it never closed its connections and used 85 of the 97 the test database allows. It now hangs up between races (26 at most), and a missing lock fails after 10 seconds instead of hanging.
+- Proved the tests bite: about 90 sabotages (a check or a lock removed, the clock read too early…). They showed one missing test, added: two devices saving her settings at the same moment. The 6 no test catches are each covered by a second protection (a trigger, another lock), except two that only matter for a copy or its undo waiting at the very second of midnight.
+- Reviews of the result, nothing blocking. `code-reviewer`: the first version of the copy left out every time where she had received someone in person, even times she had opened; now the copy gives back what she had chosen (re-checked: a meeting recorded before the week is copied, and a protected time on a cancelled day, fixed too). `security-privacy-auditor`: five small points, fixed or written in 8.2 for M4.
+- Results: `npm run test:db` 1495/1495, Advisors exit 0, `npm test` 450 (449 pass, 1 skipped = private Pronote PDF), lint 0 errors (old warnings), build OK.
+
+**Known issues / notes**
+- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
+- `cancel_day` sends no e-mail until M4: never with real students before.
+- `docs/roadmap.md` left alone: PR #48 is changing that file.
+
+---
+
 ## 2026-12-22 · Session 39: Codex checkpoint #4 on the counselor's first actions handled
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-eonvud` (PR #53)

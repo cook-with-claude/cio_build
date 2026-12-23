@@ -4,6 +4,7 @@
 // private.is_clean_text: both must give the same answers (Codex #4 S7).
 
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { loadTextCases } from '../../test/ruleCases.js'
 import { charCount, isCleanText, trimText } from './text.js'
@@ -37,4 +38,26 @@ test('characters are counted as the database counts them: an emoji is one', () =
 test('half an emoji (cut by a field limit) is refused on the screen', () => {
   assert.equal(isCleanText('Stage \uD83D', 25), false)
   assert.equal(isCleanText('Stage 😀', 25), true)
+})
+
+// Every « format » character of Unicode (invisible by definition), and the
+// same answer from the database's list (the last migration that defines
+// private.is_clean_text), whatever the character (Codex #4 S9).
+test('no invisible format character is accepted, and the database has the same list', () => {
+  const folder = new URL('../../supabase/migrations/', import.meta.url)
+  const sql = readdirSync(folder)
+    .sort()
+    .map((f) => readFileSync(new URL(f, folder), 'utf8'))
+    .filter((text) => text.includes('function private.is_clean_text('))
+    .at(-1)
+  const list = sql.split('function private.is_clean_text(')[1].match(/and t !~ '(\[\\u0001-[^']*\])'/)[1]
+  const hiddenInSql = new RegExp(list.replace(/\\U([0-9A-F]{8})/g, '\\u{$1}'), 'u')
+  const different = []
+  for (let n = 1; n <= 0x10ffff; n++) {
+    if (n >= 0xd800 && n <= 0xdfff) continue // half an emoji: the database can't hold one
+    const c = String.fromCodePoint(n)
+    const accepted = isCleanText(`a${c}b`, 3)
+    if (accepted === hiddenInSql.test(c) || (accepted && /\p{Cf}/u.test(c))) different.push(n.toString(16))
+  }
+  assert.deepEqual(different, [])
 })
