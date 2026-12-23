@@ -22,7 +22,7 @@
 
 **Decisions** (Nadim's, also copied to `docs/decisions.md`)
 - A week copy keeps the copied week's slot length; a protected time is protected again after a cancelled meeting; a holiday moved back follows the hour in force.
-- Commit, push and merge PR #54 once the reviewers and CI are clear. `cio-dev`: only when he asks.
+- Commit, push and merge PR #54 once the reviewers and CI are clear: merged. Then send it to `cio-dev`: sent the same day, preview first, comparison clean.
 
 ---
 
