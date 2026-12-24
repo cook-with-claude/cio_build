@@ -14,6 +14,7 @@ A web app that lets students at Collège Protestant Français (CPF, Beirut) book
 | File | What it holds | Read it when |
 |---|---|---|
 | `docs/STATUS.md` | Current milestone, next tasks, blockers | Every session, first |
+| `docs/sections.md` | The three sections built side by side, who owns which, the six rules | Before building anything or opening a pull request |
 | `docs/rules.md` | Hard rules (golden rule, privacy of minors, time, wording, look) | Before any feature; never bend without Nadim |
 | `docs/v1-scope.md` | What V1 is and isn't: DECIDED / VISION / OPEN items | Before building anything |
 | `docs/roadmap.md` | Milestones to pilot and launch, and the Parked ideas | Planning, choosing the next task |
@@ -57,11 +58,11 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 - **Libraries and services:** add one when Nadim asks for it; on your own initiative, propose it as [PROPOSAL] with the trade-off. Don't rely on memory for versions, APIs or prices: check the current docs.
 
 ## How to work
-- **Plan before building** anything bigger than a small fix: what changes, which rules apply, risks, how it will be verified, and what Nadim will click. Write it in `docs/session-log.md` and go; don't wait for approval. `/feature` runs the full loop.
+- **Plan before building** anything bigger than a small fix: what changes, which rules apply, risks, how it will be verified, and what Nadim will click. Write it in the pull request's description (`docs/sections.md`, rule 5) and go; don't wait for approval. `/feature` runs the full loop.
 - **Small steps**, each one testable. Run `npm test` after every change. After each step, tell Nadim exactly what to open and click.
 - **Evidence, not claims.** "Done" means the checks in `docs/definition-of-done.md` passed and you show the output. Never write "should work".
 - **Fresh eyes:** after building, have the right reviewer agent check the work (`code-reviewer`; `security-privacy-auditor` for anything touching data, sign-in, e-mails or the database; `qa-tester` for any screen). Fix what blocks, then re-check.
-- **Codex checkpoints (Nadim's rule, 2026-12-02).** A second AI (usually Codex, run by Nadim or Khaled) reviews the code, structure and logic to catch Claude's blind spots. When a step on this list is done, **stop, say clearly "Codex checkpoint: have it reviewed before we go on"**, and give the branch name and the ready prompt from `docs/codex-review.md`. Don't merge or start the next step until the findings are back and handled. Push back if Nadim wants to skip one. The checkpoints:
+- **Codex checkpoints (Nadim's rule, 2026-12-02).** A second AI (usually Codex, run by Nadim or Khaled) reviews the code, structure and logic to catch Claude's blind spots. When a step on this list is done, **stop that section, say clearly "Codex checkpoint: have it reviewed before this section goes on"**, and give the branch name and the ready prompt from `docs/codex-review.md`. Don't merge it, or build anything that needs it, until the findings are back and handled. Other sections go on (Nadim, 2026-12-24; `docs/sections.md`). Push back if Nadim wants to skip one. The checkpoints:
   1. the technical design (`docs/architecture.md`);
   2. the database schema and its access rules (row-level security);
   3. sign-in and roles;
@@ -75,11 +76,11 @@ Real names of the school staff and other private context live in `CLAUDE.local.m
 - **Nadim's orders, no re-asking (2026-12-03):** adding a dependency or service, changing `docs/rules.md`, `docs/v1-scope.md` or `docs/vision.md`, building anything not in `docs/v1-scope.md`, anything that costs money, anything irreversible. Do these when Nadim asks for them, without asking again. On your own initiative, propose them as [PROPOSAL] instead of doing them.
 - **Mark your own ideas** "[PROPOSAL]" instead of building them.
 - **Push back** if a request breaks a rule or adds work for the counselor. Say why.
-- If code and docs disagree, flag it. Keep `docs/STATUS.md`, `docs/session-log.md` and `docs/decisions.md` up to date at the end of each session (`/wrap-up`). Record in `decisions.md` only what Nadim (or the school) decided.
+- If code and docs disagree, flag it. Keep `docs/STATUS.md`, `docs/session-log.md` and `docs/decisions.md` up to date at the end of each merge session (`/wrap-up`); section work leaves STATUS and the log alone. Record in `decisions.md` only what Nadim (or the school) decided.
 - **Language:** the interface is in French. Code, comments, commit messages and docs in English (except `vision.md`).
 
 ## Git and deploys
-- `main` is the real app. Work on a branch per feature (`feat/…`, `fix/…`), open a pull request, merge only when CI is green and no Codex checkpoint is pending.
+- `main` is the real app. Work on a branch per feature (`feat/…`, `fix/…`), open a pull request, merge only when CI is green and no Codex checkpoint is pending on it. Titles start with the section's tag, `[0]`, `[A]`, `[B]` or `[C]`.
 - Push, merge, tag, deploy and apply migrations when Nadim asks. Never force-push `main`; never move or delete the `demo-final` tag.
 - Database changes go through migration files in the repo, never by hand in a dashboard.
 - **Night shift (2026-12-17):** a cloud build project opens pull requests overnight (`docs/cloud-project.md`). At the start of a session, check open night-shift PRs and never build locally the area one is working on.

@@ -12,7 +12,7 @@
 7. Before the pilot (after `/ship-check`).
 8. Before the launch (after `/ship-check`).
 
-Claude Code stops at each one, says "Codex checkpoint", and waits.
+Claude Code stops at each one, says "Codex checkpoint", and waits. **Only that section waits**, with anything that needs its work; the others go on (Nadim, 2026-12-24, `docs/sections.md`).
 
 ## Codex setup (once per person)
 - Codex reads `AGENTS.md`, not `CLAUDE.md`. `AGENTS.md` points it to the briefing and holds the **Code Review Rules** checklist, which Codex applies to every review, `/review` included.
