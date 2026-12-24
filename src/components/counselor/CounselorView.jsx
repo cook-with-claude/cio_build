@@ -14,7 +14,7 @@ import {
   slotsInCell,
   studentById,
   upcomingAppointments,
-} from '@/state/useDemoStore'
+} from '@/state/selectors'
 import { addDays, formatLongDate, formatWeekRange, isSchoolDay, weekDays } from '@/lib/dates'
 import { bookingBlockHint } from '@/lib/messages'
 import { dayBookingBlock, weekSlotMinutes } from '@/lib/rules'
@@ -88,7 +88,7 @@ export default function CounselorView({
   // Pending requests from today on, soonest first.
   const requests = bookings
     .filter((b) => b.status === 'pending')
-    .map((booking) => ({ booking, slot: slots.find((s) => s.id === booking.slotId), student: studentById(booking.studentId) }))
+    .map((booking) => ({ booking, slot: slots.find((s) => s.id === booking.slotId), student: studentById(state, booking.studentId) }))
     .filter(({ slot }) => slot && slot.date >= today)
     .sort((a, b) => (a.slot.date + a.slot.start).localeCompare(b.slot.date + b.slot.start))
 
@@ -198,7 +198,7 @@ export default function CounselorView({
             <CounselorCell
               status={cell.status}
               booking={cell.booking}
-              student={cell.booking && studentById(cell.booking.studentId)}
+              student={cell.booking && studentById(state, cell.booking.studentId)}
               tool={tool}
               time={time}
               dayLabel={formatLongDate(date)}

@@ -1,6 +1,6 @@
 import { useMemo, useReducer } from 'react'
 import { initialBookings, initialSettings, initialSlots, students } from '@/data/mockData'
-import { addDays, addMinutes, isSchoolDay, timeToMinutes, weekDays } from '@/lib/dates'
+import { addDays, addMinutes, isSchoolDay } from '@/lib/dates'
 import {
   LATE_CANCEL_REASONS,
   acceptedMessage,
@@ -17,10 +17,21 @@ import {
   daySlotTimes,
   isLocked,
   lockMoment,
-  nextSummary,
   slotMinutesOn,
 } from '@/lib/rules'
 import { OTHER_TOPIC, topicError } from '@/lib/topics'
+import {
+  ACTIVE_BOOKING_STATUSES,
+  activeBookingForSlot,
+  copiableSlots,
+  freeOpenSlots,
+  slotsInCell,
+  studentById,
+  timeOf,
+} from './selectors'
+
+// The helpers that read the state live in selectors.js; also given here.
+export * from './selectors'
 
 // In-memory state for the demo (resets on reload). Every change goes through
 // one of the actions below, so they can later become Supabase queries.
@@ -34,59 +45,14 @@ import { OTHER_TOPIC, topicError } from '@/lib/topics'
 // timetable once checked: { days, anchor, onlyCompatible } (see
 // lib/timetable.js), or null. It stays on the student's device.
 
-// Bookings that still hold their slot (cancelled/refused ones free it).
-export const ACTIVE_BOOKING_STATUSES = ['confirmed', 'pending']
-
 let nextId = 1
 const newId = (prefix) => `${prefix}-new-${nextId++}`
-
-// Slots of `date` that overlap the cell [start, start + minutes).
-export function slotsInCell(slots, date, start, minutes) {
-  const end = addMinutes(start, minutes)
-  return slots.filter((s) => s.date === date && s.start < end && s.end > start)
-}
-
-export function activeBookingForSlot(bookings, slotId) {
-  return bookings.find((b) => b.slotId === slotId && ACTIVE_BOOKING_STATUSES.includes(b.status))
-}
-
-export const studentById = (id) => students.find((s) => s.id === id)
-
-const slotLength = (s) => timeToMinutes(s.end) - timeToMinutes(s.start)
-
-// Last week's slots that "Copier la semaine précédente" would add to the week
-// starting `weekStart`: those landing on an empty time of a school day (not a
-// holiday), from `today` on.
-// If this week already has slots, only those of the same length are copied
-// (a prepared week keeps its length, see weekSlotMinutes in rules.js).
-export function copiableSlots(slots, weekStart, today) {
-  const lastWeek = weekDays(addDays(weekStart, -7))
-  const thisWeek = weekDays(weekStart)
-  const existing = slots.find((s) => thisWeek.includes(s.date))
-  return slots.filter((s) => {
-    if (!lastWeek.includes(s.date)) return false
-    if (existing && slotLength(s) !== slotLength(existing)) return false
-    const date = addDays(s.date, 7)
-    return date >= today && isSchoolDay(date) && slotsInCell(slots, date, s.start, timeToMinutes(s.end) - timeToMinutes(s.start)).length === 0
-  })
-}
-
-// True when "Ouvrir toute la journée" would open at least one cell.
-export function dayHasEmptyCell(slots, date, minutes) {
-  return isSchoolDay(date) && daySlotTimes(minutes).some((start) => slotsInCell(slots, date, start, minutes).length === 0)
-}
-
-// Open slots of `date` that nobody has booked: what "Fermer toute la journée" closes.
-const freeOpenSlots = (state, date) =>
-  state.slots.filter((s) => s.date === date && s.kind === 'open' && !activeBookingForSlot(state.bookings, s.id))
-
-export const dayHasFreeOpenSlot = (state, date) => freeOpenSlots(state, date).length > 0
 
 const updateBooking = (bookings, id, changes) => bookings.map((b) => (b.id === id ? { ...b, ...changes } : b))
 
 // Adds the automatic message for `booking` to the log.
 function withMessage(state, { id, booking, at, compose, extra = {} }) {
-  const student = studentById(booking.studentId)
+  const student = studentById(state, booking.studentId)
   const slot = state.slots.find((s) => s.id === booking.slotId)
   const { subject, body } = compose({ student, slot, booking, ...extra })
   const message = { id, studentId: student.id, bookingId: booking.id, subject, body, sentAt: at }
@@ -197,10 +163,10 @@ export function reducer(state, action) {
       const { id, messageId, slotId, studentId, topic, topicOther, at } = action
       const slot = state.slots.find((s) => s.id === slotId)
       if (!slot || slot.kind !== 'open' || activeBookingForSlot(state.bookings, slotId)) return state
-      if (topicError(topic, topicOther, studentById(studentId)?.level)) return state
+      if (topicError(topic, topicOther, studentById(state, studentId)?.level)) return state
       const status = state.settings.approvalMode ? 'pending' : 'confirmed'
       const other = topic === OTHER_TOPIC ? topicOther.trim() : null
-      const booking = { id, slotId, studentId, topic, topicOther: other, status, createdAt: at.date }
+      const booking = { id, slotId, ...timeOf(slot), studentId, topic, topicOther: other, status, createdAt: at.date }
       const next = { ...state, bookings: [...state.bookings, booking] }
       return withMessage(next, {
         id: messageId,
@@ -226,9 +192,9 @@ export function reducer(state, action) {
         return { ...state, bookings: updateBooking(state.bookings, bookingId, { status: 'cancelled' }) }
       }
       if (!LATE_CANCEL_REASONS.some((r) => r.id === reason)) return state
-      const student = studentById(booking.studentId)
+      const student = studentById(state, booking.studentId)
       // The slot is removed, so the notification keeps its date and times.
-      const slotCopy = { date: slot.date, start: slot.start, end: slot.end }
+      const slotCopy = timeOf(slot)
       const notification = {
         id: notificationId,
         kind: 'lateCancel',
@@ -294,8 +260,9 @@ export function reducer(state, action) {
       const from = state.slots.find((s) => s.id === booking?.slotId)
       const to = state.slots.find((s) => s.id === action.toSlotId)
       if (!booking || !to || to.kind !== 'open' || activeBookingForSlot(state.bookings, to.id)) return state
-      const moved = { ...booking, slotId: to.id }
-      const next = { ...state, bookings: updateBooking(state.bookings, booking.id, { slotId: to.id }) }
+      const changes = { slotId: to.id, ...timeOf(to) }
+      const moved = { ...booking, ...changes }
+      const next = { ...state, bookings: updateBooking(state.bookings, booking.id, changes) }
       return withMessage(next, { id: action.messageId, booking: moved, at: action.at, compose: movedMessage, extra: { from, to } })
     }
 
@@ -304,67 +271,9 @@ export function reducer(state, action) {
   }
 }
 
-// The student's next booking that still holds a slot (today or later), if any.
-export function upcomingBookingFor(state, studentId, today) {
-  return state.bookings
-    .filter((b) => b.studentId === studentId && ACTIVE_BOOKING_STATUSES.includes(b.status))
-    .map((b) => ({ booking: b, slot: state.slots.find((s) => s.id === b.slotId) }))
-    .filter(({ slot }) => slot && slot.date >= today)
-    .sort((a, b) => (a.slot.date + a.slot.start).localeCompare(b.slot.date + b.slot.start))[0]
-}
-
-// The counselor's confirmed bookings from `today` on, soonest first:
-// [{ booking, slot, student }]. Pending requests are listed separately.
-export function upcomingAppointments(state, today) {
-  return state.bookings
-    .filter((b) => b.status === 'confirmed')
-    .map((booking) => ({
-      booking,
-      slot: state.slots.find((s) => s.id === booking.slotId),
-      student: studentById(booking.studentId),
-    }))
-    .filter(({ slot }) => slot && slot.date >= today)
-    .sort((a, b) => (a.slot.date + a.slot.start).localeCompare(b.slot.date + b.slot.start))
-}
-
-// What « Liste définitive » contains: today's (or the next one, see
-// nextSummary in rules.js). For each day that locks: its confirmed bookings,
-// its requests declined automatically (those still pending are declined at
-// the cutoff, before the summary is sent) and its late cancellations.
-// -> { sentAt, days: [{ date, confirmed, declined, lateCancellations }] },
-// each list [{ slot, student, … }] sorted by time.
-// null once the listed school years hold no more school day.
-export function cutoffSummary(state, now) {
-  const next = nextSummary(now, state.settings, state.closedDays)
-  if (!next) return null
-  const { dates, sentAt } = next
-  const byTime = (a, b) => a.slot.start.localeCompare(b.slot.start)
-  const onDate = (date, keep) =>
-    state.bookings
-      .filter(keep)
-      .map((booking) => ({
-        booking,
-        slot: state.slots.find((s) => s.id === booking.slotId),
-        student: studentById(booking.studentId),
-      }))
-      .filter(({ slot }) => slot?.date === date)
-      .sort(byTime)
-  return {
-    sentAt,
-    days: dates.map((date) => ({
-      date,
-      confirmed: onDate(date, (b) => b.status === 'confirmed'),
-      declined: onDate(date, (b) => b.status === 'pending' || b.autoDeclined),
-      lateCancellations: state.notifications
-        .filter((n) => n.kind === 'lateCancel' && n.slot.date === date)
-        .map((n) => ({ slot: n.slot, student: studentById(n.studentId), reason: n.reason }))
-        .sort(byTime),
-    })),
-  }
-}
-
 export function useDemoStore() {
   const [state, dispatch] = useReducer(reducer, {
+    students,
     slots: initialSlots,
     bookings: initialBookings,
     settings: initialSettings,

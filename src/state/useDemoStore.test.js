@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { initialSettings } from '@/data/mockData'
+import { initialSettings, students } from '@/data/mockData'
 import { summaryMessage } from '@/lib/messages'
 import {
   copiableSlots,
@@ -8,6 +8,7 @@ import {
   dayHasEmptyCell,
   dayHasFreeOpenSlot,
   reducer,
+  timeOf,
   upcomingAppointments,
   upcomingBookingFor,
 } from './useDemoStore.js'
@@ -22,9 +23,11 @@ const LAST_TUE = '2026-11-10'
 const at = { date: '2026-11-11', time: '10:00' }
 
 const slot = (id, date, start, end, kind = 'open') => ({ id, date, start, end, kind })
+// Each booking gets the copy of its slot's time that `bookSlot` would write.
 const makeState = ({ slots = [], bookings = [], settings = {} } = {}) => ({
+  students,
   slots,
-  bookings,
+  bookings: bookings.map((b) => ({ ...timeOf(slots.find((s) => s.id === b.slotId)), ...b })),
   // 15:00, one of the hours she can pick (the default, 13:35, is tested in rules.test.js).
   settings: { ...initialSettings, cutoffTime: '15:00', ...settings },
   messages: [],
@@ -105,6 +108,14 @@ test('booking an open slot confirms it and sends a message', () => {
   const next = book(makeState({ slots: [slot('a', MON, '09:00', '09:30')] }), 'a')
   assert.equal(next.bookings[0].status, 'confirmed')
   assert.equal(next.messages.length, 1)
+})
+
+test('a booking keeps its own copy of the time, and moving it updates the copy', () => {
+  let state = book(makeState({ slots: [slot('a', MON, '09:00', '09:30'), slot('b', TUE, '10:00', '10:30')] }), 'a', 'bk-1')
+  assert.deepEqual(timeOf(state.bookings[0]), { date: MON, start: '09:00', end: '09:30' })
+  state = reducer(state, { type: 'moveBooking', bookingId: 'bk-1', toSlotId: 'b', messageId: 'm2', at })
+  assert.deepEqual(timeOf(state.bookings[0]), { date: TUE, start: '10:00', end: '10:30' })
+  assert.deepEqual(upcomingAppointments(state, MON).map((a) => a.slot), [{ date: TUE, start: '10:00', end: '10:30' }])
 })
 
 test('a booking needs a topic from the list', () => {
@@ -386,6 +397,15 @@ test('on Sunday, « Liste définitive » covers Tuesday (one list per day, D −
   assert.ok(!body.includes('Mardi 17 novembre'))
   assert.ok(body.includes('• 9h00 · Élève Test 3 · Première C · Année de césure (autre)'))
   assert.ok(body.includes('• 10h00 · Élève Test 4 · Seconde A · UCAS'))
+})
+
+test('a request declined at the cutoff stays in « Liste définitive » after she closes its slot', () => {
+  const now = { date: MON, time: '15:00' }
+  let state = tick(requestState(), now)
+  state = reducer(state, { type: 'closeDay', date: WED })
+  assert.deepEqual(kindsOn(state, WED), [])
+  const [wednesday] = cutoffSummary(state, now).days
+  assert.deepEqual(wednesday.declined.map((d) => [d.slot.start, d.student.name]), [['10:00', 'Élève Test 1']])
 })
 
 test('a one-day summary has no day heading', () => {
