@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { initialSettings, students } from '@/data/mockData'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { DEMO_STUDENTS, initialSettings, students } from '@/data/mockData'
 import { summaryMessage } from '@/lib/messages'
 import {
   copiableSlots,
@@ -8,9 +10,11 @@ import {
   dayHasEmptyCell,
   dayHasFreeOpenSlot,
   reducer,
+  studentById,
   timeOf,
   upcomingAppointments,
   upcomingBookingFor,
+  useDemoStore,
 } from './useDemoStore.js'
 
 // 2026-11-16 is a Monday; 2026-11-09 is the Monday before.
@@ -38,6 +42,17 @@ const kindsOn = (state, date) =>
     .filter((s) => s.date === date)
     .sort((a, b) => a.start.localeCompare(b.start))
     .map((s) => `${s.start} ${s.kind}`)
+
+test('the store starts with the students every screen looks up', () => {
+  let state
+  const Probe = () => {
+    ;[state] = useDemoStore()
+    return null
+  }
+  renderToString(createElement(Probe))
+  for (const id of Object.values(DEMO_STUDENTS)) assert.equal(studentById(state, id)?.id, id)
+  for (const b of state.bookings) assert.ok(studentById(state, b.studentId), b.id)
+})
 
 test('a click opens an empty cell, a second click closes it', () => {
   let state = reducer(makeState(), { type: 'toggleCell', date: MON, start: '09:00', kind: 'open' })
