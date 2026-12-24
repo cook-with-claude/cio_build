@@ -18,6 +18,10 @@ _Last updated: 2026-12-23 (session 41: Codex checkpoint #4 on the closure line h
 - **« Ajouter un rendez-vous » added to V1 and the pilot** (Nadim, session 28): when she gives a student a time in person, she records it (name optional), and nobody can book it online. Walk-ins stay possible after the launch too. Written into the scope, rule 2 and the design; built in M1 (server) and M3 (screen, look approved by Nadim first).
 - **Lint and the database tests now run on Nadim's PC** (2026-12-22; Smart App Control no longer blocks them, and Docker Desktop is installed): start Docker Desktop, then `npm run db:start`, `npm run db:reset`, `npm run test:db`.
 
+## Three sections side by side (Nadim, 2026-12-24): `docs/sections.md`
+- `[0]` Foundation: free, next is step 1 (the shared helpers). `[C]` Jobs and e-mails: waits for PR #60. `[A]` Student and `[B]` Counselor screens (Khaled, to confirm): wait for `[0]`.
+- The night shift builds up to two steps a night, in two different sections.
+
 ## Next tasks, in order
 0. **Nadim:** turn on two-step sign-in (2FA) on your Supabase account (GitHub: done; Khaled invited to `cio-dev`: done, 2026-12-20). Khaled: 2FA on his accounts too.
 1. **IT answered (2026-12-17).** Follow-ups: get access to the CPF owner account; then create the Netlify site with it (no publish, so no credits) and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`); tell IT that resetting the sending mailbox's password stops the app's e-mails. `docs/v1-scope.md` and `docs/roadmap.md` updated (Nadim's order); the Netlify site is now an M1 item.

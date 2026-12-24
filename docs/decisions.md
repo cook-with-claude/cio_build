@@ -2,6 +2,12 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-24: three sections side by side
+- **After a short foundation, the pilot is built in three sections at the same time:** student screens, counselor screens, jobs and e-mails (Nadim). The six rules that keep them apart are in `docs/sections.md`. Replaces "one step at a time, each waiting for the last merge".
+- **A Codex checkpoint blocks its own section and what needs it, not the whole project** (Nadim). Replaces "don't start the next step" of 2026-12-02. Nothing is merged before its findings are handled, as before.
+- **The night shift builds up to two steps a night,** in two different sections (Nadim). Replaces one step a night, and stopping whenever an earlier pull request was open.
+- **Khaled takes the counselor screens; Nadim and the night shift take the other two** (Nadim; to confirm with Khaled).
+
 ## 2026-12-23: Codex checkpoint #4 answers (the closure line and the calendar import)
 Nadim's answers to the questions of `docs/reviews/2026-12-23-closure-line.md`:
 - **When a school year gets shorter, the counselor's free times on the days taken out are removed, and don't come back by themselves** (Q2). If the days come back, she opens them again, so nothing becomes bookable without her choosing it. Her protected time stays.

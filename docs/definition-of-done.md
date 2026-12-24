@@ -46,4 +46,4 @@ Why this exists: the person writing the code (Claude) is also the one testing it
 
 ## 8. Hand-off to Nadim
 - [ ] He was told exactly what to open and click to see it working, one command per block.
-- [ ] `docs/STATUS.md` and `docs/session-log.md` updated; Nadim's decisions copied to `docs/decisions.md`.
+- [ ] The plan and the report are in the pull request's description; at the merge, `docs/STATUS.md` and `docs/session-log.md` updated (`docs/sections.md`, rule 5); Nadim's decisions copied to `docs/decisions.md`.

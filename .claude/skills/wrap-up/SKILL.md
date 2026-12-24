@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 End of session. The goal: the next session (yours or Khaled's) starts without anyone re-explaining anything.
 
+**Section work that isn't merged yet** (`docs/sections.md`, rule 5): put the report in the pull request's description, skip steps 2 and 4, and leave `docs/STATUS.md` and `docs/session-log.md` alone. In a merge session, copy the merged pull requests' plans and reports into them.
+
 1. **What happened:** go through this conversation and `git log` / `git diff` since the session started. List what was built, what was decided (by Nadim, the counselor or the school), what broke, what's left.
 2. **`docs/session-log.md`:** add an entry at the top using the template at the bottom of the file. Short and factual. Name the files touched.
 3. **`docs/decisions.md`:** add only real decisions, with the date and who made them, and what they replace. Your own proposals don't go here.
