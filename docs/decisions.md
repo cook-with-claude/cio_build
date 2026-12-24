@@ -2,6 +2,12 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-24: goals and limits rather than steps
+After reading Anthropic's guides for Claude Opus 5.6 (Nadim):
+- **Instructions for Claude give the goal, the limits and the proof expected,** and list steps only where the order matters. The night shift's texts are rewritten that way (`docs/cloud-project.md`).
+- **The superpowers plugin is off for this project,** on Nadim's PC and in the cloud. It forbids building before a design is approved; here, Claude writes the plan in the pull request, then goes.
+- **A migration already on `main` is locked by a program,** no longer only by a written rule (`scripts/merged-migrations.mjs`, before Claude's edits and in CI).
+
 ## 2026-12-24: shorter instructions for Claude
 - **`CLAUDE.md` and the routines keep only what protects something or can't be found in the repo** (Nadim). Numbers and lists live in `docs/rules.md` only: copies had gone stale.
 

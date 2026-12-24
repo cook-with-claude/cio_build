@@ -15,10 +15,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history, for the migrations check below
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
+      # A migration already on main is never edited, renamed or deleted.
+      - run: node scripts/merged-migrations.mjs
       - run: npm ci
       - run: npm test
       - run: npm run lint
