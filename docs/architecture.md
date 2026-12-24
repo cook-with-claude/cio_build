@@ -1,6 +1,12 @@
 # Technical design: the live V1
 
-_Status: **APPROVED** (Nadim, 2026-12-04; merged in PR #14). Codex checkpoint #1 done and handled (`docs/reviews/2026-12-03-architecture.md`). Every choice in section 17 is answered. Updated 2026-12-05 (session 25): stale lines fixed, in-app browsers (4.1), monitoring (12), outage plan (12). Updated 2026-12-08 (session 27): Nadim's decisions on Khaled's review, then Codex's review of them (`docs/reviews/2026-12-08-architecture-decisions.md`, all 12 findings fixed; see the notes in section 19); then « Ajouter un rendez-vous » for meetings she gives in person (Nadim, same day). Only the development Supabase project (`cio-dev`) exists; nothing in here is built yet._
+_Approved by Nadim (2026-12-04) and reviewed by Codex at each step (`docs/reviews/`). **The code is the reference for what is built:** a part marked « Built » keeps here only its reasons, its traps and what is still to do; the details are in its migration and its tests. For what isn't built yet, this gives the goal, the limits and the proof, and the builder chooses the rest._
+
+| Part | State |
+|---|---|
+| Tables and access rules (5, 6), time rules (7.3), booking and cancelling (7.3b), sign-in and roles (4), her actions (8.1, 8.2), closures (8.3) | on `main` and on `cio-dev` |
+| The students' reads and their timetable (6) | PR #60 |
+| Timed job (9), e-mails (10), Google Calendar (11), screens on real data (13), production (12) | to build |
 
 ## 0. In plain words
 
@@ -10,7 +16,7 @@ The pieces:
 - **Netlify** serves the website (the same screens as `demo-final`).
 - **Google** signs people in with their CPF account. Nobody has a password with us.
 - **Supabase** holds the register (a Postgres database), the sign-in, the rule checks, and a clock that wakes up every minute to do the timed work (settle late requests, send the « Liste définitive », the 7:00 reminders, the year-end deletion).
-- An **e-mail service** (not chosen yet) sends the messages. **Google Calendar** comes later, once IT marks the app « Interne ».
+- A **CPF mailbox** (through the Gmail API) sends the messages. **Google Calendar** comes later (M4b).
 
 What it costs the counselor: nothing new. She signs in with her CPF account and uses the same screens as in the demo. If her Google Calendar is connected later, that is one click, once.
 
@@ -19,7 +25,7 @@ What it costs the counselor: nothing new. She signs in with her CPF account and 
 ## 1. What this document decides, and what it doesn't
 
 - **Decides:** how the pieces fit, what is stored and where, who can read and change what, how each rule in `docs/rules.md` is enforced by the database, the scheduled work, e-mails, Google Calendar, the environments, and how the screens move from demo data to real data.
-- **Doesn't decide:** anything marked OPEN in `docs/v1-scope.md` (where data may be stored, where class and level come from, the e-mail service, the subdomain…). The design leaves a clear place for each answer.
+- **Doesn't decide:** anything marked OPEN in `docs/v1-scope.md` (e.g. where class and level come from at the launch). The design leaves a clear place for each answer.
 - **Doesn't change any rule on its own.** Where the repo docs disagreed, section 18 lists the conflicts and Nadim's answers (2026-12-03).
 - **Sources:** `docs/rules.md`, `docs/v1-scope.md`, `docs/decisions.md`, `docs/roadmap.md`, and the demo code on `main` at `678814d` (same app code as `demo-final`). Facts about Supabase, Netlify and Google were checked in their docs on 2026-12-03; anything not checked says "to check".
 
@@ -40,7 +46,7 @@ What it costs the counselor: nothing new. She signs in with her CPF account and 
                                           │            + rule functions (the referee)
                                           ├─ Cron: private.tick() every minute
                                           └─ Edge Functions (Deno):
-                                               send-emails   ─▶ e-mail service (OPEN)
+                                               send-emails   ─▶ Gmail API, CPF mailbox
                                                calendar-sync ─▶ Google Calendar API (M4b)
 ```
 
@@ -55,7 +61,7 @@ There is no server of our own to run or update. The browser talks only to Netlif
 3. **Minimum data, no copies (rule 2).** E-mail texts are never stored. The « Liste définitive » in the app is computed from the bookings, not saved.
 4. **Zero maintenance (rule 5).** Every timed job catches up by itself after a missed run. Nothing has to be run by hand during the year, apart from the yearly school-calendar update (as today).
 5. **Same screens (rule 8).** The data layer changes underneath, and the look stays.
-6. **Few moving parts.** No server of our own, no live-push (Realtime), no queue product. New libraries: only `@supabase/supabase-js` (in the app) and the Supabase CLI (a dev tool), both to approve (section 17).
+6. **Few moving parts.** No server of our own, no live-push (Realtime), no queue product. New libraries: only `@supabase/supabase-js` (in the app) and the Supabase CLI (a dev tool).
 
 ---
 
@@ -70,7 +76,7 @@ There is no server of our own to run or update. The browser talks only to Netlif
    - Domain checks are an **exact match** on the part after the `@` (lowercase) and on Google's `hd` value, never "ends with".
    - A test signs in with a non-CPF Google account on the development project and must be refused.
 3. Only Google sign-in is switched on. E-mail/password, magic links and anonymous sign-in are off, written in `supabase/config.jsonc` (versioned, not clicked in a dashboard; secrets in it are read from environment variables). Sign-in uses the PKCE flow, and production allows only exact redirect addresses (no wildcards).
-4. **Nobody can change their account's address.** Changing the e-mail would skip the hook. Block it with a trigger on `auth.users`, and test it (to check at M1: how Supabase behaves when e-mail sign-in is off).
+4. **Nobody can change their account's address.** Changing the e-mail would skip the hook. A trigger on `auth.users` blocks it (« Built », below).
 5. **Sessions:** `supabase-js` keeps the session in the browser (short-lived access token, refreshed automatically). By default a session never ends, which is risky on shared school computers or her laptop during walk-ins. **DECIDED (Nadim, 2026-12-22): signed out after 30 days without opening the app;** someone who uses it stays signed in. To build at M2, before any real booking can be read: Supabase's own inactivity limit if our plan has it (check the current docs), else a check in our functions. **[PROPOSAL]** a « Se déconnecter » control for shared computers: a new screen element, so Nadim approves where it goes. The app has no password of its own: password managers work on Google's page.
 6. **Apps' built-in browsers (approved by Nadim, 2026-12-05, built at M2).** Google refuses to sign anyone in inside an app's own built-in browser (a "webview": Instagram, possibly the Pronote, Moodle or WhatsApp apps), and shows "Error 403: disallowed_useragent". The launch puts the link in exactly those places.
    - Before starting sign-in, the app checks whether it runs in such a browser. If so, it shows a short French screen instead of the button: how to open the page in Safari or Chrome (e.g. the « … » menu → « Ouvrir dans le navigateur »), plus a « Copier le lien » button. Wording and look: Nadim approves at M2 (rule 8).
@@ -87,40 +93,42 @@ There is no server of our own to run or update. The browser talks only to Netlif
 - **Kept from Google:** the name (cleaned by `private.clean_name`; if nothing usable is left, made from the address, else « Compte CPF »), the address, Google's id and the domain. No photo link, in either table. The name is the one of the first sign-in; a change in Google doesn't follow.
 - `profiles.email` always equals the account's address (`profiles_email_guard`), so the domain and counselor checks can trust it.
 - **Two things the database can't prevent** (Supabase's own code runs first): a signed-in student can find out whether a given school address has an account (not whether it has a booking); and the first browser session holds Google's photo link and access key, which the app must not keep (M2).
-- **Checked with Supabase's real sign-in program** (v2.199.0) on a throw-away stack, against a fake Google: first and later sign-ins, outsiders, a missing `hd`, a renamed and a reused address, the hook switched off, e-mail sign-in left on.
 - **Still to do per project, by hand** (`docs/runbook.md`): the Google key, the config rows, the hook switch, all other sign-in methods off. `send-to-cio-dev` sends migrations only, not these settings, and its weekly check doesn't look at the triggers on `auth` yet (`docs/roadmap.md`, Parked).
 - **Still to build:** the 30-day inactivity limit (point 5, decided 2026-12-22: Supabase's own time limits need Pro, or a check in our functions).
 
 ### 4.2 Profiles: name, class, level
 - A trigger on `auth.users` creates the profile: id, CPF e-mail, full name (from Google). `class_name` and `level` start empty.
-- **Where class and level come from is OPEN (to ask IT).** The design supports each answer. `class_name` and `level` are written by one server function only (`private.assign_class`), so the source can change without touching anything else:
-  - **a. The address itself.** If CPF student addresses show the class or the year, nothing more is needed, and staff addresses are told apart for free. Ask IT first.
-  - **b. Google Workspace groups or org units** (e.g. a "Terminale B" group), read by the server. Precise, but needs IT to grant directory read access, and that credential is sensitive.
-  - **c. The student picks their class once,** at first sign-in, from a fixed list. No work for anyone, but **it bends rule 9:** the Terminale rule and the topic list would be checked against a value the student chose. A Seconde student could pick Terminale before Toussaint, and a teacher could book. Only acceptable if Nadim accepts that bend explicitly. Then: chosen once from a fixed list, changeable only by the counselor, reset every year. She sees name and class at the session.
-  - (A yearly list from vie scolaire was rejected on 2026-12-02.)
+- **Where class and level come from.** Pilot, decided (IT, 2026-12-17): **the student picks their class once** from a fixed list. **OPEN for the launch:** CPF's per-level organizational units, if IT has set them up by then (`docs/v1-scope.md`). One server function writes both (`private.assign_class`), so the source can change without touching anything else.
+  - **The pick bends rule 9:** the Terminale rule and the topic list are checked against a value the student chose, and a teacher could pick a class and book. Accepted for the pilot only.
+  - Reading the units needs a sensitive credential (directory read access).
 - **Built (2026-12-22, option c, decided for the pilot):** `private.classes` holds the fixed list (name → level), filled by the runbook because real class names can't be in the public repo. `list_classes()` gives it to the picker; `choose_my_class(class)` sets it **once per school year** (the same class again changes nothing; another one → `class_already_set`; not on the list → `class_invalid`), with the level taken from the list, never from the student. **From 14 days before the first day of school** (the booking horizon, `private.class_year`; `no_school_year` earlier), so the first school days can be booked like any other (rule 4; Codex #3 B5), but not in July, when students would pick last year's class and be stuck with it. So the runbook updates the class list **before** that day each year. A mistake is corrected by a runbook line until the counselor has a way to do it (**[PROPOSAL]** at M3, if the pilot shows it is needed). Both go through `private.assign_class`, which refuses counselor accounts.
-- **Until a level is known, the account can't book** (message: the class isn't known yet). This is also what keeps staff accounts out under options a and b.
+- **Until a level is known, the account can't book** (message: the class isn't known yet). This is also what keeps staff accounts out once the class comes from the school.
 
 ### 4.3 The counselor role
 - **A short list of counselor accounts (Nadim, 2026-12-04):** her own CPF account plus the CIO office's shared addresses (three in all; the real addresses are only in `CLAUDE.local.md`, never in the repo). They all act as the one counselor: same slots, same settings, same lists. `private.counselors` holds each address and, once it has signed in, its **user id**. `private.is_counselor()` compares the caller's user id (`auth.uid()`) with it, not the e-mail in the sign-in token.
 - **The addresses are stored before she ever signs in (Nadim, 2026-12-08, Khaled's review item 4).** One SQL line per environment, from a runbook (`docs/runbook.md`, written at M1), saves the addresses (lowercase) in `private.counselors`, with no user id yet. **Then the runbook writes `private.config`**: an address is only linked to an account once the config row exists and the address is on its `allowed_domain` (security audit, 2026-12-20). When an account signs in with Google, a trigger (« Built », below) compares the address Google gives (lowercase, **exact** match) with that list and, if it matches, fills in that row's user id. So on her first sign-in she lands straight on the counselor screen: no student screen, no « classe inconnue », no builder running SQL on pilot day 1 (rule 1). This is as safe as linking afterwards: the domain is checked twice (4.1), nobody can change their own address (4.1.4), and only a runbook line can add an address. It can't be a migration, because a real address can't go in the public repo. A new counselor means running that line for her address and removing the old one.
-- **An account that already exists** (she tried the app before her address was stored; Codex 2026-12-08) **is linked at its next Google sign-in, not by the runbook line** (changed after Codex #3 B1, 2026-12-22). An address match in our tables proves nothing: a student IT has renamed keeps their old address there until they sign in again, and it may be hers by now. Google's answer at a sign-in made after the address was stored does prove it. A user id already linked is never overwritten.
+- **An account that already exists is linked at its next Google sign-in, not by the runbook line** (Codex #3 B1). An address match in our tables proves nothing: a renamed student keeps their old address there until they sign in again, and it may be hers by now. Google's answer at a sign-in made after the address was stored does prove it.
 - **Counselor accounts never get a class or level:** every path that assigns a class (`private.assign_class`) skips user ids found in `private.counselors`.
-- **Built (2026-12-22):** the trigger `link_counselor` on `auth.identities` links her account at a Google sign-in, the first or a later one, and clears a class it had picked. It never links an account that holds an appointment to come (she couldn't cancel it, rule 4; Codex #3 B3), and never raises an error (that would block her sign-in): `private.counselor_accounts()` tells the runbook how each address stands. Until it is linked, the account is a student's (`private.is_counselor_account`, the one definition used by `is_counselor()`, `my_role()` and `account_refusal`). **A linked account can't be deleted** while its address is on the list, or the address's next holder would get her role (Codex #3 S2). Her reads (`counselor_slots()`, `counselor_bookings()`) are built with her first actions (2026-12-22, 8.1).
+- **Built (2026-12-22):** the trigger `link_counselor` on `auth.identities` links her account at a Google sign-in, the first or a later one, and clears a class it had picked. It never links an account that holds an appointment to come (she couldn't cancel it, rule 4; Codex #3 B3), and never raises an error (that would block her sign-in): `private.counselor_accounts()` tells the runbook how each address stands. Until it is linked, the account is a student's (`private.is_counselor_account`, the one definition used by `is_counselor()`, `my_role()` and `account_refusal`). **A linked account can't be deleted** while its address is on the list, or the address's next holder would get her role (Codex #3 S2).
 - **The app asks the server which screen to show:** `my_role()` returns `counselor` or `student` for the signed-in caller only (worked out on the server from `private.counselors`; the browser can't choose it), before any student screen is shown. Tested: a new account with a stored address, an existing account linked afterwards, an address that differs only by case, Google profile changes (name, picture) that must not change the role, and a student account (always `student`).
 - **Where her e-mails go (Nadim, 2026-12-08, Khaled's review item 1):** one address only, `counselor_notify_email` in `private.config`, set by the runbook (the real address is in `CLAUDE.local.md`, never in the repo). Her « Liste définitive » and late-cancellation notices go there, once each, not to all three accounts. Changing it is one runbook line, no publish.
 - **To ask IT:** which of the addresses are real sign-in accounts (an alias or a group can't sign in, which is harmless), and **who else can open the shared CIO mailboxes**. Anyone who can sign in as one of them sees every booking, so a mailbox shared with other staff would need the school's OK (rule 2).
 - Every counselor function starts by checking `is_counselor()` (true for any of the listed accounts). The counselor accounts can't book: they aren't students.
-- **Who can see real data in the dashboard is a decision for the school (Q8).** Nadim and Khaled are students; with dashboard access to production they could read classmates' bookings and late-cancellation reasons. Recommended: CPF IT owns the production project, and the builders work on the development project only. If the school accepts builder access, record it in `docs/decisions.md`, and remove it at handover.
+- **Who can see real data in the dashboard (Q8):** CPF IT only (Nadim, 2026-12-04), since the builders are students and could read classmates' bookings. Reopened on 2026-12-17, because the builders maintain the app after June 2027: to settle with the school, and to write in `docs/decisions.md`.
 
 ---
 
 ## 5. Data model
 
-Two schemas: **`public`** (reachable through the API, row-level security on every table) and **`private`** (not reachable from the browser at all: settings for the server, reference data, job state, the e-mail outbox). Sketch only; the real migrations come in M1.
+Two schemas: **`public`** (reachable through the API, row-level security on every table) and **`private`** (not reachable from the browser at all: settings for the server, reference data, job state, the e-mail outbox).
 
-**Built (night shift, 2026-12-20, `supabase/migrations/20261220000000_main_tables.sql`; Codex #2 pending).** The tables below, with these differences from the sketch, all stricter: the « Autre » check uses `is not distinct from` (with `=`, an empty topic could carry words); free text (« Autre », the typed name, the longer-time words, the name and class on a profile) is checked by the table itself, invisible characters included (`private.is_clean_text`), not only in the functions; a timetable grid has one exact shape, with no words (below and the next paragraph); a counselor row can only be linked to the account with exactly its address, and a counselor account never has a class; a cancellation always says who cancelled, and a late reason only comes from the student; `service_role` gets no right on the `public` tables (server work uses the direct connection, section 6); `calendar_event_id` waits for M4b. The commit-time hold check locks the slots it reads (`for share`), so protecting a slot and booking it at the same moment can't both succeed. Not built yet: the outbox and job tables (M4), `busy_blocks` and `calendar_cleanup` (M4b), and in `private.config` the maintainers' and sender addresses (M4, with the e-mails).
-**Codex checkpoint #2 (2026-12-20, `docs/reviews/2026-12-20-database-schema.md`), applied to the same migration before it was applied anywhere:** the two commit-time hold checks run with the owner's rights (`security definer`): on Postgres 17 a deferred check runs as the current user at commit, which is the student's role once a server function has returned, so without this every booking would fail at commit (tested through a definer function, as the student, in `22_commit_checks`); a test also checks that every future deferred check does the same; a late-cancellation reason needs a student's cancellation (`is not distinct from`); the timetable grid has **one exact shape** (below: the 8 period starts only, and a unit test keeps that list equal to `PERIODS`); `slots_guard` locks the week before choosing its slot length, and the counselor link and a class assignment take the same account lock (both `pg_advisory_xact_lock(int, int)`, 7.5); her notification address must be on `allowed_domain`, and an address is only linked to an account if it is on `allowed_domain` (so the runbook writes `private.config` before any account can be linked); a longer appointment still waiting for her answer must be possible on the bell grid (a 25-minute slot whose next 25-minute start is in the same bell period); SQL files keep LF line endings (`.gitattributes`).
+**Built (2026-12-20, `supabase/migrations/20261220000000_main_tables.sql`, and the migrations after it).** The SQL below is the design; where they differ, the migrations are right, and stricter. What to keep in mind when changing a table:
+- **The tables refuse a broken row by themselves** (rule 9's second lock), free text included (`private.is_clean_text`: length, line breaks, invisible characters). Compare with `is not distinct from`: with `=`, an empty value slips through a check.
+- **A check that runs at commit must be `security definer`:** on Postgres 17 it runs as whoever is the current user at commit, the student once a server function has returned, so every booking would fail (`22_commit_checks` tests every future one too).
+- The commit-time hold check locks the slots it reads (`for share`), so protecting a slot and booking it at the same moment can't both succeed.
+- `service_role` has no right on the `public` tables: server work uses the direct connection (section 6).
+- The runbook writes `private.config` before any counselor account can be linked: her addresses, and her notification address, must be on `allowed_domain`.
+- **Not built:** the outbox and job tables, the maintainers' and sender addresses in `private.config` (M4); `busy_blocks`, `calendar_cleanup` and `calendar_event_id` (M4b).
 
 ```sql
 -- One row per signed-in CPF user.
@@ -128,7 +136,7 @@ public.profiles (
   id          uuid primary key references auth.users on delete cascade,
   email       text not null unique,
   full_name   text not null,
-  class_name  text,                     -- OPEN source (4.2)
+  class_name  text,                     -- source: 4.2
   level       text check (level in ('terminale','premiere','seconde')),
   class_year  text,                     -- the school year (e.g. '2026-2027', as in private.school_years) the class was set for;
                                         -- booking needs it to be the current year (9, Codex 2026-12-08)
@@ -360,7 +368,7 @@ Each function follows the same order: who is calling → lock the rows it will t
 | A time she gives in person is never booked online (Nadim, 2026-12-08; **in the pilot**) | `add_in_person_booking` writes a confirmed booking on that cell's slot (creating the slot if the cell was closed); the unique index then refuses any student; the slots' no-overlap rule refuses a second slot on the same time. The student rules (cutoff, same-week, horizon, Terminale, one booking, approval mode, topic per level) don't apply to her; school day, bell grid, lunch, the week's length and "not in the past" do | `add_in_person_booking` + index |
 | Her busy times in Google Calendar close slots (M4b) | open slots overlapping `private.busy_blocks` are not bookable | `list_bookable_slots`, `book_slot` |
 
-### 7.3 The time functions, with the new rules (STATUS task 4)
+### 7.3 The time functions
 
 ```sql
 -- Weeks run Monday–Sunday.
@@ -385,22 +393,23 @@ private.within_horizon(d date, today date, weeks int) :=
 
 - **Changing the cutoff hour never reopens a day or moves a list that was due** (Codex #1). Example: Saturday's 15:00 tick is late, and at 15:01 she changes the hour to 18:00. Without care, Monday would reopen and its list would move to 18:05. So `update_settings` and the tick both lock the settings row, and in the same transaction as the new hour, `update_settings` records in `days_closed` every day whose deadline **under the old hour** has passed (it saves the old hour first, then runs `private.settle_day` for each with its closing time, the same step the tick runs, section 9). Each recorded day keeps the time its list is due, and the list follows that recorded time, not the current setting. Tested both ways round, with a late tick.
   - **Moving the hour earlier, past the moment** (Nadim, 2026-12-20, Codex #4 Q1): a day whose deadline under the old hour hasn't passed but under the new one has closes **when she saves**, and its list is due 5 minutes later (14:00 save → 14:05 list, not the overdue 13:40). `update_settings` records it in `days_closed` with that closing moment, so moving the hour back doesn't reopen it.
-  - **The JS side does the same** (Codex #4 B1): `closuresBeforeHourChange` in `rules.js` gives the closures to record, the demo keeps them in `closedDays` (the twin of `days_closed`), and every rule that can see a closed day takes them (`isLocked`, `dayBookingBlock`, `studentBookingBlock`, `cancellationKind`, `lockMoment`, `nextSummary`). In the live app the screens read the recorded days from the server.
-- A day's « Liste définitive » becomes simple: day D's list is due at (D − 2) + cutoff + 5 minutes, one list per day, on any day of the week (Monday's on Saturday). `daysLockingOn()` in `rules.js` is replaced by "D − 2" when the new rule is coded (STATUS task 4, Codex checkpoint #4).
-- **Built (2026-12-20, session 35; `supabase/migrations/20261220100000_time_rules.sql`).** As sketched, plus: `private.now_local()` is the only function that reads the clock (`clock_timestamp()` in Beirut), every rule takes that moment as an argument; `private.lock_moment(d, cutoff)`; `within_horizon` takes the moment instead of today; `private.toussaint_end` and `private.level_blocked` (Terminale rule); `private.booking_block(d, now, cutoff, horizon_weeks, level)` returns the first reason that applies, in this order: `closed`, `not-school-day`, `same-week`, `too-far`, `no-level`, `terminale-only` (null = bookable), the same order as `studentBookingBlock` in `rules.js`. A missing value always blocks. All private, run with the caller's rights, so `book_slot` (owner's rights) must read the hour and horizon from `settings`, never from the caller. Shared examples: `test/rule-cases.json` → `src/lib/ruleCases.test.js` and the generated `30_rule_cases.test.sql` (`npm run gen:rule-cases`). The JS `isSchoolDay` is now false outside the listed years too.
-- **After Codex #4 (2026-12-20, session 36).** JS: one day check, `dayBookingBlock` (closed, not a school day, same week, too far), used by the student screens and her tooltips; `studentBookingBlock` = that + the level, and a missing level is `no-level`. A missing or unreadable hour or horizon blocks, as in SQL; the database's `13:35:00` reads as 13:35 (`cutoffHour`). The hours she can pick and the default live once, in `CUTOFF_TIMES` / `DEFAULT_CUTOFF_TIME` (`rules.js`), and a test keeps them equal to the `settings.cutoff_time` check. The shared examples can now carry recorded closures (`closed`, written into `days_closed` for the SQL run). **List timing is implemented in JS only** (`nextSummary`, cutoff + 5 min or the recorded time); in SQL, `private.settle_day` writes `days_closed.list_due_at` (built 2026-12-23, 8.2); sending the list comes with the tick (M4), with the tests in 14.
-- The worked examples in `docs/v1-scope.md` (Booking rules) become test cases for both sides. Its "Week after" column was corrected for the horizon on 2026-12-03.
+  - **The JS side does the same** (`closuresBeforeHourChange` in `rules.js`; the demo keeps the closures in `closedDays`). In the live app the screens read the recorded days from the server.
+- Day D's « Liste définitive » is due at (D − 2) + cutoff + 5 minutes, one list per day, on any day of the week (Monday's on Saturday). `private.settle_day` writes that time; sending the list comes with the tick (M4).
+- **Built (`supabase/migrations/20261220100000_time_rules.sql`):** every rule takes the moment as an argument, and `private.booking_block` returns the first reason that applies, in the same order as `studentBookingBlock` in `rules.js`. **A missing value always blocks.** These functions run with the caller's rights, so a function with the owner's rights must read the hour and the horizon from `settings`, never from the caller.
+- **JS and SQL stay in step** through `test/rule-cases.json` (`npm run gen:rule-cases` writes the SQL test), which includes the worked examples of `docs/v1-scope.md`. The hours she can pick live once, in `CUTOFF_TIMES` (`rules.js`); a test keeps the `settings` check equal.
 
-### 7.3b `book_slot` and `cancel_my_booking` (built, night shift 2026-12-21; Codex checkpoint #4)
+### 7.3b `book_slot` and `cancel_my_booking` (built; `docs/reviews/2026-12-21-book-slot.md`)
 
-`supabase/migrations/20261221000000_book_slot.sql`. As designed in 6, 7.2 and 7.5, with these choices:
-- **Order in `book_slot`** (reordered after Codex #4's review, 2026-12-21): signed in → request id → **the caller** (`private.account_refusal`: a profile, an address on the school's domain checked by the database itself (4.1, exact match against `private.config.allowed_domain`; no config row = nobody), not a counselor, by link or by stored address) → a retry with the same id (unlocked, so a retry finds its booking even if the slot is gone since) → locks begin: **the config row (shared)**, then maintenance → `class_unknown` (a first look, without the locks) → the slot exists → settings (shared), the day (`private.lock_day`), the profile, the slot and, for a longer request, the next slot → **the clock, once** (`private.now_moment()`: one instant; Beirut time read from it; every rule below uses this read; the early retry answer and the first class look read it before the locks, and neither decides a booking) → the caller again → the retry again (a copy sent while the first was still running) → the same slot already booked by this student (a second tap: that booking, success, and the tap's id is kept in `private.booking_retries`) → `class_unknown` (no class, or a class set for another year than `private.current_school_year`) → **every time rule of the day** through `private.booking_block` (the hour and horizon from `settings`) → open and free → one upcoming booking → 5 per 24 h (cancelled ones counted, by `created_at`, the instant read after the locks) → topic → « Autre » → longer-time reason and the next slot → the booking and its hold **in one statement** (so the commit-time hold check also passes when constraints run at once) → a `requested` longer time whose next slot this was becomes `dropped`. Free text is trimmed by `private.trim_text`, which removes exactly what JavaScript's `trim()` removes, then judged by `private.is_clean_text` (the twins in `src/lib/text.js`; shared examples `test/text-cases.json`, generated `33_text_cases`).
+`supabase/migrations/20261221000000_book_slot.sql`. The code gives the exact order of the checks. What must stay true when these functions change (M4 adds their e-mails):
+- **Order:** the caller → a retry of the same tap → the locks (7.5) → **the clock, read once** → the caller and the retry again → the day's rules → open and free → one upcoming booking → 5 per 24 h → topic and texts → the booking and its hold **in one statement** (so the commit-time hold check also passes when constraints run at once).
+- **The caller is checked by the database itself** (`private.account_refusal`): a profile, an address on exactly the allowed domain (no config row = nobody), not a counselor.
+- **Free text** is trimmed by `private.trim_text`, which removes exactly what JavaScript's `trim()` removes, then judged by `private.is_clean_text` (twins in `src/lib/text.js`, shared examples in `test/text-cases.json`).
 - **Why this order** (Codex #4 B4, B5): a refusal about the caller comes before anything about the slot, so it never depends on which slot was sent; and the day's rules come before "open and free", so on a closed day a free slot, a taken one and her protected time all get the day's answer. What is left: an id of a slot deleted since (a late cancellation, or she closed it) gets `slot_not_available` where a slot still there gets the day's answer; the student only knows that id from an earlier week view.
 - **The clock is one instant** (Codex #4 B2): `private.now_moment()` is the only function that reads the clock (`clock_timestamp()`); `private.now_local()` is Beirut time read from it. On the night Lebanon goes back to winter time, 23:00–00:00 happens twice, and a Beirut wall-clock time can't say which; the 24-hour limit and `created_at` / `updated_at` use the instant. The trigger below reads the clock itself (it also guards rows written past the functions); on `book_slot`'s path it reads a moment later, which can only find fewer sessions still running (Codex #4 S3).
 - **Retries after a second tap** (Codex #4 B1): a second tap on a slot the student already holds is answered with that booking, and its request id is kept in `private.booking_retries` (deleted with the booking; at most 5 per booking, so a script can't fill the database; a 6th tap's retry after a cancellation would book again, an accepted trade). A retry of that tap after the booking was cancelled gets the cancelled booking back instead of booking the slot again.
 - **The maintenance switch is a lock, not a snapshot** (Codex #4 S2): `book_slot` reads the config row `for share`, first of its locks. So turning the switch on waits for the bookings already running, and a booking sent while it is being turned on waits and then sees it.
-- **The answer** of both functions is the booking as it is now (`private.booking_answer`): id, effective status (`private.effective_status`), `auto_accepted`, date, times, topic and its words, effective longer-time status, who cancelled, late reason. Nothing else: no student id, name, class or address.
-- **`cancel_my_booking`:** checks the caller as `book_slot` does, finds the booking by id and caller before and after the locks (settings, day, booking, then its slots and their holds, in id order: a wait for any of them also comes before the clock, so a cancellation that waited past the session's start is refused, Codex #4 B3), re-checks its day, reads the clock; already inactive → returned as it is; `private.cancellation_kind` (the twin of `cancellationKind`, shared examples in `test/cancel-cases.json`, generated `32_cancel_cases`) says free / late / none. Free: holds freed, slots stay open, a reason sent anyway is not stored. Late: a reason from the list (ids `malade`, `controle`, `cours`, `autre`), the held slots are deleted (her free time); a request still pending there is stored as accepted automatically, as the student saw it. A longer time still waiting is stored as `dropped`, free or late (Codex #4 S8); a granted one stays `granted`. Cancelling works with the maintenance switch on.
+- **The answer** of both functions is the booking as it is now, with its effective status (`private.booking_answer`): no student id, name, class or address.
+- **`cancel_my_booking`** takes every lock it may wait for before reading the clock, so a cancellation that waited past the session's start is refused (Codex #4 B3). Free cancellation: the slots stay open, and a reason sent anyway is not stored (rule 2). Late: a reason from the list, and the slots close; a request still pending there is stored as accepted automatically, as the student saw it. It works with the maintenance switch on. `private.cancellation_kind` is the twin of `cancellationKind` (`test/cancel-cases.json`).
 - **The table's second lock for « one upcoming booking »:** trigger `bookings_one_upcoming` locks the student's profile and refuses a second active booking whose session hasn't ended, for any row written past the functions. It runs when a booking becomes active (a new row) and when an active booking moves to another day (Codex #4 S1), so accepting, settling or granting a request on its own day never takes the profile lock after a booking lock. **`move_booking` (after the pilot) must lock the student's profile before the booking.**
 - **Not yet:** the outbox rows (M4: a request or confirmation e-mail from `book_slot`, the late-cancellation notice from `cancel_my_booking`, marked in the code), busy times (M4b), and the reads (`my_bookings`, `list_bookable_slots`).
 - **Tests:** `40_book_slot` (each refusal sent as a signed-in student, at chosen moments, including both 23:30s of the October clock change: the test replaces `private.now_moment()` inside its own rolled-back transaction) and `41_booking_races` (real races between connections through `dblink`, which comes with Postgres: same slot, 20 students on one slot, 5 taps on 5 days, a retry in flight, a booking and a cancellation that wait for a lock across the cutoff, a cancellation that waits for its slot past the session's start, a booking that waits for its slot row past the cutoff, a longer request against a booking of its next slot both ways, the maintenance switch against a booking both ways, a walk-in against an online booking both ways, the week-length lock, the counselor/class lock, the trigger's own lock). Each "waits" check asks Postgres which connection blocks it (`pg_blocking_pids`), so a slow call can't pass for a blocked one (Codex #4 S4). The race file commits its fake rows and a test clock for its duration and removes both, by exact id (`supabase/README.md`).
@@ -471,12 +480,12 @@ Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function w
   - it then updates the slot and the time copy, **clears `reminder_sent_at`** (so the new day gets its reminder), and puts the old date and start time on the outbox row (the « déplacé » e-mail names both).
 - Her actions are not bound by the students' cutoff (as in the demo).
 
-### 8.1 Her reads and first actions (built 2026-12-22; Codex checkpoint #4 handled, `docs/reviews/2026-12-22-counselor-actions.md`)
+### 8.1 Her reads and first actions (built; `docs/reviews/2026-12-22-counselor-actions.md`)
 
-`supabase/migrations/20261222100000_counselor_actions.sql`: `counselor_slots`, `counselor_bookings`, `set_cell`, `open_day`, `close_day`, `answer_request`, `cancel_booking`. As designed in 6, 7.5 and 8, with these choices:
+`supabase/migrations/20261222100000_counselor_actions.sql`: `counselor_slots`, `counselor_bookings`, `set_cell`, `open_day`, `close_day`, `answer_request`, `cancel_booking`. Choices to know before changing them:
 - **Slots are read through a function, not a row-level security policy.** A policy on `slots` would need browser roles to run `private.is_counselor()`, so to enter `private`. Nobody has any right on the table.
 - **The reads take a first day** (`p_from`, today in Beirut if empty) and return everything from it on, as **one JSON list**: the API silently cuts rows after 1,000. `counselor_bookings` returns what her screens show: active bookings, late cancellations and the meetings in person the school cancelled (8.3), not the requests she refused nor what else was cancelled in time (rule 2). There is no earliest day: the year-end deletion is what limits what can be read.
-- **`counselor_students()` is dropped: each booking carries its student's name and class** (code review). Two lists read a moment apart can disagree: a student who cancels in between would leave a booking without a name on her screen. The store builds the demo's `students` list from the bookings, one entry per booking (keyed by the booking's id): **the student's account id isn't sent** (Codex #4 Q1), nothing she does needs it.
+- **Each booking carries its student's name and class:** two lists read a moment apart can disagree, and a booking would lose its name on her screen. **The student's account id isn't sent** (Codex #4 Q1): the store builds the demo's `students` list from the bookings, one entry per booking, keyed by the booking's id.
 - **A refused or cancelled booking no longer carries its topic, reasons or the student's words** (security audit, rule 2): her late-cancellation notice only needs who, when and why. In the same way, the reason for a longer time is sent while it waits or once she gave it, no longer once it is declined (Codex #4 Q2).
 - **Her grid works from today on** (`day_past` before, as in the demo). Closing also works on a day that became a holiday, so what is left on it can be cleared; opening and protecting don't. A copied time she changes herself leaves its copy (`copy_batch` emptied), so « Annuler » won't remove it.
 - **One rule for "no longer possible"** (7.2): `private.drop_long_requests(day)`, called after any change to the day's slots, drops every waiting longer time whose next slot is no longer open and free. A copy undone and a meeting given in person call it too (8.2).
@@ -503,14 +512,13 @@ Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function w
 - **Not yet:** the e-mails (M4, places marked in the code); busy times (M4b); `list_days_off`. (The rest of her actions: 8.2.)
 - **Tests:** `42_counselor` (each function called signed out, as a student, with no profile, with an unlinked address, and by an account just removed from the list; the table above; the exact fields each read returns), and races 20–32 in `41_booking_races`.
 
-### 8.2 The rest of her actions (built 2026-12-23, night shift; Codex checkpoint #4 handled the same day, `docs/reviews/2026-12-23-counselor-day-and-settings.md`)
+### 8.2 The rest of her actions (built; `docs/reviews/2026-12-23-counselor-day-and-settings.md`)
 
-`supabase/migrations/20261223000000_counselor_day_and_settings.sql`: `add_in_person_booking`, `copy_previous_week`, `undo_copy`, `update_settings`, `cancel_day`, and `private.settle_day`. As designed in 7.3, 7.5, 8 and 9, with these choices:
-- **`private.settle_day(day, closed_at, now)`** is the one place where a closed day is written down: recorded in `days_closed` with its list due 5 minutes after `closed_at` (a day already recorded keeps its times), requests accepted, longer times declined. It records only a day that has a list: a school day, or a day off that still holds an appointment. The demo's `closuresBeforeHourChange` records any date, weekends too: harmless there, since its lists follow the calendar. **Its caller** holds the settings lock and has checked that the day is past its cutoff: the function checks neither.
+`supabase/migrations/20261223000000_counselor_day_and_settings.sql`: `add_in_person_booking`, `copy_previous_week`, `undo_copy`, `update_settings`, `cancel_day`, and `private.settle_day`. Choices to know before changing them:
+- **`private.settle_day(day, closed_at, now)`** is the one place where a closed day is written down: recorded in `days_closed` with its list due 5 minutes after `closed_at` (a day already recorded keeps its times), requests accepted, longer times declined. It records only a day that has a list: a school day, or a day off that still holds an appointment. **Its caller** holds the settings lock and has checked that the day is past its cutoff: the function checks neither.
 - **A day can't stop being a school day (a closure, a moved holiday, a shorter school year) while an appointment or a request is still to come on it** (`calendar_guard`, Codex #4 B3): `day_off_has_bookings`, checked at commit, so `private.close_days` (9) may add the day before or after it cancels the bookings. Without it, a request on a closed day would be accepted at the cutoff and the student would read « confirmé ».
 - **`update_settings` looks at today, tomorrow and the day after**, the only days whose deadline can be behind us. A day the timed job missed earlier isn't its business: the job settles it. The new setting is written in one go; a value the table refuses comes back as `bad_request`. A retry of an old change does nothing (one id per change), so it can't undo her newer choice.
-- **A 50-minute request of a day that closes** is accepted at 25 minutes, by `settle_day` itself. `cancel_day` cancels everything not started, so neither calls `drop_long_requests` (8.1 said the whole-day action would).
-- **A meeting given in person doesn't change what a copy gives.** Recording a meeting opens the time, even one she had closed or protected. The slot keeps what it was (`slots.before_meeting`: closed, protected, or empty when she had opened it; not shown on her grid), so the next « Copier la semaine précédente » gives back what she had chosen: open times stay open, a protected time comes back protected, a closed one stays empty, even if the meeting was cancelled since. Protecting or closing the time herself forgets it. A meeting recorded in a week not prepared yet: when she then copies the week before into it, that time counts as what she had last week, and « Annuler » of that copy takes it back (`slots.before_meeting_batch`, Codex #4 B2). « Annuler les rendez-vous de la journée », and cancelling the meeting with « fermer le créneau », protect again a time she had protected (Codex #4 Q2; Nadim, 2026-12-23). One small gap left: « open » or « Ouvrir toute la journée » on a time already open changes nothing, so the next copy still leaves it empty, which she sees in the new week (one click opens it).
+- **A meeting given in person doesn't change what a copy gives.** Recording a meeting opens the time, even one she had closed or protected; the slot keeps what it was (`slots.before_meeting`), so the next « Copier la semaine précédente » gives back what she had chosen, even if the meeting was cancelled since. Protecting or closing the time herself forgets it. In a week not prepared yet, a copy made afterwards sets it, and that copy's « Annuler » takes it back (`slots.before_meeting_batch`, Codex #4 B2). Cancelling the day, or the meeting with « fermer le créneau », protects again a time she had protected (Codex #4 Q2). One small gap left: « open » or « Ouvrir toute la journée » on a time already open changes nothing, so the next copy still leaves it empty, which she sees in the new week (one click opens it).
 - **A copy into an empty week keeps the copied week's slot length**, not her setting: an exact copy, as in the demo (Codex #4 Q1; Nadim, 2026-12-23). **To do at M3:** say so next to « Durée d'un créneau », since a counselor who copies every week would otherwise never see her new length.
 - **A copy locks the week it reads too** (Codex #4 S1), so it never mixes two versions of it.
 - **`undo_copy` removes the copied times from today on that hold no appointment**, then empties `copy_batch` on those that stay, so « Annuler » sent twice, or later from an old tab, removes nothing more. A copied time she left open when cancelling its appointment is her own choice and stays (Codex #4 S4). **To do at M3:** offer « Annuler » after a copy that filled nothing too: it may still have changed what a time with a meeting counts as.
@@ -525,11 +533,11 @@ Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function w
   - the year-end deletion keeps the clicks that can still matter (9; Codex #4 S3);
   - the timed job's first run must not send the list of a day long gone that is still waiting in `days_closed`.
 - **If a holiday is moved back to a school day** (Codex #4 Q3; Nadim, 2026-12-23): the day simply follows the cutoff hour in force. No closure was recorded for it, and no list was sent. Tested in `44_closure`.
-- **Tests:** `43_counselor_day_and_settings`, and races 33–48 in `41_booking_races`. The protections were removed in turn to see a test turn red (`docs/session-log.md`, 2026-12-23).
+- **Tests:** `43_counselor_day_and_settings`, and races 33–48 in `41_booking_races`.
 
-### 8.3 A sudden closure, and a holiday added after bookings (built 2026-12-23; Codex checkpoint #4 handled the same day, `docs/reviews/2026-12-23-closure-line.md`)
+### 8.3 A sudden closure, and a holiday added after bookings (built; `docs/reviews/2026-12-23-closure-line.md` and its second pass)
 
-`supabase/migrations/20261223100000_closure.sql`. Her `cancel_day`, a closure and a new holiday share `private.settle_if_closed` and `private.clear_day` (settle, cancel, remove the open times), written once. As designed in 9, with these choices:
+`supabase/migrations/20261223100000_closure.sql`. Her `cancel_day`, a closure and a new holiday share `private.settle_if_closed` and `private.clear_day` (settle, cancel, remove the open times), written once. Choices to know before changing them:
 - **Who may run it:** the database's owner only (the SQL editor, a migration). It checks no account, so no browser or API role can run it (tested).
 - **Look, then close** (Codex #4 B5, S3): `private.preview_closure(first day, days, label)` changes nothing and ends with the exact line to run, `private.close_days(first day, days, code, label)`. The code stands for what was looked at: today, the days, what happens to each, the name, the meetings given in person that would be cancelled, and how many closures were ever made. Anything else is refused (`preview_changed`), checked under the settings lock. Because of that last one, any closure voids every line given before it: a line never runs twice, even once its closure is called off (second pass, S1). An online appointment booked in between doesn't refuse it: its student gets the e-mail like the others (M4), and a busy hour would otherwise block the closure again and again.
 - **Closures are numbered** (`private.closures`: number, day, chosen name; Codex #4 B2). A day can have several; `days_off` keeps one row per date. `private.reopen_closure(number)` calls one off: a day stays closed while another closure covers it, a holiday becomes a holiday again, a day gone by is left alone. Appointments don't come back.
@@ -547,7 +555,7 @@ Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function w
 - **To do at M4 (e-mails):** « annulé » to each student, none for a meeting in person; one line to her, only if something was cancelled or her list has already gone; her list shows the appointments the closure cancelled. **Until then, neither the closure line nor a new holiday may meet real students' bookings: they would come for nothing.**
 - **To do at M3, when her screens read the real data** (Codex #4 S9): `nextSummary` in `src/lib/rules.js` picks the next school day, then its recorded list. A day that became a holiday between its cutoff and its list would be skipped: pick the list from `days_closed` first, whatever the calendar says, with a test.
 - **When a school year gets shorter,** the import removes her free times on the days taken out; if the days come back, she opens them again herself. Her protected time stays, a time protected before a cancelled meeting included (Codex #4 Q2; Nadim, 2026-12-23).
-- **Tests:** `44_closure`, `10_reference_data_sync` (generated), `42_counselor`, races 49 and 50 in `41_booking_races`. On a database built for tests, `supabase/seed.sql` empties `days_closed`: the calendar's migration records the days closing on the day it runs (second pass, S4).
+- **Tests:** `44_closure`, `10_reference_data_sync` (generated), and races 49 and 50 in `41_booking_races`.
 
 ---
 
@@ -633,15 +641,14 @@ Her e-mails go to **one** address, `counselor_notify_email` (4.3), not to every 
 - **No copy kept by the app** (`docs/v1-scope.md`, Messages). What the provider keeps in its own logs is part of choosing it.
 - **Personal, not generic (Nadim, 2026-12-04):** every student e-mail greets the student by name and says what the booking is about (the topic, or their « Autre » words) and when. The texts in `messages.js` already do this for the confirmation and the reminder; at M4 the refused, cancelled and moved e-mails get the topic too.
 - **Sender:** a CPF-owned address, signed « La conseillère d'orientation » (decided). Where replies go is a wording question for M4.
-- **Which service is OPEN** (`docs/v1-scope.md`; rule 5 says ask Nadim). Options:
-  1. **Gmail API from a CPF mailbox** (e.g. a dedicated « rendez-vous » address), using the same CPF Google Cloud project. No extra cost (the school already has Google Workspace). Every recipient is a CPF inbox, so delivery is internal and won't land in spam. No new company gets students' addresses. Needs IT: the mailbox, the Internal app, and a one-time consent for that mailbox, with the `gmail.send` permission only (never domain-wide delegation). Daily sending limits: to check, far above our needs. **Catch:** that mailbox's Sent folder keeps a copy of every e-mail, which contradicts "no copy kept", so ask IT for an automatic deletion rule on it.
-  2. **A transactional e-mail service** (free tier), with DNS records on the CPF domain set by IT. A new company holds students' names and addresses (privacy review, data location), with free-tier daily caps.
-  3. **SMTP from the Edge Function:** not planned. Supabase doesn't document which outgoing mail ports are open; HTTPS APIs are the safe path.
+- **The service: the Gmail API from a CPF mailbox** (decided, IT, 2026-12-17), with the `gmail.send` permission only, never domain-wide delegation. No extra cost, no new company gets students' addresses, and delivery stays inside CPF. It needs a one-time consent for that mailbox. Daily sending limits: to check, far above our needs.
+  - **Catch:** that mailbox's Sent folder keeps a copy of every e-mail, which contradicts "no copy kept": ask IT for an automatic deletion rule on it.
+  - Not SMTP: Supabase doesn't document which outgoing mail ports are open to Edge Functions.
 - **Volume:** about 300 students; even a busy day is under 100 e-mails.
 
 ---
 
-## 11. Google Calendar (M4b, only once IT marks the app « Interne »)
+## 11. Google Calendar (M4b)
 
 - **Connecting, once:** she clicks « Connecter mon agenda Google » in Réglages (a new control: Nadim approves where it goes), then agrees on Google's page. The Edge Function `calendar-connect` exchanges the code. The long-lived token is kept encrypted in Supabase Vault and never goes back to the browser.
   - `calendar-connect` checks that the caller is the counselor and uses a signed `state` value.
@@ -666,10 +673,10 @@ Her e-mails go to **one** address, `counselor_notify_email` (4.3), not to every 
 
 | Environment | Database | Website | Data | For |
 |---|---|---|---|---|
-| Local (a PC) | the development project (Docker on Nadim's Surface ARM: to check) | Vite dev server | fake | building screens |
+| Local (a PC) | a local Supabase stack in Docker (works on Nadim's PC; `supabase/README.md`), or the development project | Vite dev server | fake | building screens |
 | CI (GitHub Actions) | a throw-away Supabase stack started inside the runner, built from the migrations | — | fake seed | every push: migrations apply, database tests, shared examples, race test |
 | Development (cloud) | Supabase Free project | Vercel pull-request previews (decided 2026-12-03) | fake | trying features; what Nadim and Khaled click |
-| Production | Supabase project in the region the school approves (**blocked**) | Netlify site on the CPF subdomain | real | pilot and launch |
+| Production | Supabase project in Frankfurt (decided, IT, 2026-12-17); **waits for the CPF owner account** | Netlify site on the CPF subdomain | real | pilot and launch |
 
 - **Migrations** live in `supabase/migrations/` and go through the Supabase CLI. CI builds a fresh database from them on every push. They are applied to development or production with `supabase db push --remote` only on Nadim's order (CLAUDE.md), never by hand in a dashboard. Auth settings live in `supabase/config.jsonc`.
 
@@ -702,9 +709,9 @@ Nothing secret in the repo. `.env.example` lists names only.
   - check whether the Free plan offers any rate limiting.
 - **Decided (2026-12-03):** stay on Netlify; publishing only on purpose keeps most of the 300 credits as a buffer. The light load check of M5 measures one real page load, to confirm the numbers.
 
-**Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** Free plan limit of 2 projects per organization: to check.
+**Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** (2026-12-17: Supabase Pro isn't decided, and the pilot runs on the free plan. Pro is a must before the launch, and M5 must show what keeps the pilot's database awake.) Free plan limit of 2 projects per organization: to check.
 
-**Region:** production is created only after the data-location answer (rule 2), on Nadim's order. Supabase offers several EU regions (list to check then). If the rule turns out to mean "in Lebanon", Supabase's cloud is out, and the fallback "Supabase on CPF servers" means real upkeep (risk 1).
+**Region: decided (IT, 2026-12-17), Frankfurt** (eu-central-1), like `cio-dev`. Production is created on Nadim's order, in the CPF owner account.
 
 **Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`).
 
@@ -769,59 +776,36 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 ## 14. How it will be tested
 
 - **Unit tests** (`npm test`), as today, for `src/lib/`.
-- **Shared rule examples:** `test/rule-cases.json` (new). Each case is a moment, a day, the settings, a level → the expected answer (`closed`, `same-week`, `too-far`, `terminale-only`, `ok`). `rules.test.js` runs them, and a generated SQL test runs them against the database. CI fails if the generated file is out of date. Cases include:
-- the `v1-scope.md` table;
-- 13:34 / 13:35 / 13:36 (default hour, 2026-12-18), 14:59 / 15:00 / 15:01 with the hour set to 15:00, and midnight;
-- both summer-time switches;
-- holidays, the end of the Toussaint break, and the turn of the school year;
-- a cutoff moved after a day has closed (in the shared examples since Codex #4: later and earlier, with `closed`);
-- « Autre » text with an emoji or a non-breaking space (JS and Postgres count and trim these differently). **Built** (2026-12-21, Codex #4 S7): `test/text-cases.json`, run on `src/lib/text.js` and, generated, on `private.trim_text` / `private.is_clean_text` (`33_text_cases`).
-- **Reference data in sync:** calendar, topics and bell grid are generated from the JS files into a migration; a database test checks they match. Because two lists generated from the same file can share the same mistake, separate hand-written SQL tests check the grid too: 11:55 and anything crossing a bell or lunch is refused, for all five slot lengths.
-- **Tests added after Codex #4 (2026-12-20)**, each written when its function is built: `book_slot` re-checks every time rule after its locks, so a booking dialog opened before the cutoff (or before the same-week hour) and confirmed after it gets `day_closed` / `same_week_closed`, and the screen shows success only once the server accepts (S7); shared cancellation examples (free / late / none) run on JS and `cancel_my_booking`, including a day recorded as closed whose hour moved later; the list time computed in SQL: cutoff + 5 min, a changed hour (later and earlier, Q1), weekend deliveries (Monday's on Saturday), and a school closure between the cutoff and the list (S6).
-- **Tests added after Codex #1** (each written when its function is built): A cancels B's booking; a booking or cancellation that waits on a lock across the deadline; the cutoff hour changed with a late tick, both orders; the last school day of a year, the next weekday, and a summer with and without next year's calendar; a lost reply followed by a retry, for booking, her grid and the copy; a move to yesterday, into a busy time, and at the same time as a student booking; a worker crash right after the e-mail service accepts, and two workers at once; the year-end run with Google down, and run late after a student has booked for September; the tick stopped while a request is pending, then a new booking.
-- **Tests added after Khaled's review (2026-12-08)**, from the real-life scenarios in `docs/reviews/2026-12-08-architecture-khaled.md` (part 4), each written when its function is built:
-  - R8: two counselor accounts act on the same booking at the same moment (one cancels, the other cancels too or, later, moves it) → one action wins, the other sees the new state, at most one e-mail per real change;
-  - R9 (with approval mode): she refuses a request at the cutoff second while the tick accepts it → one result, consistent with the cutoff, one e-mail;
-  - R10: a student cancels while she cancels the same booking → one cancellation, one e-mail;
-  - R11: « Copier la semaine précédente » twice quickly, or from two counselor accounts, while a student books a copied slot → copied once; the booking survives an « Annuler » of the copy;
-  - R12: she changes the slot length while a student books in that week → the week keeps its length, the booking stays valid;
-  - `cancel_day` while a student books or cancels on that day; `private.close_days` run twice for the same closure (one e-mail per student); a closure day shows its label in `list_bookable_slots`;
-  - the counselor's first sign-in with her address already stored → counselor screen, no profile class; an address differing only by case → linked; a different address → a normal student;
-  - `my_bookings()` / `counselor_bookings()` with the tick stopped → a pending request past its cutoff reads as confirmed (`auto_accepted`, longer time `dropped`); student A gets none of B's rows;
-  - approval mode switched off with requests waiting → they stay pending, she can still answer them, the cutoff accepts the rest.
-- **Tests added after Codex's review of the 2026-12-08 decisions** (`docs/reviews/2026-12-08-architecture-decisions.md`):
-  - `cancel_day` and a student booking an empty slot of that day, both commit orders → the booking never survives on a day she cancelled, or is refused;
-  - `cancel_day` retried after the day was reopened and booked again → the new bookings stay; `private.close_days` twice → one e-mail per student, one line to her;
-  - a closure before the cutoff, in the 5 minutes before the list, and after the list went out → students always get « annulé »; she gets her list once, then the closure line;
-  - a day with one expired request and one confirmed booking, cancelled at the cutoff second with the tick stopped → both end cancelled, each student gets one « annulé » e-mail, nothing rolls back;
-  - `cancel_day` at noon → morning sessions untouched; on yesterday → `day_past`;
-  - year-end run late: a student whose class was set in September with no booking yet is kept, class kept; a timetable-only student is kept; a September booking racing the run survives;
-  - the notification address can't name an address outside `private.counselors`, and that counselor row can't be removed while it is the notification address;
-  - `book_slot` retried after the booking was cancelled → returns « annulé », not « confirmé »; her list card with the tick stopped shows the expired request as accepted automatically;
-  - an existing account linked by the runbook; `my_role()` for each kind of account; `assign_class` never touches a counselor;
-  - both week views showing a runbook closure from `list_days_off` with the bundled calendar unchanged, then the generator re-run → the closure stays;
+- **Shared rule examples:** `test/rule-cases.json`, `cancel-cases.json` and `text-cases.json` run against the JS and, generated, against the database. CI fails if a generated file is out of date. A new time rule adds its cases there: just before, at and after the hour, both summer-time switches, holidays and breaks, the turn of the school year, a cutoff moved after a day has closed.
+- **Reference data in sync:** calendar, topics and bell grid are generated from the JS files into a migration, and a database test checks they match. Two lists generated from the same file can share the same mistake, so hand-written SQL tests check the grid too.
+- **Built parts:** their tests are in `supabase/tests/database/`, one file per part. The scenarios came from the reviews (`docs/reviews/`; R8 to R13 are Khaled's).
+
+**Still to write, each with the part it proves:**
+- **Students' reads (PR #60):** with the tick stopped, a request past its cutoff reads as confirmed (`auto_accepted`, longer time `dropped`); student A gets none of B's rows, nor any meeting given in person; a time taken in person never appears in `list_bookable_slots`, while the slot after a longer request still does; a closure day shows its label.
+- **Student and counselor screens (M2, M3):** success is shown only once the server accepts; both week views show a closure made by the runbook with the bundled calendar unchanged; her list card, with the tick stopped, shows the expired request as accepted automatically.
+- **The timed job (M4):**
+  - run twice in a row, the second run does nothing;
+  - a late run while she changes the cutoff hour, both orders → one confirmation each, one list, at the original time;
+  - list times: cutoff + 5 minutes, Monday's list on Saturday, a changed hour (later and earlier), a closure between the cutoff and the list;
+  - the last school day of a year, the next weekday, and a summer with and without next year's calendar;
+  - she refuses a request at the cutoff second while the tick accepts it → one result, one e-mail;
+  - a confirmed booking with a longer time still waiting at the cutoff → `dropped`, no second confirmation.
+- **E-mails (M4):**
+  - at most one e-mail per real change: 5 bookings at once, two people cancelling the same booking, `accept_long` sent twice or from two accounts;
+  - a worker that crashes right after the service accepts, and two workers at once;
+  - a closure before the cutoff, in the 5 minutes before the list, and after it → each student always gets « annulé », she gets her list once, then the closure line; the closure run twice → still one each;
+  - a day with an expired request and a confirmed booking, cancelled at the cutoff second with the tick stopped → one « annulé » per student;
   - a reminder queued, claimed, and already sent when a closure comes in at 07:00;
-  - (M4b) two calendar syncs finishing out of order; one calendar failing; a sync that starts but never commits.
-- **Tests for « Ajouter un rendez-vous »** (Nadim, 2026-12-08; written with `add_in_person_booking`):
-  - R13 (walk-in): she records a meeting on an open slot at the same instant a student books it, both commit orders → exactly one booking; if the student wins, she gets `slot_not_available` and sees their booking;
-  - on a closed cell while another counselor account opens it (`set_cell`) or copies last week into it, both orders → one slot only, no raw database error, the rest of the copy kept;
-  - afterwards the time never appears in `list_bookable_slots`, and `book_slot` on it → `slot_not_available`;
-  - on a protected cell, on a past time, on a holiday, at 11:55, off the week's length → protected becomes the meeting; the others refused;
-  - allowed past the cutoff, in the same week after 13:35, beyond the horizon, with approval mode on (confirmed at once), for a time a student couldn't book;
-  - a name of 41 characters, with a line break or an invisible character, a topic `autre` or unknown → refused; no name, no topic → accepted;
-  - the same `request_id` twice → one meeting; a student calling the function → refused;
-  - no e-mail and no reminder queued for it; it appears in `counselor_bookings()` and her « Liste définitive », never in any student's `my_bookings()`;
-  - `cancel_booking` and `cancel_day` on it → cancelled, no student e-mail; `close_day` and `undo_copy` leave it in place; the year-end run deletes it.
-- **Tests for the counselor's answers of 2026-12-18:**
-  - automatic acceptance at the cutoff with the tick stopped and running; her `cancel_booking` on it afterwards; the student's late cancellation of it (reason, notice to her);
-  - longer-appointment reason: unknown, « autre » empty, whitespace only, 31 characters, a line break or an invisible character → `long_reason_invalid`; **straight into the table** (as the owner, past the functions): free text on an ordinary booking, text with a fixed reason, a reason without `long_status`, a longer time on an in-person meeting → refused by the constraints; she sees it in `counselor_bookings()`, the student in `my_bookings()`; deleted at year end;
-  - longer appointment: offered only when the next slot is open, free and between the same bells (refused across 8:40, 11:55, lunch, 15:00, on a protected next slot, on the last slot of a period); the next slot stays in `list_bookable_slots`; another student books it → `dropped`, both commit orders against her `accept_long`; `accept_long` then the student cancels → both rows cancelled, one e-mail; late cancellation closes both slots; unanswered at the cutoff → 25 min; never counted twice in the one-booking check; approval mode off → confirmed at 25 min, longer time still waiting;
-  - `open_day` leaves 7:45 protected; `set_cell` opens it; `open_day` again keeps it open; the copy keeps what she had;
-  - **the whole appointment, after Codex 2026-12-18:** `accept_long` on an ordinary booking or on a `dropped` time → `not_requested`, even when the next slot is free again; grant while the next slot becomes a walk-in, protected, closed or busy → one wins, never two holders; a 50-min session (08:40–09:30): book again at 09:04, 09:05, 09:29 → `one_booking_limit`, at 09:30 → allowed; `cancel_day` at 08:55 → kept whole; `cancel_booking` after it started → `session_started`; late cancellation → both slots closed, one notice; the second slot can't be removed or protected while held; a confirmed booking with a requested time at the cutoff (approval off) → `dropped`, no second confirmation; tick late while she changes the cutoff hour → one confirmation each, one list at the original time; a granted appointment → one list line, one reminder, one calendar event, one count in the daily booking limit, one row in `my_bookings()`; year-end run → booking, holds, reason and event gone; `accept_long` retried after a lost reply, and from two counselor accounts at once → one second hold, one e-mail; a longer request created while another student books its next slot, both orders → no deadlock, consistent result; extensions offered only in 25-min weeks;
-  - cutoff 13:35 allowed; 13:30 refused.
+  - a meeting in person: no e-mail, no reminder, but a line in her « Liste définitive »;
+  - a 50-minute appointment: one list line, one reminder, one late-cancellation notice.
+- **Year-end deletion (M4),** besides the cases marked in 9: run late, a student whose class was set in September, or who only has a timetable, is kept; a September booking made during the run survives; the meetings in person, the holds and the longer-time reasons are gone.
+- **Google Calendar (M4b):** two syncs that finish out of order; one calendar failing; a sync that starts but never commits; 50 minutes given while the next slot becomes busy → never both; one event per appointment, gone after the year-end run, even with Google down that day.
+- **Moving (after the pilot):** to yesterday, into a busy time, at the same time as a student booking, and while another counselor account cancels it.
+
+**Always:**
 - **The slots' no-overlap rule tested on its own:** two slots on the same or overlapping times → the second refused, whatever function tries.
 - **Database tests** (pgTAP via `supabase test db`, in CI): row-level security (student A vs student B, not signed in, a student calling counselor functions, the counselor); every forbidden request in `docs/definition-of-done.md` §2; the tick run twice in a row; the year-end deletion.
-- **Race test** (roadmap M1): about 20 fake students book the same slot at the same instant → exactly one succeeds; one student fires 5 bookings at once → at most one booking exists and at most one e-mail is queued.
+- **Race test**: about 20 fake students book the same slot at the same instant → exactly one succeeds; one student fires 5 bookings at once → at most one booking exists and at most one e-mail is queued.
 - **Permissions test:** lists every table and function and who may use it, and fails on anything unexpected (section 6).
 - **End-to-end browser tests** (Playwright) from M2, as decided on 2026-12-03.
 - **Reviews:** `security-privacy-auditor` on every database, sign-in or e-mail change; Codex checkpoints 2 to 6.
@@ -847,26 +831,26 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 - **Logs:** a booking or student id still points to a minor's record (Codex #1), so logs hold only counts, fixed error codes and a run id of their own: never a name, an address, or a booking or student id. Before the pilot, the real platform and worker logs are read after a failed fake booking and a failed e-mail, to check.
 - **URLs:** no name, address or student id in any URL (reads rely on row-level security; actions are POSTs).
 - **Backups:** Supabase's daily backups keep deleted rows for a few days (7 on Pro) after the year-end deletion.
-- **Dashboard:** who may open the production dashboard is question Q8 (recommended: CPF IT only; the builders work on the development project).
+- **Dashboard:** who may open the production dashboard is question Q8 (4.3).
 - **Outside the app:** the Gmail option keeps copies in the sending mailbox's Sent folder unless IT sets a deletion rule (section 10). Calendar events carry the student's name (decided); they go in her work calendar as private events, so others see only « Occupé » (choice 21); the year-end job deletes them ([PROPOSAL], section 11).
 
 ---
 
 ## 16. Risks, biggest first
 
-1. **Data location unanswered.** If it means "in Lebanon", Supabase's cloud is ruled out and the January pilot is at risk. Ask now.
-2. **Class and level source unanswered.** Without a level, nobody can book. The only fallback without IT, option c (the student picks their class), bends rule 9 (section 4.2), so Nadim must accept it explicitly. For a January pilot it is less risky: the Terminale-only rule ended with the Toussaint break on 1 Nov 2026, so the level only picks the topic list until next September (Khaled's review item 13). **The pilot is open to every CPF account** (Nadim, 2026-12-08), as for the launch, so it needs IT's answer. **Fallback (Nadim, 2026-12-08):** option c for the pilot only, and only with IT's permission; replaced by IT's source before the launch.
+1. _(Settled 2026-12-17: the data stays in Frankfurt.)_
+2. **Students pick their own class in the pilot** (4.2), so a wrong level or a staff account can book. The Terminale-only rule ended with the Toussaint break, so until next September the level only picks the topic list. For the launch it needs the school's own source (OPEN).
 3. **Free tiers stopping the app:** Supabase pausing after quiet weeks (no jobs, no year-end deletion); Netlify running out of credits, by accident or by someone downloading the site in a loop. → Pro for the production database; publish only on purpose (decided); usage alerts.
 4. **Students with access to classmates' data:** the builders, if they get the production dashboard (Q8).
 5. **E-mail flooding:** a script booking and cancelling in a loop could use up the daily sending quota, and her « Liste définitive » would then not go out. → booking limit per student, caps per recipient, her e-mails first.
 6. **The two copies of the rules (JS and SQL) drifting apart** → shared examples in CI.
-7. **E-mail service not chosen in time** → M4 blocked, and the pilot with it: the pilot needs the confirmation, « annulé », late-cancellation and « Liste définitive » e-mails (Nadim, 2026-12-08).
-8. **IT slow to mark the app « Interne »** → no Calendar in the pilot (already accepted in the roadmap), and lock 1 of sign-in missing (locks 2 and 3 still hold).
+7. **Sending mailbox not ready in time** → M4 blocked, and the pilot with it: the pilot needs the confirmation, « annulé », late-cancellation and « Liste définitive » e-mails (Nadim, 2026-12-08).
+8. **No access yet to the CPF owner account** → no Google key, so nobody can sign in, and no production database (`docs/STATUS.md`).
 9. **Lebanon changing summer time at short notice** (as in 2023) → time-zone data lags, and times could be off by one hour for a few days. Low probability; watch for it.
 10. **Handover in June 2027:**
     - everything in migrations and `supabase/config.jsonc`, a runbook, no settings that exist only in a dashboard;
     - the yearly calendar update becomes: edit the file → generate → migration → `db push` → deploy. The generate step is one command, `npm run gen:reference` (`supabase/README.md`).
-11. **Docker on a Windows ARM PC** may not run the local database → use the development project.
+11. _(Settled: the local database runs on Nadim's PC.)_
 12. **Supabase Auth keeping more than rule 2's list** (section 15).
 13. **Sign-in failing inside apps' built-in browsers** (Instagram, possibly Pronote and Moodle) → the « open in your browser » screen (4.1), tested from each app at the pilot.
 14. **Node.js 22 reaches end of life on 30 April 2027** → the build is pinned to Node 24 everywhere (`.nvmrc` for CI and Netlify, `engines` in `package.json` for Vercel; 2026-12-05).
@@ -875,108 +859,56 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 
 ---
 
-## 17. Choices to approve (Nadim)
+## 17. The 21 design choices
 
-Each one is my recommendation. Say yes, no, or "change it" per number.
+All answered by Nadim, on 2026-12-04 unless a date is given (`docs/decisions.md`). The numbers stay: code and docs cite them.
 
-1. **APPROVED (Nadim, 2026-12-04).** **Writes only through database functions;** reads through row-level security. No Edge Function in the booking path. (Sections 3, 6.)
-2. **APPROVED (2026-12-04).** **The rules exist twice** (JS for the screens, SQL for the referee), kept in step by one shared list of examples run in CI. (14.)
-3. **APPROVED (2026-12-04).** **The JS files stay the source** for the school calendar, topics and bell grid; a script turns them into database data, and CI checks that they match. (5.)
-4. **APPROVED (2026-12-04).** **One "tick" every minute** that catches up, instead of jobs at fixed hours. (9.)
-5. **APPROVED (2026-12-04),** with personal e-mails (student's name, topic, time; section 10). **E-mails through an outbox** (kind + id only), sent by one Edge Function that reuses `messages.js`, and nothing kept after sending. (10.)
-6. **Leaning yes (Nadim, 2026-12-04); he checks with IT.** CPF already sends automatic mail from a « Merci de ne pas répondre » address. **[PROPOSAL] E-mail service: Gmail API from a CPF mailbox** (needs IT). This is still OPEN: your call under rule 5. (10.)
-7. **APPROVED, CHANGED (Nadim, 2026-12-04): a short list of counselor accounts** (her own CPF account plus the CIO office's shared addresses), each set once per environment by one SQL line from a runbook; the real addresses never go in the repo. (4.3.)
-8. **APPROVED (2026-12-04).** **Sign-in: three locks** (Internal Google project + Supabase hook + profile required); Google is the only sign-in method. (4.1.)
-9. **CHANGED (Nadim, 2026-12-04): the timetable is saved with the student's account** (`timetables`, readable by the student only, never by the counselor), so it follows them from laptop to phone. Only the class / no class grid, never the PDF; deleted at year end with the account. `rules.md` already allows this (2026-10-30). (5, 13.)
-10. **APPROVED (2026-12-04).** **Keep the demo store until M3** for tests and offline screen work, then delete it. (13.)
-11. **DECIDED (2026-12-03):** Netlify publishes the live app only on purpose, never on a merge; testing on Vercel pull-request previews. (12.)
-12. **APPROVED (2026-12-04).** **Real student data only on a plan that never pauses: Supabase Pro** (school-paid; also gives backups). A paused free project breaks rule 5 and can stop the year-end deletion. To ask the school, alongside the backups request. (9, 12.)
-13. **APPROVED (2026-12-04).** **Accept what Supabase Auth keeps by itself** (Google profile data, sign-in IP and browser in its logs), with the photo link removed. (15.)
-14. **APPROVED (2026-12-04).** **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool, also used in CI). Exact versions are shown to you before installing. (3.)
-15. **APPROVED (2026-12-04).** **No live push (Realtime) in V1:** refresh on focus, after each action and every minute; the server refuses a taken slot with a kind message. (13.)
-16. **APPROVED (2026-12-04).** **Bookings keep a copy of their time,** so late cancellations and the lists keep their times after her slot is closed. (5.)
-17. **APPROVED (2026-12-04).** **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap as a safety net. It meets your 2026-12-03 requirement: in September every student signs in again and their class and level are read fresh. (9.)
-18. **APPROVED (2026-12-04).** **A small booking limit per student per 24 hours** (e.g. 5, cancelled ones included), so nobody can flood the e-mails. It's a new rule, so it needs your OK. (7.2.)
-19. **APPROVED (2026-12-04).** **A day that has closed stays closed,** even if she moves the cutoff hour later. Otherwise students could book a day after her « Liste définitive » went out, and she would never hear about it. (7.2, 9.)
-20. **APPROVED (2026-12-04).** **E-mails: "at least once" rather than "at most once".** In the rare case where the server crashes mid-send, an e-mail may arrive twice, but never zero times. (10.)
-21. **CHANGED (Nadim, 2026-12-04): bookings go into her work calendar,** created as private events (others see only « Occupé »). Free/busy is read from **both** her work and personal calendars, every minute. (11.)
-
----
-
-## 18. Where the repo docs disagreed, and what Nadim decided (2026-12-03)
-
-The draft listed these without picking a side. Nadim's answers are applied in the docs named below.
-
-- **C1. What students see.** `PRODUCT.md` said « Disponible » / « Indisponible »; the other docs said only « Disponible ». **Decided:** only « Disponible » slots they can book, plus their own booking. `PRODUCT.md` fixed.
-- **C2. The horizon vs the same-week table.** The table in `docs/v1-scope.md` showed the whole week after as bookable from a Monday or a Tuesday. **Decided:** the horizon is today + 14 days, as in the code. The table is fixed (from a Monday, only the Monday of the week after; from a Tuesday, Monday and Tuesday).
-- **C3. The hour of the same-week rule.** `CLAUDE.md` said a fixed 15:00, while `docs/v1-scope.md` assumed her setting. **Decided:** it follows her « Heure limite de réservation » setting, 15:00 by default. Fixed in `docs/rules.md`, `docs/v1-scope.md` and `CLAUDE.md`.
-- **C4. STATUS vs git history.** Fixed on this branch (`docs/STATUS.md`, `docs/session-log.md`).
-- **C5. Stale lunch comment** in `src/lib/rules.js`. Fixed (comment only, no logic change).
-- **C6. The old cutoff rule in three places.** Nadim approved replacing it.
-  - `.claude/agents/code-reviewer.md` is fixed.
-  - The two French screen texts, her Réglages (`SettingsSheet.jsx`) and the student note (`MyBookingCard.jsx`), change **together with the new time logic** (M1, Codex #4), so the text never describes a rule the app doesn't apply yet. The new wording is shown to Nadim then.
-
-**Questions, and the answers:**
-- **Q1. Where class and level come from;** keeping staff from booking. **Still OPEN** (to IT).
-- **Q2. Profiles at year end.** **Requirement (Nadim):** class and level must be right each school year (a Seconde student is in Première the next September). Choice 17 does this by deleting student accounts at year end, so everyone's class is read fresh at their first sign-in in September. If the class comes from the Google account itself (Q1, options a or b), IT's yearly update carries promotions automatically.
-- **Q3. End of the school year.** **Decided:** the last day of the official calendar, which gets the next year's calendar every year. The deletion runs 7 days after it (Nadim, 2026-12-23).
-- **Q4. Empty « Liste définitive ».** **Decided:** send it anyway, with a short, kind « aucun rendez-vous » wording.
-- **Q5. Names in calendar events.** **Decided:** yes, the event shows the student's name. [PROPOSAL] the year-end job deletes the events the app wrote (section 11).
-- **Q6. Data location, subdomain, sender address, account owner.** Still in the STATUS blockers.
-- **Q7. Message previews.** **Decided:** removed; e-mails are automatic.
-- **Q8. DECIDED (Nadim, 2026-12-04): CPF IT only;** the builders work on the development project with fake data. Who may open the production dashboard (and so see real bookings).
-- **Q9. Netlify credits.** **Decided:** stay on Netlify, publish the live app only on purpose; all testing on Vercel previews.
-
-**New questions from Codex checkpoint #1** (OPEN; my recommendation after each):
-- **Q10. DECIDED (Nadim, 2026-12-04): from the end of the session.** When can a student book again on the day of their session? Today a session at 08:00 still blocks booking until midnight. Recommended: **from the end of the session**, so a student can book a follow-up as they leave. Server and booking card use the same moment.
-- **Q11. DECIDED (Nadim, 2026-12-04): as recommended.** A missing class should not happen; this is only a safety net. What do students see before they can book? Première and Seconde before Toussaint already see the slots (decided, `v1-scope.md`). Recommended: an account with **no known class sees the slots too**, with the « classe inconnue » message instead of the booking button; a student who **already holds a booking** keeps seeing the slots, as in the demo, with their own booking on top.
-- **Q12. DECIDED (Nadim, 2026-12-04): cancelled automatically, kind e-mail to each student, one line to her.** Also covers sudden school closures (security, strikes): the same path runs when a closure day is added. **Designed as `private.cancel_day` (section 9, "Closures"; 2026-12-08).** A day becomes a holiday after bookings were confirmed (a lunar holiday moves). Recommended: when the calendar update goes in, those bookings are **cancelled automatically, with a kind e-mail** to each student and one line to her (zero work for her), and no reminder goes out. The alternative is that she decides each one herself.
-- **Q13. DECIDED (Nadim, 2026-12-04): booking stays open, maintainers alerted after 30 minutes.** The 10-minute question goes to her when Calendar work starts (M4b), not in the rules e-mail already sent. Her calendar stops syncing. Recommended: booking stays open (as now) and the maintainers are alerted after 30 minutes without a successful sync. To confirm with her: is a meeting she adds less than 10 minutes before a student books acceptable?
+1. **Writes only through database functions;** reads through row-level security. No Edge Function in the booking path. (3, 6)
+2. **The rules exist twice** (JS for the screens, SQL for the referee), kept in step by shared examples run in CI. (14)
+3. **The JS files stay the source** for the school calendar, topics and bell grid; a script turns them into database data. (5)
+4. **One "tick" every minute** that catches up, instead of jobs at fixed hours. (9)
+5. **E-mails through an outbox** (kind + id only), sent by one Edge Function that reuses `messages.js`, personal, and nothing kept after sending. (10)
+6. **E-mail service: the Gmail API from a CPF mailbox** (IT, 2026-12-17). (10)
+7. **A short list of counselor accounts,** set per environment by a runbook SQL line; never in the repo. (4.3)
+8. **Sign-in: three locks** (Internal Google project + Supabase hook + profile required); Google is the only method. (4.1)
+9. **The timetable is saved with the student's account,** readable by the student only: the class / no class grid, never the PDF. (5, 13)
+10. **The demo store stays until M3,** then goes. (13)
+11. **Netlify publishes the live app only on purpose,** never on a merge; testing on Vercel previews (2026-12-03). (12)
+12. **Real student data only on a plan that never pauses: Supabase Pro,** paid by the school. (9, 12; the pilot: see 12)
+13. **Accept what Supabase Auth keeps by itself** (Google profile data, sign-in IP and browser in its logs), with the photo link removed. (15)
+14. **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool). (3)
+15. **No live push (Realtime) in V1:** refresh on focus, after each action and every minute. (13)
+16. **Bookings keep a copy of their time,** so late cancellations and the lists keep it after her slot is closed. (5)
+17. **Year-end deletion also removes the student accounts** (keeping hers), with a 13-month age cap: in September every student signs in again and their class is read fresh. (9)
+18. **At most 5 bookings per student per 24 hours,** cancelled ones included, so nobody can flood the e-mails. (7.2)
+19. **A day that has closed stays closed,** even if she moves the cutoff hour later. Otherwise students could book a day after her « Liste définitive » went out, and she would never hear about it. (7.2, 9)
+20. **E-mails: "at least once" rather than "at most once".** If the server crashes mid-send, an e-mail may arrive twice, but never zero times. (10)
+21. **Bookings go into her work calendar** as private events (others see only « Occupé »). Free/busy is read from both her calendars, every minute. (11)
 
 ---
 
-## 19. Notes from this session, and what comes after approval
+## 18. The questions, and Nadim's answers
 
-- **Demo freeze checked (2026-12-03):** Vercel deploys from `main` are off (`vercel.json`); merges #12 and #13 created no deployment. https://cio-cpf.vercel.app was serving the build of `7c5e9db` (merge of PR #8): same app code and same runtime libraries as `demo-final`, but 134 build-tool packages at other versions (PR #8's dev-dependency fixes). On Nadim's order ("freeze the demo URL on `demo-final`"), the production URL now points to the build of the `demo-final` commit itself (`4e4e5f4`, Vercel deployment `dpl_FirsoTak…`). To undo: promote the previous deployment again in Vercel.
-- **Build order after approval (M1):** set up `supabase/` + CLI + the CI database job → reference-data generator → tables + row-level security + tests (**Codex #2**) → time functions with the new cutoff and same-week rules, in JS and SQL, with the shared examples (STATUS task 4, **Codex #4**) → `book_slot` / `cancel_my_booking` + race test → sign-in, hook and counselor role (**Codex #3**) → counselor functions. Then M2 (student screens on real data).
-- **Not done yet:** no Netlify site, no new library. The development Supabase project `cio-dev` was created on Nadim's order (2026-12-04); production waits for the data-location answer.
+The conflicts between the first docs (C1 to C6) were settled on 2026-12-03 and are fixed in the docs they named (`docs/decisions.md`).
 
-**Review log (2026-12-03, before Codex).** `code-reviewer` and `security-privacy-auditor` reviewed the draft.
+- **Q1. Where class and level come from,** and how to keep staff from booking. Pilot: the student picks their class (IT, 2026-12-17). **OPEN for the launch.** (4.2)
+- **Q2. Profiles at year end.** Class and level must be right each school year: choice 17 does it. (9)
+- **Q3. End of the school year:** the last day of the official calendar; the deletion runs 7 days after it (2026-12-23). (9)
+- **Q4. An empty « Liste définitive »** is sent anyway, with a short, kind « aucun rendez-vous » wording.
+- **Q5. Calendar events show the student's name.** [PROPOSAL] the year-end job deletes the events the app wrote. (11)
+- **Q6. Data location, subdomain, sender, account owner:** answered by IT on 2026-12-17. Still open: access to the owner account (`docs/STATUS.md`).
+- **Q7. Message previews:** removed; e-mails are automatic.
+- **Q8. Who may open the production dashboard:** CPF IT only (2026-12-04). Reopened on 2026-12-17 for the maintenance after June 2027. (4.3)
+- **Q9. Netlify credits:** stay on Netlify, publish only on purpose. (12)
+- **Q10. A student can book again from the end of their session,** not the next day. The server and the booking card use the same moment. (7.2)
+- **Q11. Who sees the slots before they can book:** Première and Seconde before Toussaint; an account with no known class (« classe inconnue » instead of the booking button); a student who already holds a booking, with their own booking on top. (6)
+- **Q12. A day that becomes a holiday or a closure after bookings were confirmed:** they are cancelled automatically, with a kind e-mail to each student and one line to her; no reminder goes out. (9, 8.3)
+- **Q13. Her calendar stops syncing:** booking stays open, and the maintainers are alerted after 30 minutes. **To ask her when Calendar work starts (M4b):** is a meeting she adds less than 10 minutes before a student books acceptable? (11)
 
-From `code-reviewer`, two blocking issues, both fixed:
-- moving the cutoff later could reopen a day already listed → `days_closed`;
-- loading one week at a time would break « Prochain créneau » and several of her lists → load windows per role.
+---
 
-From `security-privacy-auditor`, no critical issue. Seven high issues, all handled in the design or turned into questions for Nadim:
-- the profile trigger rechecks the domain;
-- the class choice bends rule 9 (option c);
-- year-end deletion safety nets;
-- e-mail flooding limits;
-- Netlify credit abuse (Q9);
-- server-only database access for the Edge Functions;
-- builder access to real data (Q8).
+## 19. Where the history is
 
-Also applied from both reviews:
-- the counselor is identified by user id, and address changes are blocked;
-- e-mails can't be sent twice;
-- the move e-mail keeps the old time, and a moved booking gets its reminder;
-- a pending request after the cutoff counts as declined everywhere (changed 2026-12-18: accepted);
-- the timetable is cleared on sign-out and at year end;
-- the Gmail Sent-folder copies;
-- the lists use the booking's own time;
-- a list still goes out for a booked day hit by a moved lunar holiday;
-- new conflict C6 and questions Q7–Q9.
-
-**Khaled's review (2026-12-08, `docs/reviews/2026-12-08-architecture-khaled.md`) and Nadim's decisions on it (same day, `docs/decisions.md`).** Applied in this document: her e-mails go to one address (4.3); counselor addresses stored before her first sign-in (4.3); bookings read only through `my_bookings()` / `counselor_bookings()` (6); `cancel_day` and `private.cancel_day` for sick days, sudden closures and Q12 (8, 9); `calendar-sync` started by the tick (9, step 6); approval mode switched off keeps waiting requests (8); "used" defined for the year-end deletion (9); the pilot's e-mails (10); moving out of the pilot (8); new tests (14) and risks (16). Later the same day Nadim put **approval mode in the pilot** and **opened the pilot to every CPF account** (`docs/decisions.md`, "the pilot"), both applied above. These change the schema, so Codex checkpoint #2 reviews them with the first tables.
-
-**Codex's review of those decisions (2026-12-08, `docs/reviews/2026-12-08-architecture-decisions.md`).** 6 blocking issues and 6 "should fix", all checked and all fixed in this document: whole-day actions take the settings lock exclusively and run in a set order (7.5, 8); `cancel_day` retries recorded; closures recorded once, with a line to her only when something changed (9); lists follow `days_closed` (9); expired requests settled before a day is cancelled (8); `class_year` for the year-end run and for booking (5, 9); the notification address must be a counselor address (5); retries return the booking as it is now (7.5); the counselor role for existing accounts and `my_role()` (4.3); pilot exclusions enforced by the server (8); days off read from the server by both screens (6, 9); reminders removed on cancellation (10); one calendar sync at a time (9). Its two questions: sessions already started are never cancelled, and no e-mail to her when a closure changes nothing (both confirmed by Nadim, 2026-12-08). The « Liste définitive » e-mail is now required in the pilot (Nadim, 2026-12-08), as rule 4 says.
-
-**« Ajouter un rendez-vous » (Nadim, 2026-12-08, later the same day).** Walk-ins stay possible after the launch too, so she records a time she gave in person, and nobody can book it online (Khaled's R13; his review only asked her to close the slot). Applied: `source` and `in_person_name` on `bookings`, `topic` optional for those, an id index for their retries (5); `add_in_person_booking` (6, 8); its rule (7.2); its races, and a counselor creating a slot in an empty cell at the same moment as another account (7.5); no reminder (9) and no e-mail, but in her list (10); calendar title (11); tests (14); privacy (15). Rule 2 now lists the typed name. These change the schema and the booking logic, so Codex checkpoints #2 and #4 review them with the first tables.
-
-**Codex checkpoint #1 (2026-12-03, `docs/reviews/2026-12-03-architecture.md`).** 8 blocking issues and 9 "should fix", all checked against the design and the code and all handled in the design (my notes on each are at the end of the review file). Its 4 questions became Q10–Q13. New choices 20 and 21.
-
-Left "to check" in Supabase's docs at M1: e-mail changes, session time limits, audit-log retention, default permissions, overlapping scheduled runs.
-
-**The counselor's answers to the rules e-mail (2026-12-18, `docs/decisions.md`).** Applied in this document: an unanswered request is **accepted** at the cutoff (`auto_accepted` replaces `auto_declined`; effective status, tick step 1, one-booking check, late cancelling, her list, R9 and the 2026-12-08 tests); she refuses afterwards with `cancel_booking`; the cutoff hour 13:35 by default (5, 7.3, 9, 14); `open_day` makes 7:45 protected (8); the **longer appointment** (first designed with a `part_of` second row, replaced the same day by `slot_holds` after Codex's review, below; `long_reason` with its fixed list and 30-character « autre », `long_status`, `part_of`, `accept_long`, `long_not_available`, `long_reason_invalid`; 5, 6, 7.2, 7.4, 7.5, 8, 10, 14). Google Calendar busy/free only: agreed, no change (11). These change the schema and the booking logic, so **Codex checkpoints #2 and #4** review them before the first tables.
-
-**Codex checkpoint #2 + #4 on the 2026-12-18 changes (`docs/reviews/2026-12-18-counselor-answers.md`).** 6 blocking and 9 "should fix", all checked and all real. Fixed in this document: **one booking per appointment, with `public.slot_holds`** for the slots it occupies (replaces the `part_of` second row and the unique index on `bookings.slot_id`; B1, S1); the booking's `end_time` is the whole session (B2); whole-appointment cancelling, `cancel_booking` refused once started (B3, S4); `accept_long` only on a requested time, `dropped` is final, retries first (B4, S7); a day lock in the lock order (B5); one shared settlement, `private.settle_day`, that also drops waiting times on confirmed bookings (B6); calendar update on a grant (S2); the reason constraints (S3); bell periods in `private.slot_starts` (S5); one "no longer possible" rule (S6); tests (S9). Its questions, answered by Nadim the same day: approval mode **on** by default; longer appointments only in **25-min weeks**; « Refuser » on a confirmed booking declines **only the extra time**; the student gets a short e-mail when 25 becomes 50, and the **reminder states the length**; a 7:45 she opened stays open (already so: `open_day` only fills empty cells).
+- What each review found, and what was done about it: `docs/reviews/`. What was done in each session: `docs/session-log.md`. Why: `docs/decisions.md`. Older versions of this document: git.
+- **The demo URL** serves the build of the `demo-final` commit (Vercel deployment `dpl_FirsoTak…`, 2026-12-03). If it ever shows something else, promote that deployment again in Vercel; never delete it.
+- **To check in Supabase's docs at M4:** what happens when two runs of the scheduled job overlap.
