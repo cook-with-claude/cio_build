@@ -44,8 +44,7 @@ After the pilot sections: hardening (M5) needs the finished app, so it comes las
 
 `[A]` and `[B]` need a Codex checkpoint only when they change a booking rule, sign-in or who can read what. Checkpoint #7 reviews the whole app before the pilot.
 
-## [PROPOSAL] Reviewing and merging each other's work
-_Not decided yet (Nadim asked for an opinion, 2026-12-24)._
+## Reviewing and merging each other's work (Nadim, 2026-12-24)
 - Khaled reviews Nadim's pull requests and Nadim reviews Khaled's. **The reviewer merges**, so nobody merges their own work alone.
 - Reviewing = Claude Code runs the `code-reviewer` agent on the branch, the reviewer opens the app and clicks through the change, CI is green, and no Codex checkpoint is pending.
 - One merge at a time. The next pull request is then updated with `main`, and CI runs again (GitHub already requires it).

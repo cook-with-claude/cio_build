@@ -6,6 +6,7 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 - **After a short foundation, the pilot is built in three sections at the same time:** student screens, counselor screens, jobs and e-mails (Nadim). The six rules that keep them apart are in `docs/sections.md`. Replaces "one step at a time, each waiting for the last merge".
 - **A Codex checkpoint blocks its own section and what needs it, not the whole project** (Nadim). Replaces "don't start the next step" of 2026-12-02. Nothing is merged before its findings are handled, as before.
 - **The night shift builds up to two steps a night,** in two different sections (Nadim). Replaces one step a night, and stopping whenever an earlier pull request was open.
+- **Nadim and Khaled review each other's pull requests, and the reviewer merges** (Nadim). If the other is away, Nadim merges after the same checks. Codex stays at the checkpoints.
 - **Khaled takes the counselor screens; Nadim and the night shift take the other two** (Nadim; to confirm with Khaled).
 
 ## 2026-12-23: Codex checkpoint #4 answers (the closure line and the calendar import)
