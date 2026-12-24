@@ -4,18 +4,15 @@ description: End a work session on the CIO booking app. Updates STATUS, the sess
 disable-model-invocation: true
 ---
 
-End of session. The goal: the next session (yours or Khaled's) starts without anyone re-explaining anything.
+The next session, Nadim's or Khaled's, should start without anyone re-explaining anything.
 
-**Section work that isn't merged yet** (`docs/sections.md`, rule 5): put the report in the pull request's description, skip steps 2 and 4, and leave `docs/STATUS.md` and `docs/session-log.md` alone. In a merge session, copy the merged pull requests' plans and reports into them.
+**Section work not merged yet:** put the report in the pull request's description, and leave `docs/STATUS.md` and `docs/session-log.md` alone (`docs/sections.md`, rule 5). The rest is for a merge session:
 
-1. **What happened:** go through this conversation and `git log` / `git diff` since the session started. List what was built, what was decided (by Nadim, the counselor or the school), what broke, what's left.
-2. **`docs/session-log.md`:** add an entry at the top using the template at the bottom of the file. Short and factual. Name the files touched.
-3. **`docs/decisions.md`:** add only real decisions, with the date and who made them, and what they replace. Your own proposals don't go here.
-4. **`docs/STATUS.md`:** rewrite it so it's true now: milestone, next tasks in order (the first one ready to start), blockers. Keep it to one screen. Update the date.
-5. **`docs/roadmap.md`:** mark milestone progress; add any "remind me later" idea to Parked, with its date and the milestone where it should come back.
-6. **Drift check:** does anything in `CLAUDE.md`, `docs/v1-scope.md` or `docs/rules.md` no longer match what was decided or built? Update them to match what Nadim decided this session. Changes that are only your own idea: list them as [PROPOSAL] in the final summary, without editing or waiting.
-7. **Codex checkpoints:** list any checkpoint reached this session that still has no review in `docs/reviews/`, and put it at the top of STATUS's next tasks.
-8. **Public-repo check:** no real names, emails, school data or secrets in the files changed this session.
-9. **Commit:** commit the docs on the current feature branch (or a `docs/…` branch if on `main`) with one clear message, push, and merge once CI is green.
+1. `docs/session-log.md`: a short entry at the top, from the template at the bottom, with the merged pull requests' reports.
+2. `docs/STATUS.md`: rewrite it so it is true now, on one screen: the milestone, each section's state and next step, any Codex checkpoint still without a review, the blockers. Finished work goes to the log, not here.
+3. `docs/decisions.md`: only what Nadim, the counselor or the school decided, with the date and what it replaces.
+4. `docs/roadmap.md`: milestone progress, and "remind me later" ideas in Parked.
+5. Correct anything in `CLAUDE.md`, `docs/rules.md` or `docs/v1-scope.md` that those decisions made false. Your own ideas are [PROPOSAL]s in the summary.
+6. Check that no real name, e-mail or secret is in the files changed, then commit, push and open the pull request.
 
 Finish with 3 lines for Nadim: what we did, what's next, what we're waiting for.
