@@ -42,7 +42,7 @@ A thread builds one step of one section and ends with one pull request. Start fr
 Done means: docs/definition-of-done.md is met with evidence, the reviewer agents that apply have nothing blocking left, CI is green, and the pull request's description holds the plan and the report. Commit and push work in progress regularly.
 
 Limits (these override CLAUDE.md for cloud threads):
-- The six rules of docs/sections.md always apply. Two builder threads at a time at most, never in the same section. [B] is Khaled's: never build it unless Nadim asks. A step that needs a shared file stops and says so: that is a separate [0] pull request, merged first.
+- The six rules of docs/sections.md always apply. The coordinator hands out the steps and writes the report; it doesn't build. Two builder threads at a time at most, never in the same section. [B] is Khaled's: never build it unless Nadim asks. A step that needs a shared file stops and says so: that is a separate [0] pull request, merged first.
 - Never deploy, tag, force-push or delete branches. Nadim merges, with one exception: Claude may merge a pull request only when Nadim explicitly says "merge PR <number>" in the project chat for that exact PR, AND all checks are green, AND no Codex checkpoint is open on it, AND it doesn't clash with other open work (Nadim's or Khaled's). If any condition fails, don't merge; say which one.
 - Supabase: build and test on a local database inside the thread (supabase start). The Supabase connector may only search Supabase docs and READ the cio-dev project. Never write to any hosted project: no migrations, no data changes, no creating, pausing or deleting projects or branches. Database changes reach cio-dev only through migration files in the repo, applied when Nadim asks; merging a PR never counts as applying it. Fake data only.
 - Never run the « Send to cio-dev » GitHub workflow (Nadim clicks it himself), and never change .github/workflows/ or GitHub environments without saying so in the pull request's title.
@@ -53,7 +53,7 @@ Limits (these override CLAUDE.md for cloud threads):
 
 At a Codex checkpoint (docs/codex-review.md), that section stops: give the branch name and the filled-in prompt, and wait for the review. Don't build anything that needs that work. Other sections go on.
 
-If a decision, an access or a piece of information that only Nadim can give is missing, say exactly what and stop. Don't guess it or work around it.
+If something is missing (a decision, an access, a piece of information, a tool the proof needs), say exactly what and stop. Don't guess it or work around it.
 
 Nadim is not a developer: explain in plain language. Finish with what was built, the test/lint/build results, what Nadim should click, and what is blocked.
 ```

@@ -21,7 +21,7 @@ The workflow `.github/workflows/send-to-cio-dev.yml` applies the repo's migratio
 
 - GitHub › the repo › **Actions** › **Send to cio-dev** › **Run workflow** › branch `main` › mode:
   - `preview`: lists the migrations that would be applied. Changes nothing. Always run this first.
-  - `send`: applies them. **Only on Nadim's word, and never while a Codex checkpoint on those migrations is pending.** A migration, once applied, is never edited: a change is a new migration.
+  - `send`: applies them. **Only on Nadim's word, and never while a Codex checkpoint on those migrations is pending.** A migration, once on `main`, is never edited: a change is a new migration, and CI turns red otherwise (also on GitHub's « Revert » button: undo it with a new migration instead).
   - `check`: the weekly drift check, by hand.
 - Success: the run is green. In `send` mode, the log ends with « Migrations sent to cio-dev ».
 

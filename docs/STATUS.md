@@ -6,7 +6,7 @@ _Last updated: 2026-12-24. What is true now, on one screen; `/wrap-up` rewrites 
 - **Phase 2, building the real V1. Milestone M1, sign-in and data** (`docs/roadmap.md`), almost finished: the database side is on `main` (tables and access rules, time rules, booking and cancelling, sign-in and roles, all the counselor's actions, sudden closures), each part reviewed by Codex. Nothing on screen yet.
 - **The proviseur gave his formal go** on 2026-12-18. Pilot: **second half of January 2027**; the school sets the launch date. Christmas break: 19 Dec → 3 Jan.
 - **The demo is frozen** at https://cio-cpf.vercel.app (`demo-final`). Never delete that deployment in Vercel.
-- **`cio-dev`** (development database, ref `mjouwweswljgunggnnjs`, fake data only) holds everything on `main`. Nobody can sign in there yet: the Google key needs the CPF owner account. Its GitHub token ends around 2027-03-20 (`docs/runbook.md`). If « Keep cio-dev awake » turns red on GitHub, resume the project in the Supabase dashboard.
+- **`cio-dev`** (development database, ref `mjouwweswljgunggnnjs`, fake data only) holds everything on `main`. Nobody can sign in there yet: the Google key needs the CPF owner account. The Supabase token that lets GitHub send migrations to it ends around 2027-03-20 (`docs/runbook.md`, first section). If « Keep cio-dev awake » turns red on GitHub, resume the project in the Supabase dashboard.
 - **Never with real students before the e-mails exist (M4):** cancelling a whole day, and closing the school. Nobody would be told.
 
 ## The sections (`docs/sections.md`)
@@ -21,13 +21,15 @@ _Last updated: 2026-12-24. What is true now, on one screen; `/wrap-up` rewrites 
 ## Open pull requests
 - **PR #60** (what the students' screens read, and their timetable): **waits for Codex checkpoint #4.** Not on `cio-dev`.
 - **PR #48** (docs: readiness proposals before real students): Nadim reads it and says which to keep.
+- **PR #55** (Dependabot, build tools).
 
 ## Next, for Nadim
-1. Run the Codex review of PR #60 (`docs/codex-review.md`).
-2. Confirm with Khaled that he takes the counselor screens.
-3. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
-4. Give the Monday of one Q1 week of 2026-2027, and ask the school whether Q1/Q2 keep alternating through holidays. Only « Compatible » waits for it, and it is optional in the pilot.
-5. Once IT gives access to the owner account: create the Netlify site with it, without publishing (no credits), and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`). Tell IT that resetting the sending mailbox's password stops the app's e-mails.
+1. On claude.ai, for the « CIO build » project: turn the superpowers plugin off, paste the new project instructions and night shift prompt, set the models (`docs/cloud-project.md`). Until then, the night shift runs on the old texts.
+2. Run the Codex review of PR #60 (`docs/codex-review.md`).
+3. Confirm with Khaled that he takes the counselor screens.
+4. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
+5. Give the Monday of one Q1 week of 2026-2027, and ask the school whether Q1/Q2 keep alternating through holidays. Only « Compatible » waits for it, and it is optional in the pilot.
+6. Once IT gives access to the owner account: create the Netlify site with it, without publishing (no credits), and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`). Tell IT that resetting the sending mailbox's password stops the app's e-mails.
 
 ## Not to forget when building
 - **M2:** signed out after 30 days without opening the app, built before any real booking can be read.
@@ -38,6 +40,7 @@ _Last updated: 2026-12-24. What is true now, on one screen; `/wrap-up` rewrites 
 | Question | Who answers | What it blocks |
 |---|---|---|
 | Access to the CPF owner account (who holds the password; address in `CLAUDE.local.md`) | IT | The production database, the Netlify site and so the subdomain, the Google key and so any sign-in |
+| Which counselor addresses are real sign-in accounts, who else can open the shared CIO mailboxes, and 2 or 3 fictitious test accounts | IT | The sign-in tests on `cio-dev`, then the pilot |
 | Will the school pay for Supabase Pro (backups, no pausing)? IT is asking Supabase | Administration / IT | Backups before the launch; the pilot runs on the free plan. Once yes: `docs/supabase-pro-checklist.md` |
 | A simplified version in January: a small group for a week, then the whole lycée? | Administration | The pilot date |
 | Who can open the production dashboard, now that the builders maintain the app after June 2027 (Q8)? | Nadim + school | Nothing before the pilot |

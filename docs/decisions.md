@@ -5,7 +5,7 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 ## 2026-12-24: goals and limits rather than steps
 After reading Anthropic's guides for Claude Opus 5.6 (Nadim):
 - **Instructions for Claude give the goal, the limits and the proof expected,** and list steps only where the order matters. The night shift's texts are rewritten that way (`docs/cloud-project.md`).
-- **The superpowers plugin is off for this project,** on Nadim's PC and in the cloud. It forbids building before a design is approved; here, Claude writes the plan in the pull request, then goes.
+- **The superpowers plugin is off for this project,** on Nadim's PC and in the cloud (there, Nadim turns it off himself: `docs/STATUS.md`). It forbids building before a design is approved; here, Claude writes the plan in the pull request, then goes.
 - **A migration already on `main` is locked by a program,** no longer only by a written rule (`scripts/merged-migrations.mjs`, before Claude's edits and in CI).
 
 ## 2026-12-24: shorter instructions for Claude
