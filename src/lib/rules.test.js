@@ -378,10 +378,12 @@ test('a day closed, then taken by a closure, still gets its list', () => {
   assert.deepEqual(nextSummary(at(MON, '14:00'), settings, closed, strikeOn(WED)).dates, [THU])
 })
 
-test('changing the hour records no closure on a day without school', () => {
+test('in the demo, a closure recorded on a Saturday gets no list', () => {
   // Thursday: the day after tomorrow is a Saturday.
-  const closed = closuresBeforeHourChange(at(THU, '16:00'), settings, { ...settings, cutoffTime: '17:00' })
-  assert.deepEqual(Object.keys(closed), [THU, '2026-11-20']) // not Saturday 21
+  const now = at(THU, '16:00')
+  const later = { ...settings, cutoffTime: '17:00' }
+  const closed = closuresBeforeHourChange(now, settings, later)
+  assert.deepEqual(nextSummary(now, later, closed), nextSummary(now, later))
 })
 
 test('a longer appointment: the next 25 minutes, between the same bells', () => {

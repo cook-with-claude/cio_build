@@ -252,7 +252,7 @@ test('a student booking the cell meanwhile counts as a change; another cell does
   assert.equal(elsewhere.fake.named('setCell').length, 2)
 })
 
-for (const [action, method] of [['openDay', 'openDay'], ['closeDay', 'closeDay'], ['cancelDay', 'cancelDay']]) {
+for (const [action, method] of [['openDay', 'openDay'], ['closeDay', 'closeDay']]) {
   test(`${action}: sent again with the same id only while the day looks the same`, async () => {
     const db = { slots: [slot('s1', WED, '08:40', '09:05')], bookings: [booking('b1', WED, '10:05', '10:30')] }
     const same = await start(db)
@@ -323,6 +323,7 @@ test('an answer, a cancellation, a copy, its undo and a meeting are sent again a
     ['answer', (a) => a.acceptRequest('b1')],
     ['answer', (a) => a.acceptLongRequest('b1')],
     ['cancel', (a) => a.counselorCancel('b1', true)],
+    ['cancelDay', (a) => a.cancelDay(WED)],
     ['copyWeek', (a) => a.copyPreviousWeek('2027-01-18')],
     ['undoCopy', (a) => a.undoCopy('batch')],
     ['addMeeting', (a) => a.addMeeting({ date: WED, start: '08:40', name: null, topic: null })],

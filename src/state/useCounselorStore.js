@@ -96,7 +96,13 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
     },
     openDay: (date) => dayAction('openDay', date, api.openDay),
     closeDay: (date) => dayAction('closeDay', date, api.closeDay),
-    cancelDay: (date) => dayAction('cancelDay', date, api.cancelDay),
+    // Always sent again as it was: a student cancelling meanwhile changes the
+    // day too, and must not make a lost cancellation look done. The server
+    // ignores the second one if the first arrived.
+    cancelDay(date) {
+      const id = newId()
+      return engine.run(`cancelDay:${date}`, () => api.cancelDay(date, id))
+    },
 
     // -> { batchId, count }: the server's count, and the id to undo it with.
     copyPreviousWeek(weekStart) {

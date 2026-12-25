@@ -170,6 +170,7 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
           initial={state.timetable?.days}
           anchor={state.timetable?.anchor}
           today={now.date}
+          daysOff={state.daysOff}
           onSave={actions.setTimetable}
           onClose={() => setTimetableMode(null)}
         />
