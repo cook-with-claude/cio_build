@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(121);
+select plan(123);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -496,7 +496,7 @@ reset role;
 -- (The expected days come from the table, not from the function's own answer:
 -- Codex #4 S5.)
 create temporary table year_off as
-  select coalesce(string_agg(o.day || ' ' || o.label, ', ' order by o.day), 'none') as list, count(*)::int as n
+  select coalesce(string_agg(to_char(o.day, 'YYYY-MM-DD') || ' ' || o.label, ', ' order by o.day), 'none') as list, count(*)::int as n
     from private.days_off o where o.day between '2026-09-14' and '2027-06-30' and extract(isodow from o.day) < 6;
 grant select on year_off to authenticated;
 set local role authenticated;
@@ -587,6 +587,10 @@ select pg_temp.at('2027-01-19 09:01');
 select is(pg_temp.remove(106), 'done', 'a minute later, once more');
 reset role;
 select is(pg_temp.taps('b2') || ' / ' || (pg_temp.taps('09') like '101 save'), '105 delete, 106 delete / true', 'the older ids are gone, B''s only');
+set local role authenticated;
+select is((select string_agg(distinct pg_temp.remove(n), ',') from generate_series(201, 260) n), 'done', '60 taps in a row are all accepted');
+reset role;
+select is((select count(*)::int from private.timetable_requests where student_id = '00000000-0000-4000-8000-0000000000b2'), 50, 'but only 50 ids are kept');
 set local role authenticated;
 select pg_temp.at('2027-01-12 09:00');
 

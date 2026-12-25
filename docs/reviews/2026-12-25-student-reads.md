@@ -241,3 +241,7 @@ B2 was replayed on a local database before the fix: a save sent again brought ba
 | **S6** | Added to « To do at M2 », 8.4 |
 | **Q1** | Kept; the exception is now written in 4.1 too |
 | **Q2** | Kept as it is until Nadim says otherwise |
+
+**For Nadim, about B2:** the server now keeps, for each tap on « Enregistrer » or « Supprimer » (timetable), a random id, which of the two, and when. Nothing of the timetable, never shown to anyone, 50 at most per student, 7 days (until the student's next tap or the year-end deletion). Rule 2 doesn't name it, so he should know.
+
+Reviewed after the fixes by `code-reviewer` and `security-privacy-auditor`: nothing blocking. The limit of 50 and the year-end line (architecture 9) come from them.

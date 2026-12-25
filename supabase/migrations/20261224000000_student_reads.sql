@@ -68,6 +68,8 @@ $$;
 -- « volatile », so that the bookings are read after the clock: the other way round,
 -- a request she refuses just before the cutoff could be read as still waiting,
 -- then shown as accepted by a clock already past it.
+-- Without the settings row (never deleted by the app) every day counts as closed,
+-- as everywhere: the appointments are listed, a waiting request as accepted.
 -- Errors: not_signed_in, no_profile, not_school_account, not_a_student.
 create function public.my_bookings()
 returns jsonb
@@ -231,8 +233,9 @@ $$;
 -- What the server can't see: a tap lost on its way here, whose retry comes after a
 -- newer one, looks like a new tap. So after a network error the app reloads the
 -- timetable before sending again (M2, architecture 7.5).
--- Nothing about the timetable is in it, and a student's ids go after 7 days (at
--- their next tap) or with their account.
+-- Nothing about the timetable is in it. A student's ids go after 7 days, at their
+-- next tap, or at the year-end deletion (M4), or with their account. At most 50
+-- are kept, the newest, so a script can't fill the table (audit, 2026-12-25).
 create table private.timetable_requests (
   student_id uuid not null references public.profiles (id) on delete cascade,
   request_id uuid not null,
@@ -244,8 +247,9 @@ alter table private.timetable_requests enable row level security;
 revoke all on private.timetable_requests from public, anon, authenticated, service_role;
 
 -- True the first time the caller's tap arrives, false for a retry. An id already
--- used for the other action is a bug in the app: bad_request, never a success for
--- an action that wasn't done. Called with the caller's profile locked.
+-- used for the other action is a bug in the app: bad_request. The same id with
+-- another grid can't be seen (the grid isn't kept): it counts as a retry, so the
+-- app needs a new id for each tap. Called with the caller's profile locked.
 create function private.is_new_timetable_request(request uuid, asked text, at_moment timestamptz)
 returns boolean
 language plpgsql
@@ -265,7 +269,11 @@ begin
     return false;
   end if;
   delete from private.timetable_requests r
-   where r.student_id = auth.uid() and r.created_at < at_moment - interval '7 days';
+   where r.student_id = auth.uid()
+     and (r.created_at < at_moment - interval '7 days'
+          or r.request_id not in (select n.request_id from private.timetable_requests n
+                                   where n.student_id = auth.uid()
+                                   order by n.created_at desc limit 49));
   insert into private.timetable_requests (student_id, request_id, action, created_at)
   values (auth.uid(), request, asked, at_moment);
   return true;
