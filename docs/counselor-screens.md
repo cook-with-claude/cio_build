@@ -16,7 +16,7 @@ These are not `[B]`'s own files, so they come first, in their own pull requests.
 
 **B. `list_days_off(p_from, p_to)`: done.** Holidays and closures, by name. On `main` since PR #60 (2026-12-25), but not on `cio-dev` yet: it is sent there when Nadim asks.
 
-**C. Shared files to change (`[0]`, `docs/sections.md` rule 6):**
+**C. Shared files to change (`[0]`, `docs/sections.md` rule 6).** _PR #73 (foundation step 3) does what the live app needs here, and builds `src/lib/api.js`, the error sentences and her store (section 5). The demo keeps its old rules until M3. Line numbers below are from before it._
 
 | File | Change | Why |
 |---|---|---|
@@ -277,7 +277,7 @@ Checked in the SQL and the screens on 2026-12-25. **1 and 2 must be built. 3 to 
 
 **Small known glitch:** a request she refuses in the last instant before the cutoff could show as accepted until the next reload (PR #60's notes on `counselor_bookings`). Nothing wrong is stored.
 
-**Not checked:** a real call from a browser (`api.js` doesn't exist and nobody can sign in yet), and the look of anything new.
+**Not checked:** a real call from a browser (nobody can sign in yet), and the look of anything new.
 
 ## 8. Questions for Nadim
 1. Is the longer appointment in the pilot (6)?

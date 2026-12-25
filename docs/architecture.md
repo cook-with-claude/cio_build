@@ -771,11 +771,11 @@ Nothing secret in the repo. `.env.example` lists names only.
 
 ## 13. Replacing the demo store without changing the screens
 
-Today `App.jsx` calls `useDemoStore()` → `[state, actions]` and passes both to one side: `StudentSide.jsx` or `CounselorSide.jsx` (split on 2026-12-25, PR #69). The screens read `state` and call `actions`. The pure helpers sit in `src/state/selectors.js`, the rules in `src/lib/`.
+Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read `state` and call `actions`. The pure helpers sit in `useDemoStore.js`, the rules in `src/lib/`.
 
-1. **The pure helpers: built (2026-12-25, PR #65).** They moved (`activeBookingForSlot`, `slotsInCell`, `upcomingBookingFor`, `upcomingAppointments`, `cutoffSummary`, `copiableSlots`, `dayHasEmptyCell`, `dayHasFreeOpenSlot`) to `src/state/selectors.js`. The demo store re-exports them, so its tests keep passing. Two real changes:
-   - students are read from `state.students` instead of `mockData`, so `studentById(id)` became `studentById(state, id)`;
-   - the lists (`cutoffSummary`, `upcomingAppointments`) use the booking's own time copy instead of looking up its slot. Otherwise an auto-accepted booking whose slot she later closes would drop out of the list.
+1. **Move the pure helpers** (`activeBookingForSlot`, `slotsInCell`, `upcomingBookingFor`, `upcomingAppointments`, `cutoffSummary`, `copiableSlots`, `dayHasEmptyCell`, `dayHasFreeOpenSlot`) into `src/state/selectors.js`. The demo store re-exports them, so its tests keep passing. Two real changes:
+   - students are read from `state.students` instead of `mockData`, so `studentById(id)` becomes `studentById(state, id)` (4 screen files call it);
+   - the lists (`cutoffSummary`, `upcomingAppointments`) use the booking's own time copy instead of looking up its slot. Otherwise an auto-accepted booking whose slot she later closes drops out of the list.
 
    `availability.js` imports these helpers from the new file.
 2. **Add `src/lib/api.js`:** the only file that talks to Supabase (sign-in and sign-out, loading, the action calls, error code → French sentence).
