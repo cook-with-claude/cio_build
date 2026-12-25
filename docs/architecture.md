@@ -6,7 +6,7 @@ _Approved by Nadim (2026-12-04) and reviewed by Codex at each step (`docs/review
 |---|---|
 | Tables and access rules (5, 6), time rules (7.3), booking and cancelling (7.3b), sign-in and roles (4), her actions (8.1, 8.2), closures (8.3) | on `main` and on `cio-dev` |
 | The students' reads and their timetable (6) | PR #60 |
-| Timed job (9), e-mails (10), Google Calendar (11), screens on real data (13), production (12) | to build |
+| Timed job (9), e-mails (10), Google Calendar (11), screens on real data (13; 13.1 is built), production (12) | to build |
 
 ## 0. In plain words
 
@@ -128,7 +128,7 @@ Two schemas: **`public`** (reachable through the API, row-level security on ever
 - The commit-time hold check locks the slots it reads (`for share`), so protecting a slot and booking it at the same moment can't both succeed.
 - `service_role` has no right on the `public` tables: server work uses the direct connection (section 6).
 - The runbook writes `private.config` before any counselor account can be linked: her addresses, and her notification address, must be on `allowed_domain`.
-- **Not built:** the outbox and job tables, the maintainers' and sender addresses in `private.config` (M4); `busy_blocks`, `calendar_cleanup` and `calendar_event_id` (M4b).
+- **Not built:** `private.outbox`, `private.lists_sent`, `private.year_end_runs`, `private.job_state`, and the maintainers' and sender addresses in `private.config` (M4); `private.busy_blocks`, `private.calendar_cleanup` and `bookings.calendar_event_id` (M4b).
 
 ```sql
 -- One row per signed-in CPF user.
@@ -314,7 +314,7 @@ public.timetables (
 
 `list_bookable_slots` has to see other students' bookings (to leave taken slots out), so it runs with the owner's rights and returns only those four columns. `counselor_bookings()` and `counselor_slots()` do the same for her (8.1). Every other read goes through row-level security, so the browser never puts a student id or address in a URL: the database already knows who is asking.
 
-**Bookings are never read straight from the table (Nadim, 2026-12-08, Khaled's review item 3).** `my_bookings()` (student) and `counselor_bookings()` (her) return bookings with their **effective** status, `private.effective_status()` (7.2), so a pending request on a day past its cutoff already reads as **confirmed, with `auto_accepted` shown as true and a requested longer time as `dropped`** (her « Liste définitive » card marks those, `useDemoStore.js` `cutoffSummary` changes with it; 2026-12-18), even if the tick hasn't written it yet (the database was paused, the tick is late). The browser roles get no direct select on `bookings`. Both functions run with the owner's rights, like `list_bookable_slots`, and filter themselves: `my_bookings()` by `student_id = auth.uid()`, `counselor_bookings()` only after `is_counselor()`. `counselor_bookings()` also returns her in-person meetings (`source`, `in_person_name`; no class, no account); `my_bookings()` never can, since they have no `student_id`. The row-level security policies on `bookings` stay as a second lock. Tested with the tick stopped, and student A must get none of B's rows.
+**Bookings are never read straight from the table (Nadim, 2026-12-08, Khaled's review item 3).** `my_bookings()` (student) and `counselor_bookings()` (her) return bookings with their **effective** status, `private.effective_status()` (7.2), so a pending request on a day past its cutoff already reads as **confirmed, with `auto_accepted` shown as true and a requested longer time as `dropped`** (her « Liste définitive » card marks those, `cutoffSummary` in `src/state/selectors.js` changes with it; 2026-12-18), even if the tick hasn't written it yet (the database was paused, the tick is late). The browser roles get no direct select on `bookings`. Both functions run with the owner's rights, like `list_bookable_slots`, and filter themselves: `my_bookings()` by `student_id = auth.uid()`, `counselor_bookings()` only after `is_counselor()`. `counselor_bookings()` also returns her in-person meetings (`source`, `in_person_name`; no class, no account); `my_bookings()` never can, since they have no `student_id`. The row-level security policies on `bookings` stay as a second lock. Tested with the tick stopped, and student A must get none of B's rows.
 
 **Writes:** none directly. The tables grant no insert, update or delete to browser roles. Every change goes through one of these functions (`security definer`, `set search_path = ''`, callable only by signed-in users, revoked from `public` and `anon`):
 
@@ -387,8 +387,8 @@ private.same_week_closed(d date, now_local timestamp, cutoff time) :=
      private.week_start(d) = private.week_start(now_local::date)
  and now_local::time >= cutoff          -- her « Heure limite », 13:35 by default (decided 2026-12-03, hour 2026-12-18)
 
-private.within_horizon(d date, today date, weeks int) :=
-     d <= today + 7 * weeks             -- weeks = 2: today + 14 days (confirmed 2026-12-03)
+private.within_horizon(d date, now_local timestamp, weeks int) :=
+     d <= now_local::date + 7 * weeks   -- weeks = 2: today + 14 days (confirmed 2026-12-03)
 ```
 
 - **Changing the cutoff hour never reopens a day or moves a list that was due** (Codex #1). Example: Saturday's 15:00 tick is late, and at 15:01 she changes the hour to 18:00. Without care, Monday would reopen and its list would move to 18:05. So `update_settings` and the tick both lock the settings row, and in the same transaction as the new hour, `update_settings` records in `days_closed` every day whose deadline **under the old hour** has passed (it saves the old hour first, then runs `private.settle_day` for each with its closing time, the same step the tick runs, section 9). Each recorded day keeps the time its list is due, and the list follows that recorded time, not the current setting. Tested both ways round, with a late tick.
@@ -543,7 +543,7 @@ Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function w
 - **Closures are numbered** (`private.closures`: number, day, chosen name; Codex #4 B2). A day can have several; `days_off` keeps one row per date. `private.reopen_closure(number)` calls one off: a day stays closed while another closure covers it, a holiday becomes a holiday again, a day gone by is left alone. Appointments don't come back.
 - **A closure takes over a holiday on the same date** (security audit): otherwise, if the holiday moves later, the import would reopen a day the school is closed. The holiday's name is kept aside (`days_off.holiday`, kept up to date by the import). The name shown is worked out in one place, `private.closure_label`: the last one chosen, else the holiday's, else « Fermeture exceptionnelle » (Codex #4 S4). A name is chosen from a fixed list, `private.is_closure_name`: « Fermeture exceptionnelle », « Grève », « Intempéries » (Codex #4 Q3; Nadim, 2026-12-23).
 - **Weekends are never closed,** even inside a break: they can't be school days (Codex #4 Q1).
-- **The day is emptied first, then becomes a day off** (9 said the reverse): past its cutoff it is recorded in `days_closed` while it still is a school day, so her list is due whether or not the timed job had already seen the day.
+- **The day is emptied first, then becomes a day off:** past its cutoff it is recorded in `days_closed` while it still is a school day, so her list is due whether or not the timed job had already seen the day.
 - **`cancelled_by = 'school'`** (new value): the counselor didn't cancel, and the student's screen must not say she did (rule 7). **To do at M2 and M4:** its own sentence on the student's screen and in the e-mail.
 - **She still reads the meetings in person the school cancelled** (`counselor_bookings`, status `cancelled`; Codex #4 B5): only she can tell those students. **To do at M3:** show them as cancelled.
 - **The calendar import is one statement**, all or nothing, alone (settings lock). **It first settles the days already closed, under the old calendar** (`private.settle_before_import`; Codex #4 B1, B3): otherwise a day taken out of the year by mistake, then put back, could reopen after its cutoff, and a holiday of a year just loaded would get a list. **It reads the clock once,** after taking the locks of the days that may be closing, and uses that moment to the end: a cutoff can't pass between two of its steps (second pass, B1). New days off go through `private.add_holiday(day, label, year, moment)`; one already gone by is only written down.
@@ -579,9 +579,9 @@ Steps. Each day's work is **one transaction**, so a later step never runs for a 
 6. **Calendar (M4b only):** call the Edge Function `calendar-sync`, the same way as step 4. It (a) writes the booking events waiting in the outbox (create, delete; section 11), (b) refreshes her busy times, and (c) when `private.calendar_cleanup` has rows, deletes those events. Edge Functions only run when something calls them, and the tick is the only caller, so this step is what makes the every-minute sync happen (Khaled's review item 5). **Only one sync at a time** (Codex 2026-12-08): a run takes a lease in `job_state` and a second one skips; each busy-time result carries the moment its question was sent, and an older result never replaces a newer one, so a slow 10:00 answer can't reopen a slot the 10:01 answer closed. Both calendars' busy times are replaced together in one transaction, only when both answered (otherwise the last good ones stay and the 30-minute alert of Q13 applies), and "last success" moves only when that transaction commits. Not built before M4b.
 
 **Closures and holidays added after bookings (Q12, and sudden closures: Nadim, 2026-12-08, Khaled's review item 2; made safe by Codex, 2026-12-08).** `private.close_days` (a closure) and `private.add_holiday` (the generated migration) each run the same steps as her `cancel_day` (section 8: exclusive settings lock, settle expired requests, cancel the bookings whose session hasn't started with a kind e-mail each and their queued reminders removed, remove free slots), then add the day to `private.days_off` with its label and source (`closure` or `calendar`). **Built: 8.3** (this section first called both `private.cancel_day`).
-- **Run twice, it does nothing the second time:** one row per date in `days_off`; if the day is already there, there's nothing left to cancel and nothing is sent.
+- **Never twice:** a closure line run again is refused (`preview_changed`, 8.3). A new closure on a day already closed (one row per date in `days_off`) has nothing left to cancel, and nothing is sent.
 - **One line to her only if it changed something** (bookings cancelled, or a list she already got is now out of date). A holiday added by a calendar update on a day with no bookings sends her nothing.
-- **For a sudden closure** (security, a strike), announced the evening before: **one runbook SQL line**, no code change, no migration, no publish. Anyone with the runbook and dashboard access (IT, after June 2027) can run it.
+- **For a sudden closure** (security, a strike), announced the evening before: **two runbook SQL lines, look then close** (8.3), no code change, no migration, no publish. Anyone with the runbook and dashboard access (IT, after June 2027) can run them.
 - **For a calendar change** (a lunar holiday moves): the generated migration from `schoolCalendar.js` calls the same function for each new day off, so bookings already on it are cancelled the same way. The generator never removes `closure` rows.
 - **Both screens learn about days off from the server, not from `schoolCalendar.js`** (Codex 2026-12-08): `list_days_off(from, to)` gives each day off with its label, and the student's and the counselor's week views use it to show the day's name (« Fermeture exceptionnelle », or the holiday's name) instead of slots. Otherwise her grid would offer to open a closed day that the server then refuses. The look doesn't change: today the same views get holidays from the bundled file.
 
@@ -678,7 +678,7 @@ Her e-mails go to **one** address, `counselor_notify_email` (4.3), not to every 
 | Development (cloud) | Supabase Free project | Vercel pull-request previews (decided 2026-12-03) | fake | trying features; what Nadim and Khaled click |
 | Production | Supabase project in Frankfurt (decided, IT, 2026-12-17); **waits for the CPF owner account** | Netlify site on the CPF subdomain | real | pilot and launch |
 
-- **Migrations** live in `supabase/migrations/` and go through the Supabase CLI. CI builds a fresh database from them on every push. They are applied to development or production with `supabase db push --remote` only on Nadim's order (CLAUDE.md), never by hand in a dashboard. Auth settings live in `supabase/config.jsonc`.
+- **Migrations** live in `supabase/migrations/` and go through the Supabase CLI. CI builds a fresh database from them on every push. They reach `cio-dev` with the « Send to cio-dev » button (`docs/runbook.md`), from `main` only; production gets its own procedure (M5). Only on Nadim's order (CLAUDE.md), never by hand in a dashboard. Auth settings live in `supabase/config.jsonc`.
 
 **Where each secret lives:**
 
@@ -740,11 +740,11 @@ Nothing secret in the repo. `.env.example` lists names only.
 
 ## 13. Replacing the demo store without changing the screens
 
-Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read `state` and call `actions`. The pure helpers sit in `useDemoStore.js`, the rules in `src/lib/`.
+Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read `state` and call `actions`. The pure helpers sit in `src/state/selectors.js`, the rules in `src/lib/`.
 
-1. **Move the pure helpers** (`activeBookingForSlot`, `slotsInCell`, `upcomingBookingFor`, `upcomingAppointments`, `cutoffSummary`, `copiableSlots`, `dayHasEmptyCell`, `dayHasFreeOpenSlot`) into `src/state/selectors.js`. The demo store re-exports them, so its tests keep passing. Two real changes:
-   - students are read from `state.students` instead of `mockData`, so `studentById(id)` becomes `studentById(state, id)` (4 screen files call it);
-   - the lists (`cutoffSummary`, `upcomingAppointments`) use the booking's own time copy instead of looking up its slot. Otherwise an auto-accepted booking whose slot she later closes drops out of the list.
+1. **The pure helpers: built (2026-12-25, PR #65).** They moved (`activeBookingForSlot`, `slotsInCell`, `upcomingBookingFor`, `upcomingAppointments`, `cutoffSummary`, `copiableSlots`, `dayHasEmptyCell`, `dayHasFreeOpenSlot`) to `src/state/selectors.js`. The demo store re-exports them, so its tests keep passing. Two real changes:
+   - students are read from `state.students` instead of `mockData`, so `studentById(id)` became `studentById(state, id)`;
+   - the lists (`cutoffSummary`, `upcomingAppointments`) use the booking's own time copy instead of looking up its slot. Otherwise an auto-accepted booking whose slot she later closes would drop out of the list.
 
    `availability.js` imports these helpers from the new file.
 2. **Add `src/lib/api.js`:** the only file that talks to Supabase (sign-in and sign-out, loading, the action calls, error code → French sentence).
@@ -780,7 +780,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 - **Reference data in sync:** calendar, topics and bell grid are generated from the JS files into a migration, and a database test checks they match. Two lists generated from the same file can share the same mistake, so hand-written SQL tests check the grid too.
 - **Built parts:** their tests are in `supabase/tests/database/`, one file per part. The scenarios came from the reviews (`docs/reviews/`; R8 to R13 are Khaled's).
 
-**Still to write, each with the part it proves:**
+**Still to write, each with the part it proves** (more are asked for where their part is described: 4.1, 5 for `auth.flow_state`, 7.5, 8.1, 8.3 and 9):
 - **Students' reads: written in PR #60** (`45_student_reads`); when it merges, remove this line and check that the slot after a longer request still shows. With the tick stopped, a request past its cutoff reads as confirmed (`auto_accepted`, longer time `dropped`); student A gets none of B's rows, nor any meeting given in person; a time taken in person never appears in `list_bookable_slots`, while the slot after a longer request still does; a closure day shows its label.
 - **Student and counselor screens (M2, M3):** success is shown only once the server accepts; both week views show a closure made by the runbook with the bundled calendar unchanged; her list card, with the tick stopped, shows the expired request as accepted automatically.
 - **Her actions (built, race missing):** 50 minutes given while her other device protects or closes the next slot, both orders → never a closed or protected time under an appointment.
@@ -856,7 +856,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 13. **Sign-in failing inside apps' built-in browsers** (Instagram, possibly Pronote and Moodle) → the « open in your browser » screen (4.1), tested from each app at the pilot.
 14. **Node.js 22 reaches end of life on 30 April 2027** → the build is pinned to Node 24 everywhere (`.nvmrc` for CI and Netlify, `engines` in `package.json` for Vercel; 2026-12-05).
 15. **The Gmail option's sending link breaks when the mailbox's password changes** (Khaled's review, 2026-12-08; per Google's OAuth docs, to verify at M4): a refresh token with Gmail permissions is revoked on a password change, so if IT resets the sending mailbox's password, every e-mail stops until someone reconnects it. → The alarm catches it (`failed` outbox rows); the runbook says how to reconnect; IT is told that resetting that password stops the app's e-mails.
-16. **The development project sits in Nadim's personal Supabase org** → on the M8 handover list (`docs/roadmap.md`); Khaled gets an invite.
+16. **The development project sits in Nadim's personal Supabase org** → on the M8 handover list (`docs/roadmap.md`); Khaled is invited to it (done, 2026-12-20).
 
 ---
 

@@ -19,7 +19,7 @@ npm run dev
 Then open http://localhost:5173. Tests: `npm test`. Lint: `npm run lint`. Production build: `npm run build`.
 
 ## Privacy
-The users are minors. The app stores only the minimum (name, class, level, school e-mail, bookings and their topic), never session notes, and deletes bookings at the end of the school year. The full rules are in `docs/rules.md`.
+The users are minors. The app stores only the minimum listed in `docs/rules.md` (rule 2), never session notes, and deletes bookings after the end of the school year.
 
 This repository is public: it contains no secrets and no real student or staff data. To report a problem, see `SECURITY.md`.
 

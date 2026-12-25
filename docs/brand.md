@@ -1,6 +1,6 @@
 # Brand: Rendez-vous d’orientation (CPF)
 
-_Last updated: 2026-12-02. Text copy of the project's brand guidelines (13-brand-guidelines in the Claude project; visual reference: the design system « Rendez-vous d’orientation — CPF »). **The app's code (`src/index.css`) is the source of truth for colours and fonts:** if you change a token there, tell Nadim so the guidelines and the design system get updated too._
+_Last updated: 2026-12-25. Text copy of the project's brand guidelines (13-brand-guidelines in the Claude project; visual reference: the design system « Rendez-vous d’orientation — CPF »). **The app's code (`src/index.css`) is the source of truth for colours and fonts:** if you change a token there, tell Nadim so the guidelines and the design system get updated too._
 
 ## When to use this file
 - **App UI:** rule 8 still wins: match `demo-final` exactly. This file explains the system behind it; never add a colour or font that isn't in `src/index.css` without Nadim's OK.
@@ -24,5 +24,5 @@ BRAND — Rendez-vous d’orientation (CPF). Follow strictly.
 - **Contrast:** white text only on #1767b1, #198451, #c2461b; never text in #f26535; dark text only on #fada3f.
 - **E-mails the app sends:** light background, Geist with Inter/system fallback, the band once at the top, « vous », signed « La conseillère d'orientation », no emoji, no images of people.
 - **Logo:** the app mark only (`src/components/Logo.jsx`, `public/favicon.svg`); a redesign is planned before launch. **No CPF crest** until the administration approves.
-- **App name:** none beyond « Rendez-vous d’orientation » until Nadim decides.
+- **App name:** « RDV au CIO » (the counselor, approved by Nadim, 2026-12-18; not on screen yet).
 - **Imagery:** real app screenshots on fake data. No students' faces, voices or names.
