@@ -106,7 +106,7 @@ test('50 minutes: `slotIds` holds every slot of that date inside the booking’s
   assert.equal(upcomingAppointments(state, MON).length, 1)
 })
 
-test('50 minutes: the second slot is not shown as free', { todo: 'needs task 3' }, () => {
+test('50 minutes: the second slot is not shown as free', () => {
   const state = counselorState(raw({
     slots: [slot('first', FRI, '11:00', '11:25'), slot('second', FRI, '11:25', '11:50')],
     bookings: [answer('b1', FRI, '11:00', '11:50', { slot_id: 'first', long_status: 'granted' })],
@@ -207,7 +207,7 @@ test('a request unanswered at the cutoff is on the list as confirmed, at its nor
   assert.ok(!days[0].declined?.length)
 })
 
-test('the live list has no « declined » part at all', { todo: 'needs task 3' }, () => {
+test('the live list has no « declined » part at all', () => {
   const { days } = cutoffSummary(counselorState(raw()), { date: MON, time: '14:00' })
   assert.equal(days[0].declined, undefined)
 })
@@ -236,7 +236,7 @@ test('« Ouvrir toute la journée » leaves 7:45 protected on the server, and th
   ])
 })
 
-test('nothing is copied onto a day the server says is off', { todo: 'needs task 3' }, () => {
+test('nothing is copied onto a day the server says is off', () => {
   const state = counselorState(raw({
     slots: [slot('s1', WED, '08:40', '09:05')],
     daysOff: { from: MON, to: '2027-01-29', list: [{ date: '2027-01-20', label: 'Grève' }] },

@@ -322,25 +322,25 @@ test('a same-week day with nothing free tomorrow reads like any empty day', () =
   assert.equal(studentDayNote(state, ME, afternoon, THU), 'none-available')
 })
 
-test('a same-week day with a time free tomorrow says so', { todo: 'needs task 3' }, () => {
+test('a same-week day with a time free tomorrow says so', () => {
   const state = studentState(raw({ dayList: days({ [THU]: day(THU, 'same_week', null, true) }) }), afternoon)
   assert.equal(studentDayNote(state, ME, afternoon, THU), 'same-week')
 })
 
-test('a strike day, absent from the bundled calendar, is a day off called « Grève »', { todo: 'needs task 3' }, () => {
+test('a strike day, absent from the bundled calendar, is a day off called « Grève »', () => {
   const state = studentState(raw({ dayList: days({ [THU]: day(THU, 'holiday', 'Grève') }) }), morning)
   assert.equal(dates.dayOffLabelWith(THU, state.daysOff), 'Grève')
   assert.equal(dayBookingBlock(THU, morning, state.settings, state.closedDays, state.daysOff), 'not-school-day')
 })
 
-test('both halves of 50 minutes read as theirs', { todo: 'needs task 3' }, () => {
+test('both halves of 50 minutes read as theirs', () => {
   const state = studentState(long(), morning)
   assert.equal(studentCell(state, ME, morning, THU, '10:05').status, 'mine-confirmed')
   assert.equal(studentCell(state, ME, morning, THU, '10:30').status, 'mine-confirmed')
   assert.equal(nextAvailableSlot(state, morning).id, 's3')
 })
 
-test('an appointment whose time is not in the list still has its card', { todo: 'needs task 3' }, () => {
+test('an appointment whose time is not in the list still has its card', () => {
   const state = studentState(raw({ bookings: [row('b1', THU, '10:05', '10:30')] }), morning)
   assert.equal(upcomingBookingFor(state, ME, morning).booking.id, 'b1')
 })
@@ -351,7 +351,7 @@ test('after she moved the hour later, cancelling on a closed day still asks for 
   assert.equal(cancellationKind(state.bookings[0], afternoon, state.settings), 'free') // without the record
 })
 
-test('a saved timetable without a Q1/Q2 week marks nothing and breaks nothing', { todo: 'needs task 3' }, () => {
+test('a saved timetable without a Q1/Q2 week marks nothing and breaks nothing', () => {
   const state = studentState(raw({ slots: [time('s1', WED, '09:05', '09:30')], timetable: saved('2026-2027') }), morning)
   assert.equal(slotFitsStudent(state, state.slots[0]), undefined)
   assert.equal(studentCell(state, ME, morning, WED, '09:05').status, 'available')
