@@ -48,6 +48,8 @@ export const LONG_REASONS = [
 export const OTHER_TOPIC = 'autre'
 export const OTHER_TOPIC_MAX_LENGTH = 25
 
+export const BAD_TEXT_MESSAGE = 'Ce texte contient un caractère non accepté.'
+
 // Why this choice can't be booked by a student of `level`, as a French
 // message for the student, or null.
 export function topicError(topic, otherText, level) {
@@ -57,7 +59,7 @@ export function topicError(topic, otherText, level) {
   const text = trimText(otherText)
   if (!text) return 'Précisez le sujet en quelques mots.'
   if (charCount(text) > OTHER_TOPIC_MAX_LENGTH) return `${OTHER_TOPIC_MAX_LENGTH} caractères maximum.`
-  if (!isCleanText(text, OTHER_TOPIC_MAX_LENGTH)) return 'Ce texte contient un caractère non accepté.'
+  if (!isCleanText(text, OTHER_TOPIC_MAX_LENGTH)) return BAD_TEXT_MESSAGE
   return null
 }
 
