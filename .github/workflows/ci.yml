@@ -21,7 +21,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # A migration already on main is never edited, renamed or deleted.
+      # A migration already on main is never edited, renamed or deleted
+      # (one exception, written in the script: TAKEN_OUT).
       - run: node scripts/merged-migrations.mjs
       - run: npm ci
       - run: npm test

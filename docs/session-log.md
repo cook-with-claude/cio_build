@@ -4,6 +4,48 @@
 
 ---
 
+## 2026-12-25 · Session 43: Khaled's review of PR #63 handled
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** answer Khaled's reviews of the night, and get PR #67 and PR #60 ready.
+
+**Done**
+- **PR #66 merged** (session 42's notes).
+- **PR #63:** the lock on merged migrations has one exception, a short list of wrong calendar files never sent anywhere (`TAKEN_OUT`). The runbook, the database rule and `AGENTS.md` say the same thing. The hook also recognises a path typed with other capitals on Windows. `docs/STATUS.md` brought up to date with `main`.
+
+**Decisions** (also in `docs/decisions.md`)
+- The exception above, and « Liste définitive » keeps a request declined at the cutoff after its slot is closed (PR #65).
+
+**Known issues / notes**
+- Khaled now has Codex: either of them can run a checkpoint. Session 42's note says otherwise.
+- On Nadim's PC, `npm run build` fails today: Smart App Control blocks its program (rolldown). Lint and the tests run. CI builds. Not worked around.
+
+---
+
+## 2026-12-25 · Session 42: Khaled reviews the open pull requests
+
+**Who:** Khaled + Claude Code (local)
+
+**Goal:** review Nadim's open pull requests and merge what is ready (`docs/sections.md`, the reviewer merges).
+
+**Done**
+- **PR #65 merged** (`[0]` step 1): the shared helpers now live in `src/state/selectors.js`, read students from the app's state, and each booking keeps its own copy of its time. One visible change, ordered by the design (architecture 13.1): a request declined at the cutoff stays in « Liste définitive » if she then closes that slot.
+- **PR #64 merged:** `docs/architecture.md` is shorter and says what is built.
+- **PR #63 held:** its lock on merged migrations would also forbid taking out a wrong calendar file that was never sent, which `docs/runbook.md` asks for. Two options in the review.
+- **PR #60 read, not merged:** nothing found in its SQL, but Codex checkpoint #4 comes first.
+- How: the `code-reviewer` agent on #63, #64 and #65; for #65 also a click-through on a local run at 1280 px, and random actions replayed on the old and the new store (the visible change above is the only difference). `npm test` on #65: 471 pass, 1 skipped (the private Pronote PDF); lint 0 errors; build OK. The database tests ran in CI only (no Docker on Khaled's PC).
+
+**Decisions**
+- None.
+
+**Known issues / notes**
+- **For `[B]` step 2:** `BookingDetailsDialog.jsx` throws if a booking's slot is gone, and « Prochains rendez-vous » can now list one (not reachable in the demo). Fall back to `timeOf(booking)`, and handle the empty student of a meeting given in person at the same time.
+- **For the next edit of `docs/architecture.md`:** the four small follow-ups in PR #64's review, first the lost test on the longer-appointment « autre » (only spaces, a line break, an invisible character).
+- Khaled runs pull requests on his PC (`npm run dev`), since the Vercel previews ask for an access he doesn't have.
+
+---
+
 ## 2026-12-23 · Session 41: Codex checkpoint #4 on the closure line
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-4gupqt` (PR #57)

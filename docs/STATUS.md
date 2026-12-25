@@ -1,6 +1,6 @@
 # Status: read this first
 
-_Last updated: 2026-12-24. What is true now, on one screen; `/wrap-up` rewrites it. What was done: `docs/session-log.md`. Why: `docs/decisions.md`._
+_Last updated: 2026-12-25. What is true now, on one screen; `/wrap-up` rewrites it. What was done: `docs/session-log.md`. Why: `docs/decisions.md`._
 
 ## Where we are
 - **Phase 2, building the real V1. Milestone M1, sign-in and data** (`docs/roadmap.md`), almost finished: the database side is on `main` (tables and access rules, time rules, booking and cancelling, sign-in and roles, all the counselor's actions, sudden closures), each part reviewed by Codex. Nothing on screen yet.
@@ -13,19 +13,20 @@ _Last updated: 2026-12-24. What is true now, on one screen; `/wrap-up` rewrites 
 
 | Section | State | Next |
 |---|---|---|
-| `[0]` Foundation | free | step 1, the shared helpers |
+| `[0]` Foundation | free (step 1 merged, PR #65) | step 2, split `App.jsx` |
 | `[A]` Student screens | waits for `[0]` | the week and booking a time |
 | `[B]` Counselor screens | waits for `[0]`; Khaled, to confirm with him | her grid |
 | `[C]` Jobs and e-mails | busy: PR #60 | step 1, the outbox and the timed job |
 
 ## Open pull requests
 - **PR #60** (what the students' screens read, and their timetable): **waits for Codex checkpoint #4.** Not on `cio-dev`.
+- **PR #67** (Khaled: a double-click no longer answers the next request or cancels an appointment): Nadim tries it, then merges.
 - **PR #48** (docs: readiness proposals before real students): Nadim reads it and says which to keep.
 - **PR #55** (Dependabot, build tools).
 
 ## Next, for Nadim
 1. On claude.ai, for the « CIO build » project: turn the superpowers plugin off, paste the new project instructions and night shift prompt, set the models (`docs/cloud-project.md`). Until then, the night shift runs on the old texts.
-2. Run the Codex review of PR #60 (`docs/codex-review.md`).
+2. The Codex review of PR #60 (`docs/codex-review.md`), by Nadim or by Khaled, who now has Codex too.
 3. Confirm with Khaled that he takes the counselor screens.
 4. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
 5. Give the Monday of one Q1 week of 2026-2027, and ask the school whether Q1/Q2 keep alternating through holidays. Only « Compatible » waits for it, and it is optional in the pilot.
@@ -41,6 +42,6 @@ _Last updated: 2026-12-24. What is true now, on one screen; `/wrap-up` rewrites 
 |---|---|---|
 | Access to the CPF owner account (who holds the password; address in `CLAUDE.local.md`) | IT | The production database, the Netlify site and so the subdomain, the Google key and so any sign-in |
 | Which counselor addresses are real sign-in accounts, who else can open the shared CIO mailboxes, and 2 or 3 fictitious test accounts | IT | The sign-in tests on `cio-dev`, then the pilot |
-| Will the school pay for Supabase Pro (backups, no pausing)? IT is asking Supabase | Administration / IT | Backups before the launch; the pilot runs on the free plan. Once yes: `docs/supabase-pro-checklist.md` |
+| Will the school pay for Supabase Pro (backups, no pausing)? IT is asking Supabase | Administration / IT | Backups before the launch. The pilot runs on the free plan, which can pause and has no backups, against choice 12 in `docs/architecture.md`: Nadim settles it before M5. Once yes: `docs/supabase-pro-checklist.md` |
 | A simplified version in January: a small group for a week, then the whole lycée? | Administration | The pilot date |
 | Who can open the production dashboard, now that the builders maintain the app after June 2027 (Q8)? | Nadim + school | Nothing before the pilot |

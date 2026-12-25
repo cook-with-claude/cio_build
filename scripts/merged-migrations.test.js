@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { changedMigrations, isMerged } from './merged-migrations.mjs'
+import { changedMigrations, isMerged, TAKEN_OUT } from './merged-migrations.mjs'
 
 const SCRIPT = fileURLToPath(new URL('merged-migrations.mjs', import.meta.url))
 const made = []
@@ -65,6 +65,38 @@ test('a migration merged by someone else meanwhile is not this branch\'s change'
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   git('switch', 'work')
   assert.deepEqual(changedMigrations(repo), [])
+})
+
+test('a wrong calendar file, never sent, can be deleted once it is on the list, and nothing more', () => {
+  const calendar = '2_reference_data.sql'
+  const path = `supabase/migrations/${calendar}`
+  git('switch', 'main')
+  writeFileSync(migration(calendar), 'select 2;\n')
+  commit()
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('switch', '-C', 'work')
+  const changed = (...takenOut) => changedMigrations(repo, 'origin/main', takenOut)
+
+  writeFileSync(migration(calendar), 'select 9;\n')
+  commit()
+  assert.deepEqual(changed(calendar), [path]) // edited, not deleted
+  git('reset', '--hard', 'origin/main')
+  rmSync(migration(calendar))
+  rmSync(migration('1_merged.sql'))
+  commit()
+  assert.deepEqual(changed(calendar), ['supabase/migrations/1_merged.sql'])
+  assert.deepEqual(changed(), ['supabase/migrations/1_merged.sql', path])
+  assert.deepEqual(changed(calendar, '1_merged.sql'), ['supabase/migrations/1_merged.sql']) // calendar files only
+})
+
+test('a file on the list is really gone', () => {
+  for (const name of TAKEN_OUT) assert.equal(existsSync(new URL(`../supabase/migrations/${name}`, import.meta.url)), false, name)
+})
+
+test('other capitals in the path open the same file on Windows, and are caught too', (t) => {
+  const file = join(repo, 'Supabase', 'Migrations', '1_MERGED.sql')
+  if (!existsSync(file)) return t.skip('this disk tells capitals apart')
+  assert.equal(isMerged(file), true)
 })
 
 test('the hook blocks with exit code 2, and lets everything else through', () => {
