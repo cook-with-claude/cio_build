@@ -243,8 +243,9 @@ function closeDialog(){const o=$('.over');if(!o)return false;o.remove();[...stag
 function confirmClass(){
   className=$('#cls').value
   ;[...stage.children].forEach(e=>e.inert=true)
-  stage.insertAdjacentHTML('beforeend',`<div class="over"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dt" aria-describedby="dd"><div class="in"><h2 id="dt">Vous êtes en ${className}&nbsp;?</h2><p class="mut" id="dd">Vous ne pourrez pas changer de classe vous-même ensuite.</p></div>
+  stage.insertAdjacentHTML('beforeend',`<div class="over"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dt" aria-describedby="dd"><div class="in"><h2 id="dt"></h2><p class="mut" id="dd">Vous ne pourrez pas changer de classe vous-même ensuite.</p></div>
   <div class="ft"><button class="btn outline" id="no">Revenir</button><button class="btn primary" id="yes">Oui, c’est ma classe</button></div></div></div>`)
+  $('#dt').textContent=`Vous êtes en ${className}\u00a0?`
   $('#no').focus()
 }
 stage.addEventListener('change',e=>{if(e.target.id==='cls'){$('#clsGo').disabled=!e.target.value;$('#clsErr').innerHTML=''}})
