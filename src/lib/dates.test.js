@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
+  NO_CALENDAR_LABEL,
   addDays,
+  dayOffLabel,
   formatTime,
   formatWeekRange,
   formatWeekRangeShort,
@@ -59,4 +62,19 @@ test('the clock follows Beirut summer time (UTC+3), both switches', () => {
   // It ends on Sunday 25 October 2026 at midnight (back to 23:00 on Saturday).
   assert.deepEqual(nowInBeirut(new Date('2026-10-24T20:59:00Z')), { date: '2026-10-24', time: '23:59' })
   assert.deepEqual(nowInBeirut(new Date('2026-10-24T21:00:00Z')), { date: '2026-10-24', time: '23:00' })
+})
+
+// The server names the days off for the live screens (private.day_off_label), in
+// the same words. If a sentence changes, a new migration must redefine that
+// function; point this test at it.
+test('the database calls a day outside the listed years what dayOffLabel calls it', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261224000000_student_reads.sql', import.meta.url), 'utf8')
+  const body = sql.match(/create function private\.day_off_label[\s\S]*?\$\$;/)?.[0]
+  assert.ok(body, 'private.day_off_label')
+  const years = [
+    { firstDay: '2026-09-14', lastDay: '2027-06-30', daysOff: [] },
+    { firstDay: '2027-09-13', lastDay: '2028-06-30', daysOff: [] },
+  ]
+  const sentences = [dayOffLabel('2027-07-15', years), NO_CALENDAR_LABEL]
+  assert.deepEqual([...body.matchAll(/(?:then|else) '([^']+)'/g)].map((m) => m[1]), sentences)
 })
