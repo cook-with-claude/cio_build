@@ -195,9 +195,11 @@ $$;
 -- One day that fails doesn't stop the others: all of that day is undone, it is
 -- noted in private.job_state, and the next run tries again.
 -- It shares the settings lock and takes every day's lock before reading the clock,
--- like her own actions (architecture 7.5). It waits 2 seconds at most for each: a
--- day someone holds for longer is left for the next run, because « Annuler la
--- journée » and her settings wait for this job meanwhile.
+-- like her own actions (architecture 7.5). A day someone holds for more than 2
+-- seconds is left for the next run, and the next ones get a tenth of a second:
+-- « Annuler la journée » and her settings wait for this job meanwhile, and give up
+-- after 8. If the settings themselves are held, the run stops there and writes
+-- nothing: last_run then grows old, which the alarm must look at too.
 -- Only the scheduler will call it: it checks no account.
 create function private.tick()
 returns void
@@ -234,6 +236,7 @@ begin
     exception when lock_not_available then
       failure := sqlstate;
       failed := failed || d;
+      perform set_config('lock_timeout', '100ms', true);  -- until the end of this run
     end;
   end loop;
   now_moment := private.now_moment();

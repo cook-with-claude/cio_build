@@ -5,7 +5,8 @@
 -- It works as 41_booking_races does (read its header first): real connections
 -- (dblink), fake rows and a test clock COMMITTED for the length of the file, then
 -- removed. "Today" is Monday 14 June 2027: Wednesday 16 closes at 13:35, its
--- « Liste définitive » is due at 13:40. (Tuesday 15 is a holiday.)
+-- « Liste définitive » is due at 13:40. (Tuesday 15 is a holiday, Achoura: if the
+-- calendar moves it to the 14th or the 16th, choose another week.)
 --   - The job acts on every day, so this file asks for a database with no booking
 --     and nothing in the job's own tables, and stops at once otherwise.
 --   - A race that raises is a failed test (meet_up catches it), so the clean-up
@@ -16,7 +17,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(34);
+select plan(38);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -250,6 +251,10 @@ select is(pg_temp.seen(), 'confirmed / 13:35 13:40 / 1 confirmed, 0 list', 'race
 select pg_temp.exec('late', 'do $d$ begin perform private.tick(); end $d$');
 select is(pg_temp.seen(), 'confirmed / 13:35 13:40 / 1 confirmed, 1 list', 'race 2: her list goes at its first time, once');
 
+select pg_temp.scene();
+select is(pg_temp.meet_up('her_before', pg_temp.her($$update_settings(#, p_cutoff_time => '18:00')$$), 'job', pg_temp.tick()), 'ok, waits, ok', 'race 2: her new hour just in time: the job waits');
+select is(pg_temp.seen(), 'pending / open / 0 confirmed, 0 list', 'race 2: then follows it: Wednesday stays open until 18:00');
+
 -- --- 3. « Refuser » at the cutoff ------------------------------------------------------------------
 
 select pg_temp.scene();
@@ -322,6 +327,16 @@ select is((select concat_ws(' ', last_success is null, last_error, failed_days) 
 select pg_temp.exec('setup', 'commit');
 select pg_temp.exec('late', 'do $d$ begin perform private.tick(); end $d$');
 select is(pg_temp.seen(), 'confirmed / 13:35 13:40 / 1 confirmed, 1 list', 'race 8: the next run does it');
+
+-- Every day held: the job doesn't add the waits up (she waits behind it).
+select pg_temp.scene();
+select pg_temp.exec('late', 'set statement_timeout = ''3500ms''');
+select pg_temp.exec('setup', 'begin');
+select pg_temp.exec('setup', 'do $d$ begin perform private.lock_day(d::date) from generate_series(date ''2027-06-14'', date ''2027-06-17'', ''1 day'') d; end $d$');
+select extensions.dblink_send_query('late', pg_temp.tick());
+select is(pg_temp.result('late'), 'ok', 'race 8: every day is held: the job still ends within seconds');
+select pg_temp.exec('setup', 'commit');
+select is((select failed_days::text from private.job_state), '{2027-06-14,2027-06-15,2027-06-16,2027-06-17}', 'race 8: and names them all');
 
 -- --- Clean up, in one transaction too -------------------------------------------------------------------------------------
 

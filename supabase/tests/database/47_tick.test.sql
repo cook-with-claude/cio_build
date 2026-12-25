@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(73);
+select plan(76);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -198,6 +198,8 @@ select is_empty($$ (select 'o', id::text, to_jsonb(o)::text from private.outbox 
                    except select * from before_second_run $$, 'not one booking or e-mail was touched');
 select is(pg_temp.tick('2027-01-11 13:39:59'), '10 11 list Mon 11 list Tue 12', 'a second before the list''s time: not yet');
 select is(pg_temp.tick('2027-01-11 13:40:00'), '10 11 list Mon 11 list Tue 12 list Wed 13', '5 minutes after the cutoff: her list');
+select is((select string_agg(distinct kind || ' ' || to_char(next_try_at at time zone 'Asia/Beirut', 'HH24:MI:SS'), ', ') from private.outbox where booking_id is not null or day = '2027-01-13'),
+  'booking_confirmed 13:35:00, final_list 13:40:00', 'each may leave at once');
 delete from private.outbox;  -- sent, and cleaned up
 select is(pg_temp.tick('2027-01-11 13:41:00'), 'empty', 'a list goes once, even when its row in the outbox is gone');
 select is(pg_temp.job(), 'ran 11 13:41 / well 11 13:41', 'the job says when it ran');
@@ -213,6 +215,7 @@ select is(pg_temp.closures(), 'Mon 18 closed Sat 16 13:35 list Sat 16 13:40', 'S
 -- Nothing ran from Monday to Thursday 10:00.
 
 select pg_temp.reset();
+select pg_temp.fixture('16', '2027-01-08', '08:40', 'confirmed', 'requested');
 insert into private.days_closed (day, closed_at, list_due_at) values ('2026-12-10', '2026-12-08 13:35+02', '2026-12-08 13:40+02');
 select pg_temp.fixture('10', '2027-01-12', '08:40', 'pending');
 select pg_temp.fixture('11', '2027-01-12', '10:05', 'confirmed', 'requested');
@@ -224,6 +227,7 @@ select is(pg_temp.tick('2027-01-14 10:00'), '13 14 list Fri 15 list Thu 14',
   'after a pause: confirmations and lists for what is still to come; no e-mail about Tuesday, this morning''s 08:40, or a day long gone');
 select is(concat_ws(', ', pg_temp.bk('10'), pg_temp.bk('11'), pg_temp.bk('12'), pg_temp.bk('15')), 'confirmed auto, confirmed dropped, confirmed auto, pending',
   'but nothing past its cutoff waits any more');
+select is(pg_temp.bk('16'), 'confirmed dropped', 'nor on a day gone by where only a longer time was waiting');
 select is(pg_temp.job(), 'ran 14 10:00 / well 14 10:00', 'and all went well');
 
 -- --- She moves the cutoff hour -----------------------------------------------------------------------
@@ -308,6 +312,7 @@ delete from private.days_off where label = 'Fête test';
 -- Its check normally runs at commit, where it would undo the whole run.
 
 select pg_temp.reset();
+select is(pg_temp.tick('2027-01-10 10:00') || ' / ' || pg_temp.job(), 'list Mon 11 / ran 10 10:00 / well 10 10:00', 'setup: a run that goes well, on Sunday');
 select pg_temp.fixture('10', '2027-01-12', '08:40', 'pending');
 select pg_temp.fixture('11', '2027-01-13', '08:40', 'pending');
 set local session_replication_role = replica;
@@ -317,7 +322,7 @@ set constraints all deferred;
 select is(pg_temp.tick('2027-01-11 13:40'), '11 list Mon 11 list Wed 13', 'Tuesday fails: the other days are done');
 select is(pg_temp.bk('10') || ' / ' || pg_temp.closures(), 'pending / Mon 11 closed Sat 09 13:35 list Sat 09 13:40, Wed 13 closed Mon 11 13:35 list Mon 11 13:40',
   'nothing of Tuesday is kept, not even half');
-select is(pg_temp.job(), 'ran 11 13:40 / well never / P0001 / 2027-01-12', 'the job says which day failed, with a code and no message');
+select is(pg_temp.job(), 'ran 11 13:40 / well 10 10:00 / P0001 / 2027-01-12', 'the job says which day failed, with a code and no message, and when it last went well');
 insert into public.slot_holds (slot_id, booking_id, position) select b.slot_id, b.id, 1 from public.bookings b where b.id = pg_temp.id('10');
 select is(pg_temp.tick('2027-01-11 13:41'), '10 11 list Mon 11 list Tue 12 list Wed 13', 'repaired: the next run does Tuesday');
 select is(pg_temp.job(), 'ran 11 13:41 / well 11 13:41', 'and all is well again');
