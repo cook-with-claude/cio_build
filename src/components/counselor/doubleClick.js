@@ -1,9 +1,9 @@
-// When a click removes what it was on (a request she answers leaves the list),
-// the page moves up and something else slides under the pointer. The rest of a
-// double-click would then land on it, e.g. on the next student's « Accepter ».
+// When a click changes what is under the pointer, the rest of a double-click lands
+// on something else: the next student's « Accepter » once a request has left the
+// list, or « Annuler et prévenir l’élève » where « Annuler » was (on phones).
 
-export const DOUBLE_CLICK_MS = 500 // Windows' own default
-const SAME_SPOT_PX = 24 // a finger never lands twice on exactly the same pixel
+const DOUBLE_CLICK_MS = 500 // Windows' own default
+const SAME_SPOT_PX = 48 // about a fingertip: two taps never land on the same pixel
 
 const isRepeat = (previous, next) =>
   next.detail > 0 && // 0: the keyboard
@@ -24,5 +24,6 @@ export function ignoreRestOfDoubleClick(event, page = document) {
     next.preventDefault()
     next.stopPropagation()
   }
+  // true: before the click reaches the buttons (React listens further down).
   page.addEventListener('click', onClick, true)
 }

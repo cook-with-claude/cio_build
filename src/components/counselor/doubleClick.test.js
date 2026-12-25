@@ -1,57 +1,61 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DOUBLE_CLICK_MS, ignoreRestOfDoubleClick } from './doubleClick.js'
+import { ignoreRestOfDoubleClick } from './doubleClick.js'
 
-// A stand-in for `document`: `click` answers true when the click goes through.
+// A stand-in for `document`, as strict as the real one: only « click » listeners
+// that run before the buttons (capture) can stop a click, and a listener is only
+// removed with the same three arguments. `click` answers true if it goes through.
 function makePage() {
-  const listeners = new Set()
+  let listeners = []
   return {
-    addEventListener: (_type, fn) => listeners.add(fn),
-    removeEventListener: (_type, fn) => listeners.delete(fn),
+    addEventListener: (type, fn, capture) => listeners.push({ type, fn, capture }),
+    removeEventListener: (type, fn, capture) =>
+      (listeners = listeners.filter((l) => l.type !== type || l.fn !== fn || l.capture !== capture)),
     click(event) {
-      let through = true
-      for (const fn of [...listeners]) {
-        fn({ ...event, preventDefault() {}, stopPropagation: () => (through = false) })
-      }
-      return through
+      let stopped = false
+      let prevented = false
+      const sent = { ...event, stopPropagation: () => (stopped = true), preventDefault: () => (prevented = true) }
+      for (const l of listeners) if (l.type === 'click' && l.capture === true) l.fn(sent)
+      assert.equal(prevented, stopped)
+      return !stopped
     },
-    listeners,
+    count: () => listeners.length,
   }
 }
 const at = (timeStamp, clientX = 100, clientY = 100, detail = 1) => ({ timeStamp, clientX, clientY, detail })
-
-test('the second click of a double-click does nothing', () => {
+const afterClick = (first = at(1000)) => {
   const page = makePage()
-  ignoreRestOfDoubleClick(at(1000), page)
-  assert.equal(page.click(at(1150)), false)
+  ignoreRestOfDoubleClick(first, page)
+  return page
+}
+
+test('the second click of a double-click does nothing, up to half a second', () => {
+  assert.equal(afterClick().click(at(1150)), false)
+  assert.equal(afterClick().click(at(1499)), false)
+  assert.equal(afterClick().click(at(1500)), true)
 })
 
 test('nor does the third, counted from the second', () => {
-  const page = makePage()
-  ignoreRestOfDoubleClick(at(1000), page)
+  const page = afterClick()
   assert.equal(page.click(at(1400)), false)
   assert.equal(page.click(at(1800)), false)
+  assert.equal(page.click(at(2300)), true)
 })
 
-test('a finger that moves a little is still a double tap', () => {
-  const page = makePage()
-  ignoreRestOfDoubleClick(at(1000), page)
-  assert.equal(page.click(at(1200, 110, 92)), false)
+test('a thumb that moves a little is still a double tap', () => {
+  assert.equal(afterClick().click(at(1150, 130, 100)), false)
+  assert.equal(afterClick().click(at(1150, 100, 148)), false)
+  assert.equal(afterClick().click(at(1150, 100, 149)), true)
 })
 
-test('a later click, or one elsewhere, goes through and ends the watch', () => {
-  for (const next of [at(1000 + DOUBLE_CLICK_MS), at(1100, 300), at(1100, 100, 160)]) {
-    const page = makePage()
-    ignoreRestOfDoubleClick(at(1000), page)
-    assert.equal(page.click(next), true)
-    assert.equal(page.listeners.size, 0)
-  }
+test('the first other click ends the watch', () => {
+  const page = afterClick()
+  assert.equal(page.count(), 1)
+  assert.equal(page.click(at(1100, 300)), true)
+  assert.equal(page.count(), 0)
 })
 
 test('the keyboard is left alone', () => {
-  const page = makePage()
-  ignoreRestOfDoubleClick(at(1000, 0, 0, 0), page)
-  assert.equal(page.listeners.size, 0)
-  ignoreRestOfDoubleClick(at(1000), page)
-  assert.equal(page.click(at(1100, 100, 100, 0)), true)
+  assert.equal(afterClick(at(1000, 0, 0, 0)).count(), 0)
+  assert.equal(afterClick().click(at(1100, 100, 100, 0)), true)
 })
