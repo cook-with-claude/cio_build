@@ -222,3 +222,22 @@ Codex (GPT-6.3-Astra, maximum reasoning, read-only) was run by Claude Code at Kh
 - **B1:** keep the times (exception to rule 2), or send only the day's note?
 - **Q1:** an account no longer on the school's domain can still delete its own timetable. 8.4 says so; we agree. Confirm?
 - **Q2:** `my_bookings` returns every past confirmed appointment of the year at each refresh. All of them, or only recent ones?
+
+---
+
+## What was done (Claude Code, cloud thread, 2026-12-25)
+
+B2 was replayed on a local database before the fix: a save sent again brought back a deleted timetable, and a deletion missed a first save still under way. Everything is fixed in this step's migration, which has not been on any hosted project.
+
+| Finding | Done |
+|---|---|
+| **B1** | Fixed, following rule 2 as written: a `same_week` day sends no time, only `free_tomorrow` (yes or no) for « Réservable demain avant … ». « Seulement les créneaux compatibles » on such a day: to do with Q1/Q2, written in 8.4 |
+| **B2** | Fixed with one id per tap, as for her grid, rather than Codex's revision number. The number would also stop a tap lost on its way out and sent again later, but it would refuse a student whose screen is a little old, deletion included, with a new message to word. The id's limit is the one already accepted for her grid: after a network error, the app reloads before sending again. Deleting now takes the same lock as saving |
+| **S1** | Left on purpose, written in 8.4 |
+| **S2** | Both cases added to « To do at M2 », 8.4 |
+| **S3** | Fixed: `now` carries its offset, so the two 23:30 differ |
+| **S4** | Fixed: the appointments are listed even without the settings row |
+| **S5** | Fixed: the end-of-calendar tests use a year that isn't a real one, and the whole-year test compares with the calendar table. Tried with a pretend 2027-2028 year added: all pass |
+| **S6** | Added to « To do at M2 », 8.4 |
+| **Q1** | Kept; the exception is now written in 4.1 too |
+| **Q2** | Kept as it is until Nadim says otherwise |

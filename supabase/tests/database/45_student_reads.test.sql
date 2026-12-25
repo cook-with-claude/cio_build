@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(94);
+select plan(121);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -56,14 +56,15 @@ end
 $f$;
 
 -- list_bookable_slots, short: the times (own ones with the end of the booking's
--- id), and the days with a reason.
+-- id), and the days with a reason (« + »: a time is free tomorrow).
 create function pg_temp.times() returns text language sql as $f$
   select coalesce(string_agg(to_char((s ->> 'date')::date, 'DD') || ' ' || (s ->> 'start_time') || '-' || (s ->> 'end_time')
                              || coalesce(' mine:' || right(s ->> 'booking_id', 2), ''), ', ' order by n), 'none')
     from jsonb_array_elements(public.list_bookable_slots() -> 'slots') with ordinality x (s, n)
 $f$;
 create function pg_temp.days() returns text language sql as $f$
-  select coalesce(string_agg(to_char((d ->> 'date')::date, 'DD') || ' ' || concat_ws(':', coalesce(d ->> 'reason', 'open'), d ->> 'label'),
+  select coalesce(string_agg(to_char((d ->> 'date')::date, 'DD') || ' ' || concat_ws(':', coalesce(d ->> 'reason', 'open'), d ->> 'label')
+                             || case (d ->> 'free_tomorrow')::boolean when true then '+' when false then '' else '?' end,
                              ', ' order by n), 'none')
     from jsonb_array_elements(public.list_bookable_slots() -> 'days') with ordinality x (d, n)
 $f$;
@@ -81,6 +82,14 @@ $f$;
 create function pg_temp.my_ids() returns text language sql as $f$
   select coalesce(string_agg(right(b ->> 'id', 2), ' ' order by n), 'none')
     from jsonb_array_elements(public.my_bookings()) with ordinality x (b, n)
+$f$;
+
+-- Saves or deletes the caller's timetable; `tap`: the request id's end.
+create function pg_temp.save(weeks jsonb, tap int) returns text language sql as $f$
+  select pg_temp.call(format('select public.save_my_timetable(%L, %L)', weeks, 'c5000000-0000-4000-8000-' || lpad(tap::text, 12, '0')))
+$f$;
+create function pg_temp.remove(tap int) returns text language sql as $f$
+  select pg_temp.call(format('select public.delete_my_timetable(%L)', 'c5000000-0000-4000-8000-' || lpad(tap::text, 12, '0')))
 $f$;
 
 -- A timetable grid, every period of both weeks set to `value`.
@@ -171,9 +180,9 @@ create temporary table calls (n int, query text);
 insert into calls values
   (1, 'select public.my_bookings()'),
   (2, 'select public.list_bookable_slots()'),
-  (3, format('select public.save_my_timetable(%L)', pg_temp.grid())),
+  (3, format('select public.save_my_timetable(%L, gen_random_uuid())', pg_temp.grid())),
   (4, $$ select public.list_days_off('2027-01-11', '2027-01-25') $$),
-  (5, 'select public.delete_my_timetable()');
+  (5, 'select public.delete_my_timetable(gen_random_uuid())');
 grant select on calls to anon, authenticated, service_role;
 
 set local role anon;
@@ -191,6 +200,7 @@ select is((select string_agg(distinct pg_temp.call(query), ',') from calls), 'no
 select pg_temp.sign_in('07');
 select is((select string_agg(distinct pg_temp.call(query), ',') from calls where n <= 4), 'no_profile',
   'an account with no profile: no_profile');
+select is(pg_temp.remove(12), 'done', 'but deleting a timetable is never refused: there is none');
 select pg_temp.sign_in('ee');
 select is((select string_agg(distinct pg_temp.call(query), ',') from calls where n <= 4), 'not_school_account',
   'an address off the school''s domain: not_school_account');
@@ -269,7 +279,7 @@ savepoint refused_meanwhile;
 select set_config('test.refuse', 'yes', true), pg_temp.at('2027-01-11 13:35');
 set local role authenticated;
 select pg_temp.sign_in('c3');
-select is(pg_temp.mine('c3'), 
+select is(pg_temp.mine('c3'),
   '{"status": "refused", "auto_accepted": false, "date": "2027-01-13", "start_time": "08:40", "end_time": "09:05", "long_status": "dropped"}'::jsonb,
   'refused while the list was loading: never read as accepted, and without its topic');
 rollback to refused_meanwhile;
@@ -302,11 +312,11 @@ reset role;
 set local role authenticated;
 select pg_temp.sign_in('09');
 select is((select string_agg(x, ' ' order by x) from jsonb_object_keys(public.list_bookable_slots()) x), 'days now slots', 'the time and two lists');
-select is(public.list_bookable_slots() ->> 'now', '2027-01-11T10:00:00', 'the server''s Beirut time');
+select is(public.list_bookable_slots() ->> 'now', '2027-01-11T10:00:00.000+02:00', 'the server''s Beirut time, with its offset');
 select is((select string_agg(distinct k, ',') from jsonb_array_elements(public.list_bookable_slots() -> 'slots') s, lateral (select string_agg(x, ' ' order by x) from jsonb_object_keys(s) x) y (k)),
   'booking_id date end_time id start_time', 'a time: exactly these fields, never whether it is protected or who has it');
 select is((select string_agg(distinct k, ',') from jsonb_array_elements(public.list_bookable_slots() -> 'days') d, lateral (select string_agg(x, ' ' order by x) from jsonb_object_keys(d) x) y (k)),
-  'date label reason', 'a day: exactly these');
+  'date free_tomorrow label reason', 'a day: exactly these');
 select is(pg_temp.times(), '13 09:05-09:30, 15 08:40-09:05, 18 08:40-09:10, 25 08:40-09:05',
   'I: the open and free times from the first day still open to today + 14; not today''s, a closed day''s, a protected, a requested, a booked or an in-person one');
 select is(pg_temp.days(), '12 closed, 13 open, 14 open, 15 open, 18 open, 19 open, 20 open, 21 open, 22 open, 25 open',
@@ -365,13 +375,12 @@ select pg_temp.sign_in('09');
 select pg_temp.at('2027-01-11 13:34');
 select ok(pg_temp.times() like '13 09:05%' and pg_temp.days() like '12 closed, 13 open, 14 open, 15 open, 18 open%', 'Monday 13:34: Wednesday is open');
 select pg_temp.at('2027-01-11 13:35');
-select is(pg_temp.days(), '12 closed, 13 closed, 14 same_week, 15 same_week, 18 open, 19 open, 20 open, 21 open, 22 open, 25 open',
-  '13:35: Wednesday closes, the rest of the week waits until tomorrow');
-select is(pg_temp.times(), '15 08:40-09:05, 18 08:40-09:10, 25 08:40-09:05',
-  'its times are gone; Friday''s stay listed for « Réservable demain » (seen this morning, and tomorrow)');
-select is(pg_temp.call(format('select public.book_slot(%L, ''parcoursup'', null, null, null, gen_random_uuid())',
-    (select s ->> 'id' from jsonb_array_elements(public.list_bookable_slots() -> 'slots') s where s ->> 'date' = '2027-01-15'))),
-  'same_week_closed', 'and can''t be booked before');
+select is(pg_temp.days(), '12 closed, 13 closed, 14 same_week, 15 same_week+, 18 open, 19 open, 20 open, 21 open, 22 open, 25 open',
+  '13:35: Wednesday closes, the rest of the week waits until tomorrow; Friday has a free time then, Thursday (all taken) not');
+select is(pg_temp.times(), '18 08:40-09:10, 25 08:40-09:05', 'which time isn''t said: this week''s are gone, like Wednesday''s (rule 2)');
+select pg_temp.sign_in('a1');
+select is(pg_temp.times(), '08 08:40-09:05 mine:a2, 14 08:40-09:05 mine:a1, 18 08:40-09:10, 25 08:40-09:05', 'their own appointment this week stays');
+select pg_temp.sign_in('09');
 select pg_temp.at('2027-01-12 00:00');
 select is(pg_temp.days(), '13 closed, 14 open, 15 open, 18 open, 19 open, 20 open, 21 open, 22 open, 25 open, 26 open',
   'midnight: the window moves by a day');
@@ -382,15 +391,8 @@ select is(pg_temp.days(), '18 closed, 19 open, 20 open, 21 open, 22 open, 25 ope
 select pg_temp.at('2027-01-11 10:00');
 reset role;
 
--- Every time listed on a day with no reason can be booked, and no other open one.
+-- Every time listed can be booked, and no other one.
 savepoint referee;
-create temporary table listed as select null::text as id, null::boolean as bookable where false;
-grant all on listed to authenticated;
-set local role authenticated;
-insert into listed select s ->> 'id', d ->> 'reason' is null
-  from (select public.list_bookable_slots() a) x, jsonb_array_elements(a -> 'slots') s, jsonb_array_elements(a -> 'days') d
- where s ->> 'date' = d ->> 'date';
-reset role;
 create function pg_temp.try(slot uuid) returns boolean language plpgsql as $f$
 begin
   begin
@@ -404,16 +406,17 @@ $f$;
 create temporary table every_slot as select id from public.slots;
 grant select on every_slot to authenticated;
 set local role authenticated;
-select is(
-  (select string_agg(id::text, ',' order by id) from every_slot where pg_temp.try(id)),
-  (select string_agg(id, ',' order by id::uuid) from listed where bookable),
-  'what is listed is exactly what book_slot accepts');
+create function pg_temp.listed_ids() returns text language sql as $f$
+  select string_agg(s ->> 'id', ',' order by (s ->> 'id')::uuid) from jsonb_array_elements(public.list_bookable_slots() -> 'slots') s
+$f$;
+create function pg_temp.bookable_ids() returns text language sql as $f$
+  select string_agg(id::text, ',' order by id) from every_slot where pg_temp.try(id)
+$f$;
+select is(pg_temp.bookable_ids(), pg_temp.listed_ids(), 'what is listed is exactly what book_slot accepts');
 select pg_temp.at('2027-01-11 13:35');
-select is(
-  (select string_agg(to_char(s.date, 'DD'), ',' order by s.date) from every_slot e
-     join (select (x ->> 'id')::uuid id, (x ->> 'date')::date date from jsonb_array_elements(public.list_bookable_slots() -> 'slots') x) s using (id)
-    where pg_temp.try(e.id)),
-  '18,25', 'after the hour too, apart from this week''s');
+select is(pg_temp.bookable_ids(), pg_temp.listed_ids(), 'after the hour too');
+select pg_temp.at('2027-01-12 08:00');
+select ok(pg_temp.bookable_ids() = pg_temp.listed_ids() and pg_temp.times() like '15 08:40%', 'and the next morning, when Friday''s time is back, as announced');
 reset role;
 rollback to referee;
 
@@ -430,10 +433,10 @@ select is(pg_temp.days(), '13 closed, 14 open, 15 open, 16 open, 19 open, 20 ope
 select pg_temp.at('2026-10-24 10:00');
 select ok(pg_temp.days() like '26 holiday:Vacances de mi-trimestre, 27 holiday:Vacances de mi-trimestre, %02 open, 03 open%',
   'a holiday past its cutoff is still called a holiday, not closed');
+-- (The label is « Vacances d'été » once the next year's calendar is added.)
 select pg_temp.at('2027-06-28 14:00');
-select is(pg_temp.days(), '29 closed, 30 closed, ' || (select string_agg(to_char(d, 'DD') || ' holiday:Calendrier scolaire non disponible', ', ' order by d)
-    from generate_series(date '2027-07-01', date '2027-07-12', interval '1 day') d where extract(isodow from d) < 6),
-  'after the last listed school year: no calendar');
+select ok(pg_temp.days() ~ '^29 closed, 30 closed, 01 holiday:[^,]+, 02 holiday:[^,]+, 05 holiday:[^,]+, 06 .*, 12 holiday:[^,]+$' and pg_temp.days() !~ 'open',
+  'after the last day of school: every day off, with a name');
 select pg_temp.at('2027-06-27 10:00');
 select is(pg_temp.times(), '30 08:40-09:05', 'the last day of the year can still be booked');
 select pg_temp.at('2027-01-11 10:00');
@@ -454,9 +457,30 @@ rollback to closed_days;
 savepoint no_settings;
 delete from public.settings;
 set local role authenticated;
-select is(public.list_bookable_slots(), '{"now": "2027-01-11T10:00:00", "days": [], "slots": []}'::jsonb, 'no settings: nothing is listed');
+select is(public.list_bookable_slots(), '{"now": "2027-01-11T10:00:00.000+02:00", "days": [], "slots": []}'::jsonb, 'no settings: nothing is listed');
+select pg_temp.sign_in('a1');
+select is(pg_temp.my_ids(), 'a2 a1', 'but the student''s own appointments are still there (Codex #4 S4)');
 reset role;
 rollback to no_settings;
+
+-- The night the clocks go back, 23:30 comes twice: « now » tells them apart (Codex #4 S3).
+savepoint clocks_back;
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$
+  select current_setting('test.now')::timestamp at time zone 'UTC'
+$$;
+set local role authenticated;
+select pg_temp.sign_in('09');
+select pg_temp.at('2026-10-24 20:30');
+select is(public.list_bookable_slots() ->> 'now', '2026-10-24T23:30:00.000+03:00', 'the first 23:30, summer time');
+select pg_temp.at('2026-10-24 21:30');
+select is(public.list_bookable_slots() ->> 'now', '2026-10-24T23:30:00.000+02:00', 'the second one, an hour later');
+reset role;
+rollback to clocks_back;
 
 -- --- list_days_off --------------------------------------------------------------------------------
 
@@ -466,48 +490,55 @@ select is(pg_temp.off($$ select public.list_days_off('2027-02-08', '2027-02-16')
   '2027-02-09 Saint Maron, 2027-02-15 Vacances d’hiver, 2027-02-16 Vacances d’hiver', 'days off with their names, weekdays only, both ends included');
 select is(pg_temp.off($$ select public.list_days_off('2027-02-09', '2027-02-09') $$), '2027-02-09 Saint Maron', 'one day');
 select is(public.list_days_off('2027-02-01', '2027-02-05'), '[]'::jsonb, 'a school week: none');
-select is(pg_temp.off($$ select public.list_days_off('2027-06-30', '2027-07-02') $$),
-  '2027-07-01 Calendrier scolaire non disponible, 2027-07-02 Calendrier scolaire non disponible', 'after the last listed year');
 select is(pg_temp.off($$ select public.list_days_off('2026-09-10', '2026-09-14') $$),
   '2026-09-10 Calendrier scolaire non disponible, 2026-09-11 Calendrier scolaire non disponible', 'before the first one');
-select is(jsonb_array_length(public.list_days_off('2026-09-14', '2027-06-30')),
-  (select count(*)::int from generate_series(date '2026-09-14', date '2027-06-30', interval '1 day') d
-    where extract(isodow from d) < 6 and to_char(d, 'YYYY-MM-DD') in (select x ->> 'date' from jsonb_array_elements(public.list_days_off('2026-09-14', '2027-06-30')) x)),
-  'a whole school year at once, each day once');
+reset role;
+-- (The expected days come from the table, not from the function's own answer:
+-- Codex #4 S5.)
+create temporary table year_off as
+  select coalesce(string_agg(o.day || ' ' || o.label, ', ' order by o.day), 'none') as list, count(*)::int as n
+    from private.days_off o where o.day between '2026-09-14' and '2027-06-30' and extract(isodow from o.day) < 6;
+grant select on year_off to authenticated;
+set local role authenticated;
+select is(pg_temp.off($$ select public.list_days_off('2026-09-14', '2027-06-30') $$), (select list from year_off), 'a whole school year at once: every day off, once, by name');
+select ok((select n > 20 from year_off), '(and there are some)');
 select is((select string_agg(distinct pg_temp.call(format('select public.list_days_off(%s, %s)', a, b)), ',')
     from (values ('null', $$'2027-01-01'$$), ($$'2027-01-01'$$, 'null'), ($$'2027-01-02'$$, $$'2027-01-01'$$), ($$'2027-01-01'$$, $$'2028-02-06'$$),
                  ($$'-infinity'$$, $$'infinity'$$), ($$'infinity'$$, $$'infinity'$$), ($$'1999-12-31'$$, $$'2000-01-05'$$), ($$'2100-01-01'$$, $$'2100-01-02'$$)) x (a, b)),
   'bad_request', 'a missing, reversed, endless, too old, too far or too long range: bad_request');
 select is(pg_temp.call($$ select jsonb_typeof(public.list_days_off('2027-01-01', '2028-02-05')) $$), 'array', '401 days: the longest range');
 reset role;
-insert into private.school_years (name, first_day, last_day, toussaint_end) values ('2027-2028', '2027-09-13', '2028-06-30', '2027-11-01');
+-- The end of the calendar, with a last year that isn't a real one: still true
+-- once next year's is added (Codex #4 S5).
+savepoint last_year;
+insert into private.school_years (name, first_day, last_day, toussaint_end) values ('2098-2099', '2098-09-15', '2099-06-25', '2098-11-02');
 set local role authenticated;
-select is(pg_temp.off($$ select public.list_days_off('2027-09-09', '2027-09-13') $$), '2027-09-09 Vacances d’été, 2027-09-10 Vacances d’été',
-  'between two listed years: the summer');
-select is(pg_temp.off($$ select public.list_days_off('2028-06-30', '2028-07-03') $$), '2028-07-03 Calendrier scolaire non disponible',
-  'after the new last one: no calendar again');
+select is(pg_temp.off($$ select public.list_days_off('2098-09-11', '2098-09-15') $$), '2098-09-11 Vacances d’été, 2098-09-12 Vacances d’été',
+  'before a listed year, after another: the summer');
+select is(pg_temp.off($$ select public.list_days_off('2099-06-25', '2099-06-29') $$),
+  '2099-06-26 Calendrier scolaire non disponible, 2099-06-29 Calendrier scolaire non disponible', 'after the last one: no calendar');
 reset role;
-delete from private.school_years where name = '2027-2028';
+rollback to last_year;
 
 -- --- save_my_timetable, delete_my_timetable -------------------------------------------------------
 
 set local role authenticated;
 select pg_temp.sign_in('a1');
-select is(pg_temp.call(format('select public.save_my_timetable(%L)', pg_temp.grid())), 'done', 'A saves a timetable');
+select is(pg_temp.save(pg_temp.grid(), 1), 'done', 'A saves a timetable');
 select is(pg_temp.saved('a1'), '2026-2027 true 2027-01-11 10:00', 'stored for this school year');
 select is((select weeks from public.timetables), pg_temp.grid(), 'A reads back exactly what was saved');
 select pg_temp.at('2027-01-12 09:00');
-select is(pg_temp.call(format('select public.save_my_timetable(%L)', pg_temp.grid('false'))), 'done', 'saved again');
+select is(pg_temp.save(pg_temp.grid('false'), 2), 'done', 'saved again');
 select is(pg_temp.saved('a1'), '2026-2027 false 2027-01-12 09:00', 'it replaces the first');
-select is(pg_temp.call(format('select public.save_my_timetable(%L)', pg_temp.grid('null'))), 'done', '« À vérifier » everywhere is accepted');
+select is(pg_temp.save(pg_temp.grid('null'), 3), 'done', '« À vérifier » everywhere is accepted');
 select is((select weeks #> '{Q2,5,14:30}' from public.timetables), 'null'::jsonb, 'and kept');
 select pg_temp.sign_in('b2');
 select is((select count(*)::int from public.timetables), 0, 'B sees nothing of it');
-select is(pg_temp.call('select public.delete_my_timetable()'), 'done', 'B deletes theirs: there is none, no error');
+select is(pg_temp.remove(8), 'done', 'B deletes theirs: there is none, no error');
 select ok(pg_temp.saved('a1') <> 'nothing', 'A''s is still there');
 
 -- Anything else than the grid is refused, and never repeated in the error.
-select is((select string_agg(distinct pg_temp.call(format('select public.save_my_timetable(%s)', g)), ',')
+select is((select string_agg(distinct pg_temp.call(format('select public.save_my_timetable(%s, gen_random_uuid())', g)), ',')
     from (values ('null'), ($$'null'$$), ($$'[]'$$), ($$'"Maths"'$$), ($$'{}'$$),
                  (quote_literal(pg_temp.grid() || '{"note": "Maths"}')),
                  (quote_literal(pg_temp.grid() - 'Q2')),
@@ -517,34 +548,77 @@ select is((select string_agg(distinct pg_temp.call(format('select public.save_my
                  (quote_literal(jsonb_set(pg_temp.grid(), '{Q2,3,10:05}', '{"salle": 12}')))) x (g)),
   'timetable_invalid', 'words, other keys, a missing week, a sixth day, nothing at all: timetable_invalid, with no detail');
 select is(pg_temp.saved('b2'), 'nothing', 'and nothing is stored');
+select is(pg_temp.call('select count(*) from private.timetable_requests'), 'permission denied for schema private [42501]', 'the taps'' ids can''t be read');
+
+-- Each tap counts once (Codex #4 B2): a reply is lost, the student changes their
+-- mind on another device, then the first tap is sent again.
+select is(pg_temp.save(pg_temp.grid(), 101), 'done', 'B saves on the phone; the reply is lost');
+select is(pg_temp.remove(102), 'done', 'B deletes it on a laptop');
+select is(pg_temp.save(pg_temp.grid(), 101), 'done', 'the phone sends its save again: no error');
+select is(pg_temp.saved('b2'), 'nothing', 'and the timetable stays deleted');
+select is(pg_temp.save(pg_temp.grid('false'), 103), 'done', 'B saves another one, a new tap');
+select is(pg_temp.remove(102), 'done', 'the old deletion is sent again');
+select ok(pg_temp.saved('b2') like '2026-2027 false %', 'the new timetable stays');
+select is(pg_temp.save(pg_temp.grid(), 101), 'done', 'the first save, once more');
+select ok(pg_temp.saved('b2') like '2026-2027 false %', 'doesn''t replace it either');
+select is(pg_temp.remove(103) || ', ' || pg_temp.save(pg_temp.grid(), 102), 'bad_request, bad_request', 'an id already used for the other action: a bug in the app, said so');
+select ok(pg_temp.saved('b2') like '2026-2027 false %', 'and nothing is done');
+select is((select string_agg(distinct pg_temp.call(q), ',') from (values (format('select public.save_my_timetable(%L, null)', pg_temp.grid())), ('select public.delete_my_timetable(null)')) x (q)),
+  'request_id_required', 'no id at all: request_id_required');
+select is(pg_temp.save('{"note": "Maths"}', 104), 'timetable_invalid', 'a refused tap');
+select is(pg_temp.save(pg_temp.grid(), 104), 'done', 'doesn''t use up its id');
+select pg_temp.sign_in('09');
+select is(pg_temp.save(pg_temp.grid(), 101), 'done', 'the same id from someone else');
+select ok(pg_temp.saved('09') like '2026-2027 true %', 'is their own tap: it counts');
+reset role;
+create function pg_temp.taps(k text) returns text language sql as $f$
+  select coalesce(string_agg(ltrim(right(request_id::text, 12), '0') || ' ' || action, ', ' order by request_id), 'none')
+    from private.timetable_requests where student_id = ('00000000-0000-4000-8000-0000000000' || k)::uuid
+$f$;
+select is(pg_temp.taps('b2'), '8 delete, 101 save, 102 delete, 103 save, 104 save', 'what is kept of B''s taps: an id and which button, nothing of the timetable');
+set local role authenticated;
+select pg_temp.sign_in('b2');
+select pg_temp.at('2027-01-19 09:00');
+select is(pg_temp.remove(105), 'done', 'exactly 7 days later, B deletes it');
+reset role;
+select ok(pg_temp.taps('b2') like '%101 save%', 'the ids of 7 days ago are still there');
+set local role authenticated;
+select pg_temp.at('2027-01-19 09:01');
+select is(pg_temp.remove(106), 'done', 'a minute later, once more');
+reset role;
+select is(pg_temp.taps('b2') || ' / ' || (pg_temp.taps('09') like '101 save'), '105 delete, 106 delete / true', 'the older ids are gone, B''s only');
+set local role authenticated;
+select pg_temp.at('2027-01-12 09:00');
+
 select pg_temp.sign_in('d4');
-select is(pg_temp.call(format('select public.save_my_timetable(%L)', pg_temp.grid())), 'done', 'a student with no class yet can save one');
+select is(pg_temp.save(pg_temp.grid(), 4), 'done', 'a student with no class yet can save one');
 
 -- The school year: this one, the coming one from 14 days before it starts, none
 -- in between.
 select pg_temp.sign_in('a1');
 select pg_temp.at('2027-07-01 10:00');
-select is(pg_temp.call(format('select public.save_my_timetable(%L)', pg_temp.grid())), 'no_school_year', 'no calendar for next year: no_school_year');
+select is(pg_temp.save(pg_temp.grid(), 5), 'no_school_year', 'after the last day of school: no_school_year');
 select ok(pg_temp.saved('a1') like '2026-2027 %09:00', 'the one already there is left alone');
 reset role;
-insert into private.school_years (name, first_day, last_day, toussaint_end) values ('2027-2028', '2027-09-13', '2028-06-30', '2027-11-01');
+-- (A year that isn't a real one: see « last_year » above.)
+insert into private.school_years (name, first_day, last_day, toussaint_end) values ('2098-2099', '2098-09-15', '2099-06-25', '2098-11-02');
 set local role authenticated;
-select pg_temp.at('2027-08-29 23:59');
-select is(pg_temp.call(format('select public.save_my_timetable(%L)', pg_temp.grid())), 'no_school_year', 'in the summer: not yet, it would be last year''s timetable');
-select pg_temp.at('2027-08-30 00:00');
-select is(pg_temp.call(format('select public.save_my_timetable(%L)', pg_temp.grid())), 'done', '14 days before the first day: accepted');
-select is(pg_temp.saved('a1'), '2027-2028 true 2027-08-30 00:00', 'last year''s row becomes the new year''s, date included');
-select is(pg_temp.call('select public.delete_my_timetable()'), 'done', 'A deletes it');
+select pg_temp.at('2098-08-31 23:59');
+select is(pg_temp.save(pg_temp.grid(), 6), 'no_school_year', 'in the summer: not yet, it would be last year''s timetable');
+select pg_temp.at('2098-09-01 00:00');
+select is(pg_temp.save(pg_temp.grid(), 7), 'done', '14 days before the first day: accepted');
+select is(pg_temp.saved('a1'), '2098-2099 true 2098-09-01 00:00', 'last year''s row becomes the new year''s, date included');
+select is(pg_temp.remove(9), 'done', 'A deletes it');
 select is(pg_temp.saved('a1'), 'nothing', 'gone');
 select ok(pg_temp.saved('d4') <> 'nothing', 'and only theirs');
-select is(pg_temp.call('select public.delete_my_timetable()'), 'done', 'twice: no error');
+select is(pg_temp.remove(10), 'done', 'twice: no error');
 reset role;
 
 -- Someone who is no longer let in can still delete their own.
 insert into public.timetables (student_id, school_year, weeks) values ('00000000-0000-4000-8000-0000000000ee', '2026-2027', pg_temp.grid());
 set local role authenticated;
 select pg_temp.sign_in('ee');
-select is(pg_temp.call('select public.delete_my_timetable()'), 'done', 'an account no longer on the domain deletes its timetable');
+select is(pg_temp.remove(11), 'done', 'an account no longer on the domain deletes its timetable');
 select is(pg_temp.saved('ee'), 'nothing', 'gone too');
 reset role;
 
