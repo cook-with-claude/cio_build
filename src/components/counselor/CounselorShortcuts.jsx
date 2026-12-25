@@ -8,7 +8,7 @@ import { summaryMessage } from '@/lib/messages'
 // Top of the counselor side: open the list of next appointments, and preview
 // « Liste définitive » (the summary she receives just after the cutoff, for
 // every day that has just locked).
-// summary: see cutoffSummary in useDemoStore.js (null: no school day left)
+// summary: see cutoffSummary in selectors.js (null: no school day left)
 export default function CounselorShortcuts({ upcomingCount, onShowUpcoming, summary }) {
   const [showSummary, setShowSummary] = useState(false)
 

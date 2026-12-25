@@ -157,7 +157,7 @@ const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 // that has just locked (one day per list since 2026-12-02: Monday's on
 // Saturday, Tuesday's on Sunday; `days` keeps a list shape).
 // days: [{ date, confirmed, declined, lateCancellations }] (see cutoffSummary
-// in useDemoStore.js); confirmed/declined: [{ slot, student, booking }],
+// in state/selectors.js); confirmed/declined: [{ slot, student, booking }],
 // lateCancellations: [{ slot, student, reason }], each sorted by time.
 export function summaryMessage({ days }) {
   // `none` agrees with the title: « aucun » / « aucune ».
