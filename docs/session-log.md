@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-12-25 · Session 44: the school's Supabase and Netlify accounts
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** answer IT's e-mail of 21 December, which gave access to the CPF owner account.
+
+**Done**
+- **Production Supabase project created** with the owner account: `cio-prod`, its own organization, Frankfurt, free plan. Empty.
+- **Netlify site created** with the owner account, free plan, no Git link, nothing published (checked: no deploy, the address answers 404).
+- **Two e-mails sent to IT:** the consent screen's name and logo, the project ID and redirect address, the permissions and the sender; then the Netlify address for the subdomain, and that the name and logo are provisional.
+- Files: docs only. The addresses are in `CLAUDE.local.md`.
+
+**Decisions** (also in `docs/decisions.md`)
+- The app's name and logo stay open until the CPF validates them; Nadim proposes « RDV-CIO ».
+
+**Known issues / notes**
+- The CPF Google Workspace blocks « Continue with Google » on Netlify: sign in there by e-mail and password.
+- Netlify's website no longer creates an empty site; its command-line tool does (`netlify sites:create`). On Nadim's PC that tool is signed in to his personal account.
+- IT was not told that a password reset on the owner account stops the app's e-mails.
+- `cio-dev` needs its own Google key: not asked yet.
+
+---
+
 ## 2026-12-25 · Session 43: Khaled's review of PR #63 handled
 
 **Who:** Nadim + Claude Code (local)
