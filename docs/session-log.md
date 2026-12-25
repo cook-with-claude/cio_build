@@ -18,7 +18,8 @@
 - The exception above, and « Liste définitive » keeps a request declined at the cutoff after its slot is closed (PR #65).
 
 **Known issues / notes**
-- Khaled now has Codex: either of them can run a checkpoint. Session 42's note says otherwise.
+- Khaled now has Codex: either of them can run a checkpoint.
+- **Open, before production exists:** a wrong calendar file can't be taken out once `cio-dev` has received it, even if production hasn't. What to do then isn't decided.
 - On Nadim's PC, `npm run build` fails today: Smart App Control blocks its program (rolldown). Lint and the tests run. CI builds. Not worked around.
 
 ---

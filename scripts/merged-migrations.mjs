@@ -22,7 +22,7 @@ const MAIN = 'origin/main'
 // (docs/runbook.md, « The calendar changes »): a later file can't correct them,
 // because the wrong day would still cancel its appointments. Add the file's name
 // here in the pull request that deletes it, only when Nadim says so and
-// « Send to cio-dev », preview, still lists it as waiting. Deleting is all this allows.
+// « Send to cio-dev », preview, still lists it as waiting. The corrected calendar comes in a new file.
 export const TAKEN_OUT = []
 
 const RULE = 'A merged migration is never changed: write a new one (.claude/rules/database.md).'

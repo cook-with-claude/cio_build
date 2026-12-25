@@ -87,10 +87,28 @@ test('a wrong calendar file, never sent, can be deleted once it is on the list, 
   assert.deepEqual(changed(calendar), ['supabase/migrations/1_merged.sql'])
   assert.deepEqual(changed(), ['supabase/migrations/1_merged.sql', path])
   assert.deepEqual(changed(calendar, '1_merged.sql'), ['supabase/migrations/1_merged.sql']) // calendar files only
+
+  // The real repair: the corrected file, almost the same, comes with the deletion.
+  git('switch', 'main')
+  const days = Array.from({ length: 40 }, (_, i) => `select ${i};\n`).join('')
+  writeFileSync(migration(calendar), days)
+  commit()
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('switch', '-C', 'work')
+  rmSync(migration(calendar))
+  writeFileSync(migration('3_reference_data.sql'), days.replace('select 7;', 'select 8;'))
+  commit()
+  assert.deepEqual(changed(calendar), [])
+  assert.deepEqual(changed(), [path])
 })
 
 test('a file on the list is really gone', () => {
   for (const name of TAKEN_OUT) assert.equal(existsSync(new URL(`../supabase/migrations/${name}`, import.meta.url)), false, name)
+})
+
+test('a merged file deleted on this PC only is still locked', () => {
+  rmSync(migration('1_merged.sql'))
+  assert.equal(isMerged(migration('1_merged.sql')), true)
 })
 
 test('other capitals in the path open the same file on Windows, and are caught too', (t) => {
