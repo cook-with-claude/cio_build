@@ -109,7 +109,7 @@ export function reducer(state, action) {
     // days before `today` are skipped. The copies share `batchId` in their
     // ids, so the copy can be undone.
     case 'copyPreviousWeek': {
-      const added = copiableSlots(state.slots, action.weekStart, action.today).map((s, i) => ({
+      const added = copiableSlots(state.slots, action.weekStart, action.today, state.daysOff).map((s, i) => ({
         ...s,
         id: `${action.batchId}-${i}`,
         date: addDays(s.date, 7),

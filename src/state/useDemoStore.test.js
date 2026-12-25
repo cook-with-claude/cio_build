@@ -213,7 +213,7 @@ test("a student's next booking ignores past and cancelled ones", () => {
       { id: 'b2', slotId: 'b', studentId: 'stu-1', status: 'confirmed' },
     ],
   })
-  assert.equal(upcomingBookingFor(state, 'stu-1', at.date).booking.id, 'b2')
+  assert.equal(upcomingBookingFor(state, 'stu-1', at).booking.id, 'b2')
 })
 
 test('"Fermer toute la journée" closes free open slots only', () => {

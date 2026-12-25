@@ -12,17 +12,18 @@ import { activeBookingForSlot, slotsInCell } from '@/state/selectors'
 const isOpenAndFree = (state, slot) => slot.kind === 'open' && !activeBookingForSlot(state.bookings, slot.id)
 
 function isBookable(state, now, slot) {
-  return isOpenAndFree(state, slot) && !dayBookingBlock(slot.date, now, state.settings, state.closedDays)
+  return isOpenAndFree(state, slot) && !dayBookingBlock(slot.date, now, state.settings, state.closedDays, state.daysOff)
 }
 
 // Timetable experiment: true / false when the student has given their
-// timetable (the slot fits it or not), undefined otherwise.
+// timetable (the slot fits it or not), undefined otherwise. Also undefined
+// without an `anchor` (which weeks are Q1 isn't known yet).
 export function slotFitsStudent(state, slot) {
   const { timetable } = state
-  return timetable ? slotFits(timetable.days, timetable.anchor, slot) : undefined
+  return timetable?.anchor ? slotFits(timetable.days, timetable.anchor, slot) : undefined
 }
 
-const onlyCompatible = (state) => Boolean(state.timetable?.onlyCompatible)
+const onlyCompatible = (state) => Boolean(state.timetable?.anchor && state.timetable.onlyCompatible)
 
 // Bookable, and not hidden by « Seulement les créneaux compatibles ».
 function isListed(state, now, slot) {
@@ -62,6 +63,7 @@ function dayStatuses(state, studentId, now, date) {
 // 'same-week': it says the day has a slot the student will see « Disponible »
 // tomorrow morning (and saw this morning), so it reveals nothing they can't
 // see anyway (docs/rules.md, privacy).
+// The live app gets no time for such a day, only `state.freeTomorrow`.
 // 'closed': past the day's cutoff. 'same-week': a day of this week after the
 // hour with a slot the student could take tomorrow (open, free, and fitting
 // their timetable if « Seulement les créneaux compatibles » is on); its
@@ -70,9 +72,11 @@ function dayStatuses(state, studentId, now, date) {
 // nothing to book. 'none-compatible': the compatible-only switch hides every
 // slot of the day.
 export function studentDayNote(state, studentId, now, date) {
-  const block = dayBookingBlock(date, now, state.settings, state.closedDays)
+  const block = dayBookingBlock(date, now, state.settings, state.closedDays, state.daysOff)
   if (block === 'closed') return block
-  if (block === 'same-week') {
+  if (block === 'same-week' && state.freeTomorrow) {
+    if (state.freeTomorrow[date]) return block
+  } else if (block === 'same-week') {
     const tomorrow = state.slots.filter((s) => s.date === date && isOpenAndFree(state, s))
     if (tomorrow.some((s) => !(onlyCompatible(state) && !slotFitsStudent(state, s)))) return 'same-week'
     if (tomorrow.length) return 'none-compatible'

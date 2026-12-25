@@ -3,7 +3,7 @@ import { useState } from 'react'
 import MessageDialog from '@/components/MessageDialog'
 import MessageList from '@/components/MessageList'
 import WeekView from '@/components/WeekView'
-import { formatLongDate, formatTime, isSchoolDay } from '@/lib/dates'
+import { dayOffLabelWith, formatLongDate, formatTime, isSchoolDayWith } from '@/lib/dates'
 import { reminderMessage, terminaleOnlyNotice } from '@/lib/messages'
 import { levelBookingBlock, reminderMoment, weekSlotMinutes } from '@/lib/rules'
 import { studentById, upcomingBookingFor } from '@/state/selectors'
@@ -42,7 +42,7 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
   // Timetable experiment: "import" | "manual" | "edit" while its dialog is open.
   const [timetableMode, setTimetableMode] = useState(null)
 
-  const upcoming = upcomingBookingFor(state, student.id, now.date)
+  const upcoming = upcomingBookingFor(state, student.id, now)
   const myMessages = state.messages.filter((m) => m.studentId === student.id)
 
   // `reason` is only given after the cutoff (late cancellation).
@@ -95,7 +95,8 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
       slotMinutes={weekSlotMinutes(state.slots, weekStart, settings)}
       // Only list what the student can act on; the day note explains empty days.
       isTimeShown={(date, time) => studentCell(state, student.id, now, date, time).status !== 'unavailable'}
-      isDayOff={(date) => !isSchoolDay(date)}
+      isDayOff={(date) => !isSchoolDayWith(date, state.daysOff)}
+      dayOffName={(date) => dayOffLabelWith(date, state.daysOff)}
       hasDot={(date) => dayHasAvailableSlot(state, student.id, now, date)}
       renderDayExtra={(date) => {
         const note = studentDayNote(state, student.id, now, date)

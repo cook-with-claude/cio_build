@@ -5,6 +5,9 @@ import {
   NO_CALENDAR_LABEL,
   addDays,
   dayOffLabel,
+  dayOffLabelWith,
+  isSchoolDayWith,
+  nextSchoolDayWith,
   formatTime,
   formatWeekRange,
   formatWeekRangeShort,
@@ -77,4 +80,32 @@ test('the database calls a day outside the listed years what dayOffLabel calls i
   ]
   const sentences = [dayOffLabel('2027-07-15', years), NO_CALENDAR_LABEL]
   assert.deepEqual([...body.matchAll(/(?:then|else) '([^']+)'/g)].map((m) => m[1]), sentences)
+})
+
+// The live store's list of days off (docs/architecture.md 8.4): 2026-11-16 to
+// 2026-11-27 here, with a strike the bundled calendar doesn't know.
+const DAYS_OFF = { from: '2026-11-16', to: '2026-11-27', labels: { '2026-11-18': 'Grève', '2026-11-27': 'Grève' } }
+
+test('a strike day from the server is a day off, under its name', () => {
+  assert.equal(isSchoolDayWith('2026-11-18', DAYS_OFF), false)
+  assert.equal(dayOffLabelWith('2026-11-18', DAYS_OFF), 'Grève')
+  assert.equal(nextSchoolDayWith('2026-11-17', DAYS_OFF), '2026-11-19')
+  assert.equal(isSchoolDayWith('2026-11-21', DAYS_OFF), false) // a Saturday
+})
+
+test('inside the range the server decides, outside it the bundled calendar', () => {
+  const reopened = { from: '2026-12-21', to: '2026-12-22', labels: {} }
+  assert.equal(isSchoolDayWith('2026-12-21', reopened), true) // first day of the range
+  assert.equal(dayOffLabelWith('2026-12-22', reopened), null) // last day of the range
+  assert.equal(isSchoolDayWith('2026-12-23', reopened), false)
+  assert.equal(dayOffLabelWith('2026-12-23', reopened), 'Vacances de Noël')
+  assert.equal(isSchoolDayWith('2026-11-27', DAYS_OFF), false) // last day
+  assert.equal(nextSchoolDayWith('2026-11-26', DAYS_OFF), '2026-11-30')
+})
+
+test('without a list from the server, the bundled calendar answers', () => {
+  assert.equal(isSchoolDayWith('2026-11-18'), true)
+  assert.equal(dayOffLabelWith('2026-12-25'), 'Vacances de Noël')
+  assert.equal(nextSchoolDayWith('2026-12-18'), '2027-01-04')
+  assert.equal(nextSchoolDayWith('2027-06-30'), null)
 })

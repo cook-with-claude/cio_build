@@ -131,7 +131,11 @@ export function reminderMessage({ student, slot, booking }) {
 
 // --- Messages to the counselor ---------------------------------------------
 
-const who = (student) => `${student.name} (${student.className})`
+// A meeting given in person has no class.
+const who = (student) => (student.className ? `${student.name} (${student.className})` : student.name)
+
+// One line of « Liste définitive »: its time, then what there is to say.
+const listLine = (slot, ...parts) => `• ${[formatTime(slot.start), ...parts].filter(Boolean).join(' · ')}`
 
 // Sent to her as soon as a student cancels after the cutoff.
 export function lateCancellationNotice({ student, slot, reason }) {
@@ -159,13 +163,21 @@ const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 // days: [{ date, confirmed, declined, lateCancellations }] (see cutoffSummary
 // in state/selectors.js); confirmed/declined: [{ slot, student, booking }],
 // lateCancellations: [{ slot, student, reason }], each sorted by time.
+// No `declined` in the live app: a request left unanswered is accepted.
 export function summaryMessage({ days }) {
   // `none` agrees with the title: « aucun » / « aucune ».
   const section = (title, none, items, line) =>
     items.length ? [`${title} (${items.length}) :`, ...items.map(line)] : [`${title} : ${none}.`]
   const bookingLine = ({ slot, student, booking }) => {
     const topic = bookingTopic(booking)
-    return `• ${formatTime(slot.start)} · ${student.name} · ${student.className}${topic ? ` · ${topic}` : ''}`
+    return listLine(
+      slot,
+      student.name,
+      student.className,
+      topic,
+      booking.autoAccepted && 'acceptée automatiquement',
+      booking.source === 'in_person' && 'en personne',
+    )
   }
   return {
     subject: `Liste définitive des rendez-vous du ${dateList(days.map((d) => d.date))}`,
@@ -173,9 +185,9 @@ export function summaryMessage({ days }) {
       // A heading per day, only when the summary covers several days.
       ...(days.length > 1 ? [capitalize(formatLongDate(date))] : []),
       ...section('Rendez-vous confirmés', 'aucun', confirmed, bookingLine),
-      ...section('Demandes refusées automatiquement', 'aucune', declined, bookingLine),
+      ...(declined ? section('Demandes refusées automatiquement', 'aucune', declined, bookingLine) : []),
       ...section('Annulations tardives', 'aucune', lateCancellations, ({ slot, student, reason }) =>
-        `• ${formatTime(slot.start)} · ${student.name} · ${student.className} · ${reasonLabel(reason)}`,
+        listLine(slot, student.name, student.className, reasonLabel(reason)),
       ),
     ]),
   }

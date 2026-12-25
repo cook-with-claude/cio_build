@@ -5,8 +5,10 @@ import {
   addDays,
   addMinutes,
   isSchoolDay,
+  isSchoolDayWith,
   minutesToTime,
   nextSchoolDay,
+  nextSchoolDayWith,
   startOfWeek,
   timeToMinutes,
   toussaintEnd,
@@ -56,6 +58,20 @@ export const daySlotTimes = (slotMinutes) =>
   dayRows(slotMinutes)
     .filter((row) => row.kind === 'slot')
     .map((row) => row.start)
+
+// A longer appointment is two 25-minute slots in a row between the same bells
+// (the counselor, 2026-12-18): `next` starts right after `first`, both starts
+// of one window. The twin of the database's private.is_long_pair.
+export function isLongPair(first, next) {
+  const from = timeToMinutes(first)
+  return (
+    timeToMinutes(next) === from + 25 &&
+    BOOKING_WINDOWS.some((w) => {
+      const offset = from - timeToMinutes(w.start)
+      return offset >= 0 && offset % 25 === 0 && from + 50 <= timeToMinutes(w.end)
+    })
+  )
+}
 
 // --- Slot length -------------------------------------------------------------
 // The lengths she can pick in « Durée d'un créneau ». 25 minutes fits two
@@ -158,6 +174,8 @@ export function sameWeekClosed(date, now, settings) {
 //     earlier), it closes now, and its list goes 5 minutes later (Nadim,
 //     2026-12-20, Codex #4 Q1).
 // Later days lock on a later date, so they simply follow the new hour.
+// A day without school gets no closure (private.settle_day records none
+// either, unless a meeting is on it): nextSummary would list it.
 export function closuresBeforeHourChange(now, oldSettings, newSettings, closedDays = {}) {
   const oldHour = cutoffHour(oldSettings)
   const newHour = cutoffHour(newSettings)
@@ -165,7 +183,7 @@ export function closuresBeforeHourChange(now, oldSettings, newSettings, closedDa
   const added = {}
   for (let i = 0; i <= CUTOFF_DAYS_BEFORE; i++) {
     const date = addDays(now.date, i)
-    if (closedDays[date]) continue
+    if (closedDays[date] || !isSchoolDay(date)) continue
     const oldLock = { date: lockDay(date), time: oldHour }
     let closedAt = null
     if (oldHour && !isBefore(now, oldLock)) closedAt = oldLock
@@ -221,12 +239,13 @@ export function firstVisibleDate(date, settings) {
 //   "closed"          today, a past day, past the 2-day cutoff, or recorded
 //                     as closed
 //   "not-school-day"  a weekend, a holiday, or outside the listed school years
+//                     (`daysOff`: the live app's list, see dates.js)
 //   "same-week"       a day of this week, after the cutoff hour
 //   "too-far"         beyond the booking horizon
 // Used for what the student sees and for her tooltips (about the day only).
-export function dayBookingBlock(date, now, settings, closedDays = {}) {
+export function dayBookingBlock(date, now, settings, closedDays = {}, daysOff) {
   if (isLocked(date, now, settings, closedDays)) return 'closed'
-  if (!isSchoolDay(date)) return 'not-school-day'
+  if (!isSchoolDayWith(date, daysOff)) return 'not-school-day'
   if (sameWeekClosed(date, now, settings)) return 'same-week'
   if (!isWithinHorizon(date, now, settings)) return 'too-far'
   return null
@@ -240,8 +259,8 @@ export function dayBookingBlock(date, now, settings, closedDays = {}) {
 // (the database's private.booking_block gives the same answer, see
 // test/rule-cases.json). The screens still show Première and Seconde the
 // slots before Toussaint, with a message: they use dayBookingBlock.
-export function studentBookingBlock(date, now, settings, level, closedDays = {}) {
-  const day = dayBookingBlock(date, now, settings, closedDays)
+export function studentBookingBlock(date, now, settings, level, closedDays = {}, daysOff) {
+  const day = dayBookingBlock(date, now, settings, closedDays, daysOff)
   if (day) return day
   if (!['terminale', 'premiere', 'seconde'].includes(level)) return 'no-level'
   if (levelBookingBlock(level, now)) return 'terminale-only'
@@ -261,13 +280,15 @@ export const SUMMARY_DELAY_MINUTES = 5
 // The summary her preview shows: today's if a school day locks today (before
 // or after it is sent), otherwise the next one; null once the listed school
 // years hold no more school day (or her hour is unreadable). A recorded
-// closure keeps its own list time.
+// closure keeps its own list time, and its list even if the day has stopped
+// being a school day since (a closure after the cutoff, architecture 8.3).
 // -> { dates: ["YYYY-MM-DD"], sentAt: { date, time } }
-export function nextSummary(now, settings, closedDays = {}) {
-  const date = nextSchoolDay(addDays(now.date, CUTOFF_DAYS_BEFORE - 1))
+export function nextSummary(now, settings, closedDays = {}, daysOff) {
+  const due = addDays(now.date, CUTOFF_DAYS_BEFORE) // the day that locks today
+  const recorded = recordedClosure(due, now, closedDays)
+  if (recorded) return { dates: [due], sentAt: recorded.listAt }
+  const date = nextSchoolDayWith(addDays(now.date, CUTOFF_DAYS_BEFORE - 1), daysOff)
   if (!date) return null
-  const recorded = recordedClosure(date, now, closedDays)
-  if (recorded) return { dates: [date], sentAt: recorded.listAt }
   const hour = cutoffHour(settings)
   if (!hour) return null
   return { dates: [date], sentAt: { date: lockDay(date), time: addMinutes(hour, SUMMARY_DELAY_MINUTES) } }

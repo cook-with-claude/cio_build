@@ -15,6 +15,7 @@ import {
   closuresBeforeHourChange,
   cutoffHour,
   dayBookingBlock,
+  isLongPair,
   dayRows,
   daySlotTimes,
   firstVisibleDate,
@@ -357,4 +358,39 @@ test('after the Toussaint break, Première and Seconde can book too', () => {
   assert.equal(levelBookingBlock('premiere', at('2026-11-02', '07:00')), null)
   assert.equal(levelBookingBlock('seconde', at('2027-03-01', '10:00')), null)
   assert.equal(openToAllLevelsFrom(at('2026-10-20', '10:00')), '2026-11-02')
+})
+
+// --- The server's days off ---------------------------------------------------
+const strikeOn = (date) => ({ from: date, to: date, labels: { [date]: 'Grève' } })
+
+test('a strike day from the server can’t be booked, and gets no list', () => {
+  const now = at(MON, '10:00')
+  assert.equal(dayBookingBlock(NEXT_MON, now, settings, {}, strikeOn(NEXT_MON)), 'not-school-day')
+  assert.equal(studentBookingBlock(NEXT_MON, now, settings, 'terminale', {}, strikeOn(NEXT_MON)), 'not-school-day')
+  assert.deepEqual(nextSummary(now, settings, {}, strikeOn(WED)).dates, [THU])
+})
+
+test('a day closed, then taken by a closure, still gets its list', () => {
+  const closed = { [WED]: { closedAt: at(MON, '15:00'), listAt: at(MON, '15:05') } }
+  const list = { dates: [WED], sentAt: at(MON, '15:05') }
+  assert.deepEqual(nextSummary(at(MON, '16:00'), settings, closed, strikeOn(WED)), list)
+  // Before it closed (the demo clock moved back), the calendar decides.
+  assert.deepEqual(nextSummary(at(MON, '14:00'), settings, closed, strikeOn(WED)).dates, [THU])
+})
+
+test('changing the hour records no closure on a day without school', () => {
+  // Thursday: the day after tomorrow is a Saturday.
+  const closed = closuresBeforeHourChange(at(THU, '16:00'), settings, { ...settings, cutoffTime: '17:00' })
+  assert.deepEqual(Object.keys(closed), [THU, '2026-11-20']) // not Saturday 21
+})
+
+test('a longer appointment: the next 25 minutes, between the same bells', () => {
+  assert.equal(isLongPair('10:05', '10:30'), true)
+  assert.equal(isLongPair('07:45', '08:10'), true)
+  assert.equal(isLongPair('08:10', '08:40'), false) // a bell in between
+  assert.equal(isLongPair('08:10', '08:35'), false) // no slot starts there
+  assert.equal(isLongPair('10:30', '10:05'), false) // the wrong way round
+  assert.equal(isLongPair('10:05', '10:05'), false)
+  assert.equal(isLongPair('07:50', '08:15'), false) // not slot starts
+  assert.equal(isLongPair('11:30', '11:55'), false) // her lunch
 })

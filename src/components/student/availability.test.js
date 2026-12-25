@@ -6,6 +6,7 @@ import {
   dayHasAvailableSlot,
   nextAvailableSlot,
   studentCell,
+  slotFitsStudent,
   studentDayNote,
   studentWeekNote,
   weekHasNoAvailableSlot,
@@ -198,4 +199,39 @@ test('with « Seulement les créneaux compatibles », the same-week note needs a
   assert.equal(studentDayNote(shown, ME, mondayEvening, THU), 'same-week')
   const fit = { ...makeState({ slots: [slot('f', THU, '09:00', '09:30')] }), timetable: thursdayMorningFree(true) }
   assert.equal(studentDayNote(fit, ME, mondayEvening, THU), 'same-week')
+})
+
+// --- The live store’s data ---------------------------------------------------
+
+test('a strike day from the server offers nothing', () => {
+  const state = makeState({ slots: [slot('a', THU, '09:00', '09:30')] })
+  const strike = { ...state, daysOff: { from: THU, to: THU, labels: { [THU]: 'Grève' } } }
+  assert.equal(studentCell(strike, ME, tuesdayMorning, THU, '09:00').status, 'unavailable')
+  assert.equal(nextAvailableSlot(strike, tuesdayMorning), undefined)
+})
+
+test('the second half of their 50 minutes is theirs, not « Disponible »', () => {
+  const state = makeState({
+    slots: [slot('a', THU, '10:05', '10:30'), slot('b', THU, '10:30', '10:55')],
+    bookings: [{ id: 'bk', slotId: 'a', slotIds: ['a', 'b'], studentId: ME, status: 'confirmed' }],
+  })
+  assert.equal(studentCell(state, ME, tuesdayMorning, THU, '10:30').status, 'mine-confirmed')
+  assert.equal(nextAvailableSlot(state, tuesdayMorning), undefined)
+})
+
+test('a timetable without a named week marks and hides nothing', () => {
+  const timetable = { ...thursdayMorningFree(true), anchor: undefined }
+  const state = { ...makeState({ slots: [slot('c', THU, '11:00', '11:30')] }), timetable }
+  assert.equal(slotFitsStudent(state, state.slots[0]), undefined)
+  const cell = studentCell(state, ME, tuesdayMorning, THU, '11:00')
+  assert.equal(cell.status, 'available')
+  assert.equal(cell.fits, undefined)
+  assert.equal(studentDayNote(state, ME, tuesdayMorning, THU), null)
+})
+
+test('same week: the server says whether a time is free tomorrow', () => {
+  const note = (more) => studentDayNote({ ...makeState(), ...more }, ME, mondayEvening, THU)
+  assert.equal(note({ freeTomorrow: { [THU]: true } }), 'same-week')
+  assert.equal(note({ freeTomorrow: {} }), 'none-available')
+  assert.equal(note({}), 'none-available')
 })

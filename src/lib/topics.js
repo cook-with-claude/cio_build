@@ -36,6 +36,15 @@ export const TOPICS_BY_LEVEL = {
 export const topicsFor = (level) =>
   (TOPICS_BY_LEVEL[level] ?? []).map((id) => TOPICS.find((t) => t.id === id))
 
+// Why a student asks for a longer appointment: a fixed list (docs/rules.md,
+// rule 2). The ids are those of bookings.long_reason in the database.
+export const LONG_REASONS = [
+  { id: 'plusieurs_sujets', label: 'Plusieurs sujets à aborder' },
+  { id: 'dossier', label: 'Dossier de candidature à préparer' },
+  { id: 'decision', label: 'Décision d’orientation importante' },
+  { id: 'autre', label: 'Autre' },
+]
+
 export const OTHER_TOPIC = 'autre'
 export const OTHER_TOPIC_MAX_LENGTH = 25
 
