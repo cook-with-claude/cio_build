@@ -6,7 +6,7 @@ import WeekView from '@/components/WeekView'
 import { formatLongDate, formatTime, isSchoolDay } from '@/lib/dates'
 import { reminderMessage, terminaleOnlyNotice } from '@/lib/messages'
 import { levelBookingBlock, reminderMoment, weekSlotMinutes } from '@/lib/rules'
-import { studentById, upcomingBookingFor } from '@/state/useDemoStore'
+import { studentById, upcomingBookingFor } from '@/state/selectors'
 import { dayHasAvailableSlot, studentCell, studentDayNote } from './availability'
 import BookingDialog from './BookingDialog'
 import BookingRulesDisclosure from './BookingRulesDisclosure'
@@ -32,7 +32,7 @@ const DAY_NOTE_ICONS = { closed: Lock, 'same-week': Clock }
 // header (from App), placed under the student's booking.
 export default function StudentView({ state, actions, weekStart, now, studentId, phone = false, weekNav = null }) {
   const { settings } = state
-  const student = studentById(studentId)
+  const student = studentById(state, studentId)
   // Première and Seconde can't book until the end of the Toussaint break:
   // they still see the slots, and this message explains why.
   const levelNotice = levelBookingBlock(student.level, now) ? terminaleOnlyNotice(now) : null

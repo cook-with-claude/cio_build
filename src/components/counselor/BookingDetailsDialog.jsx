@@ -24,7 +24,7 @@ import { formatLongDate, formatTime } from '@/lib/dates'
 import { reminderMessage } from '@/lib/messages'
 import { bookingTopic } from '@/lib/topics'
 import { reminderMoment } from '@/lib/rules'
-import { activeBookingForSlot, studentById } from '@/state/useDemoStore'
+import { activeBookingForSlot, studentById } from '@/state/selectors'
 
 const slotLabel = (s) => `${formatLongDate(s.date)}, ${formatTime(s.start)}–${formatTime(s.end)}`
 
@@ -37,7 +37,7 @@ export default function BookingDetailsDialog({ booking, state, actions, now, onC
   const [sent, setSent] = useState(null) // { title, messageId }
 
   const { slots, bookings, messages } = state
-  const student = studentById(booking.studentId)
+  const student = studentById(state, booking.studentId)
   // Remembered, so the dialog still works if the slot is closed after a cancellation.
   const [slotSnapshot] = useState(() => slots.find((s) => s.id === booking.slotId))
   const slot = slots.find((s) => s.id === booking.slotId) ?? slotSnapshot

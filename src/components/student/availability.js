@@ -4,7 +4,7 @@
 import { weekDays } from '@/lib/dates'
 import { dayBookingBlock, daySlotTimes, slotMinutesOn } from '@/lib/rules'
 import { slotFits } from '@/lib/timetable'
-import { activeBookingForSlot, slotsInCell } from '@/state/useDemoStore'
+import { activeBookingForSlot, slotsInCell } from '@/state/selectors'
 
 // True when a student could book `slot` right now (the day rules: the
 // student's level is checked when they book, see levelBookingBlock, so
