@@ -243,3 +243,137 @@ commit;
 ```
 
 Then she signs out and in once more. Check: `select * from private.counselor_accounts();` says `linked`.
+
+## The app is broken or stopped (outage plan)
+
+**Take your time: the worst case is « the old way ».** Students go to the office without an appointment, as before. Appointments already booked stay valid.
+
+Do the steps in order: **look → pause bookings → tell the counselor → repair → come back → write it down.**
+
+> **What exists today (2026-12-25):** the database and its maintenance switch, on `cio-dev`, with fake data. The app on screen is still the demo: it isn't connected to the database, so the switch changes nothing on it. A step marked **(from M2)**, **(from M4)** or **(from M5)** can't be done before that milestone is built.
+>
+> **To settle before the pilot:** who can open the production dashboards (`docs/architecture.md`, Q8). Every step below needs that person.
+
+**Who hears about it:** today, whoever notices. **(From M5)** the alarm e-mails the maintainers when the app stops working. It says that something is wrong, not what: start at step 1.
+
+### 1. Look: what is broken? (5 minutes)
+
+Go down the table and stop at the first line that fits.
+
+| Look at | If you see | It is | Go to |
+|---|---|---|---|
+| Supabase › the project's home page | « Paused », or a **Resume project** button | The database is asleep: nothing works | Step 4, « Paused database » |
+| [status.supabase.com](https://status.supabase.com) | An incident in progress | Supabase itself is down: nothing to repair, only wait | Step 3 |
+| The site's address, on your phone, **without** the school's Wi-Fi **(from M5)** | « Site not available » | Netlify's monthly credits are used up. It lasts until next month, unless the school decides otherwise | Step 3, then tell Nadim |
+| The same | A blank page or an error | The website. [netlifystatus.com](https://www.netlifystatus.com) says if it's Netlify. If not, it may be our last version | Step 2, then step 4, « Bad new version » |
+| The sign-in button **(from M2)** | Nobody can sign in | Sign-in | Step 4, « Sign-in » |
+| The alarm, or a student who booked and got no e-mail **(from M4)** | The app works, e-mails don't leave | The e-mails, or the timed job that sends them | Step 4, « E-mails » |
+| The app | Wrong times, wrong names, double bookings | A bug | **Step 2 now**, then step 4, « Bad new version » |
+
+**Only one person has the problem?** It isn't an outage. If they opened the link inside Instagram or another app: open it in Safari or Chrome. Otherwise: « Corrections », in the sign-in section above.
+
+### 2. Pause new bookings (the maintenance switch)
+
+Use it when the app answers but can't be trusted. **If the database is paused or down, skip this step:** the switch is in the database, and nobody can book anyway.
+
+1. Supabase › **the right project** (check its name at the top) › **SQL Editor**. Paste, then **Run**:
+
+   ```sql
+   update private.config set maintenance = true where id returning maintenance;
+   ```
+
+   Success: one line, `maintenance` = `true`. It works at once, with nothing to publish. **No line at all?** The project was never set up (sign-in section, step 2): nobody can book there anyway.
+2. **Not sure if it is on?** This only looks:
+
+   ```sql
+   select maintenance from private.config;
+   ```
+
+   `true` = bookings are paused. `false` = the app is open.
+
+| While it is on | |
+|---|---|
+| A student books | **Refused by the database**, even from a page already open |
+| A student cancels | Still works, with a reason if it's late, as usual |
+| Appointments already booked | Stay valid. Requests waiting for an answer too: they still count as accepted at the deadline |
+| The counselor | Everything still works: her list, answering, cancelling, opening times, adding an appointment |
+| Signing in | Still works |
+| What students see **(from M5)** | A calm message instead of the booking screens. Before M5, only the refusal: no message explains why |
+| Lists and e-mails **(from M4)** | Keep leaving |
+
+**It doesn't stop the counselor's side.** If the bug damages what she does, say so in step 3 (« ne l'utilisez pas pour le moment »).
+
+### 3. Tell the counselor (one message, nothing for her to do)
+
+One e-mail, from Nadim or Khaled. **Never a student's name in it.** Copy:
+
+> Bonjour,
+>
+> L'application de rendez-vous est momentanément en pause. Vous n'avez rien à faire : les rendez-vous déjà pris restent valables, et les élèves peuvent passer à votre bureau comme avant. Nous vous écrirons dès qu'elle fonctionne de nouveau.
+>
+> Bien cordialement,
+
+- **She can't open the app either** (database or website down)? She can't see her appointments there. **(From M4)** add: « La liste définitive de chaque jour est dans vos e-mails. » Each day's list reaches her 2 days before, so she already has the nearest days, unless the e-mails are what broke.
+- **Students:** nothing to send. They go to the office, as before.
+- One message now, one when it's over. No technical details, no questions.
+
+### 4. Repair
+
+**Paused database.** Supabase's free plan puts a project to sleep after about 7 quiet days, and e-mails the project's owner about a week before.
+
+1. Supabase › the project › **Resume project** › confirm. Wait until the home page no longer says it is paused.
+2. Check the database's own locks: sign-in section above, step 3, point 5 (resuming can install a small Postgres update). Success: 9 lines, all `true`.
+3. On `cio-dev`: GitHub › **Actions** › **Keep cio-dev awake** › **Run workflow**. Success: green. This robot is what should have kept it awake: if it is red, its message says why.
+4. **(From M4)** The timed job catches up by itself: lists and e-mails for the days to come leave, those of past days don't. Nothing to run by hand.
+
+**Sign-in (from M2).** Nobody can sign in:
+
+1. [Google's status page](https://www.google.com/appsstatus/dashboard/): an incident? Wait.
+2. Students are refused, but the testers get in: the app is still closed to the school. This only looks:
+
+   ```sql
+   select testers_only from private.config;
+   ```
+
+   `true` = testers only. On production, open it with the sign-in section, step 5, **only if all its checks have passed**. On `cio-dev`, `true` is normal: leave it.
+3. Otherwise, compare Supabase › **Authentication** with the sign-in section, step 3: **Google** on, the hook on, the site's exact address. **Never switch on another way to sign in** to get around it.
+
+**E-mails (from M4).** The app tries each e-mail 5 times, then marks it `failed` and the alarm rings. Bookings aren't affected.
+
+1. **Find the cause first.** The most likely: the password of the mailbox that sends them was changed, which cuts the app's access. The mailbox has to be connected again.
+2. Then each failed e-mail is sent again, or dropped if it's too late to be useful. **The alarm rings until none is left.** _The exact lines will be written here at M4, with the table they use. Don't invent one._
+3. The counselor's list didn't leave? It's also in the app, on her screen.
+
+**Bad new version (from M5).** Keep bookings paused (step 2). How to go back to the version before isn't decided yet: it is a proposal, « R3 », in [pull request #48](https://github.com/cook-with-claude/cio_build/pull/48). **Never correct the database by hand:** a correction is a new migration.
+
+**Anything else, or not sure:** leave bookings paused and ask for a developer (or Claude Code), with what you saw in step 1. A day of pause costs little.
+
+### 5. Come back
+
+1. Check **before** opening again: the site opens on a phone **(from M5)**, a student account and a counselor account sign in **(from M2)**, and each sees its own screen. On production, don't book a test appointment: it would land in the counselor's list.
+2. Open bookings again (only if you paused them):
+
+   ```sql
+   update private.config set maintenance = false where id returning maintenance;
+   ```
+
+   Success: one line, `maintenance` = `false`.
+3. An hour or two later, on a school day, check that students are booking. This counts, and shows no name:
+
+   ```sql
+   select count(*) from public.bookings where source = 'online' and created_at > now() - interval '2 hours';
+   ```
+
+   More than `0`: bookings go through. `0` doesn't prove a problem (a quiet moment): look again later.
+4. **(From M4)** A new booking's e-mail arrives within a few minutes, and **(from M5)** the alarm is quiet again.
+5. Tell the counselor:
+
+   > Bonjour,
+   >
+   > L'application de rendez-vous fonctionne de nouveau. Vous n'avez rien à faire. Merci de votre patience.
+   >
+   > Bien cordialement,
+
+### 6. Write it down (5 minutes, the same day)
+
+In `docs/session-log.md`, five lines: when it started and ended; what people saw; the cause; what repaired it; what would stop it from happening again. **The repo is public: no name, no address, no screenshot, no copied log.** If a step of this page was wrong or missing, correct the page too.
