@@ -17,7 +17,7 @@ You test the CIO booking app the way real users use it, in a real browser. Stude
 1. **Happy paths:** student books, cancels, late-cancels with a reason; counselor opens slots, protects time, cancels/moves a booking, sees requests and the Liste définitive.
 2. **Sizes:** phone 375 and 390 px (touch), laptop 1280 px; light and dark; reduced motion.
 3. **Misuse:** double/triple taps on every action; tapping before load; reload mid-action; back button; two tabs; slow network (throttle) and offline; signed out mid-action.
-4. **Edges:** empty week, holiday, around 13:35 on a cutoff day (her default hour), a level that can't book yet, « Autre » at 25 and 26 characters, the longer-appointment « Autre » at 30 and 31 characters, and a longer appointment whose next slot another student books first.
+4. **Edges:** empty week, holiday, just before and after her cutoff hour on a cutoff day, a level that can't book yet, each « Autre » text at its limit and one character over (limits and hours: `docs/rules.md`, rules 2 and 4), and a longer appointment whose next slot another student books first.
 5. **Look:** compare with `demo-final`: layout, spacing, wording, motion. Touch targets ≥ 44 px. No sideways scrolling. Console errors.
 
 ## Report

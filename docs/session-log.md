@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-25 · Session 43: Khaled's review of PR #63 handled
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** answer Khaled's reviews of the night, and get PR #67 and PR #60 ready.
+
+**Done**
+- **PR #66 merged** (session 42's notes).
+- **PR #63:** the lock on merged migrations has one exception, a short list of wrong calendar files never sent anywhere (`TAKEN_OUT`). The runbook, the database rule and `AGENTS.md` say the same thing. The hook also recognises a path typed with other capitals on Windows. `docs/STATUS.md` brought up to date with `main`. `code-reviewer`: nothing blocking, its two "should fix" handled. Khaled is asked to review again, then merges.
+- **PR #67 reviewed** (`code-reviewer`): nothing blocking, the fix works in Chromium. Three similar bugs, already on `main`, are listed in `docs/STATUS.md`. Not tested: Safari, a real iPhone.
+- **PR #60:** Codex prompt given to Nadim; no review yet.
+
+**Decisions** (also in `docs/decisions.md`)
+- The exception above, and « Liste définitive » keeps a request declined at the cutoff after its slot is closed (PR #65).
+
+**Known issues / notes**
+- Khaled now has Codex: either of them can run a checkpoint.
+- **Open, before production exists:** a wrong calendar file can't be taken out once `cio-dev` has received it, even if production hasn't. What to do then isn't decided.
+- On Nadim's PC, `npm run build` fails today: Smart App Control blocks its program (rolldown). Lint and the tests run. CI builds. Not worked around.
+
+---
+
 ## 2026-12-25 · Session 42: Khaled reviews the open pull requests
 
 **Who:** Khaled + Claude Code (local)

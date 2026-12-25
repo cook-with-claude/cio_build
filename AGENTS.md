@@ -41,7 +41,7 @@ These apply to every review (`/review`, a pasted checkpoint prompt, or a pull re
 - Every table in an exposed schema has row-level security on, with policies that check ownership, not just "signed in". Updates need both `USING` and `WITH CHECK`.
 - `security definer` functions set a fixed `search_path` and check who is calling. Views don't bypass row-level security.
 - Grants to `anon` and `authenticated` are the smallest needed. The service key never reaches the browser.
-- A merged migration is never edited: a change is a new migration.
+- A merged migration is never edited: a change is a new migration. One exception: a wrong calendar file never sent anywhere may be deleted (`TAKEN_OUT` in `scripts/merged-migrations.mjs`).
 - If Supabase's skills are installed (`supabase`, `supabase-postgres-best-practices`), use them.
 
 ### Secrets and the public repo (rule 6)
