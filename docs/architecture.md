@@ -778,12 +778,11 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 - **Unit tests** (`npm test`), as today, for `src/lib/`.
 - **Shared rule examples:** `test/rule-cases.json`, `cancel-cases.json` and `text-cases.json` run against the JS and, generated, against the database. CI fails if a generated file is out of date. A new time rule adds its cases there: just before, at and after the hour, both summer-time switches, holidays and breaks, the turn of the school year, a cutoff moved after a day has closed.
 - **Reference data in sync:** calendar, topics and bell grid are generated from the JS files into a migration, and a database test checks they match. Two lists generated from the same file can share the same mistake, so hand-written SQL tests check the grid too.
-- **Built parts:** their tests are in `supabase/tests/database/`, one file per part. The scenarios came from the reviews (`docs/reviews/`; R8 to R13 are Khaled's).
+- **Built parts:** their tests are in `supabase/tests/database/`, one file per part. The scenarios came from the reviews (`docs/reviews/`; R8 to R13 are Khaled's). Among them, 50 minutes given while her other device protects or closes the next slot, both orders (`46_long_time_races`): never a closed or protected time under an appointment.
 
 **Still to write, each with the part it proves** (more are asked for where their part is described: 4.1, 5 for `auth.flow_state`, 7.5, 8.1, 8.3 and 9):
 - **Students' reads: written in PR #60** (`45_student_reads`); when it merges, remove this line and check that the slot after a longer request still shows. With the tick stopped, a request past its cutoff reads as confirmed (`auto_accepted`, longer time `dropped`); student A gets none of B's rows, nor any meeting given in person; a time taken in person never appears in `list_bookable_slots`, while the slot after a longer request still does; a closure day shows its label.
 - **Student and counselor screens (M2, M3):** success is shown only once the server accepts; both week views show a closure made by the runbook with the bundled calendar unchanged; her list card, with the tick stopped, shows the expired request as accepted automatically.
-- **Her actions (built, race missing):** 50 minutes given while her other device protects or closes the next slot, both orders → never a closed or protected time under an appointment.
 - **The timed job (M4):**
   - run twice in a row, the second run does nothing;
   - a late run while she changes the cutoff hour, both orders → one confirmation each, one list, at the original time;
