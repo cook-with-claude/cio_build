@@ -1553,8 +1553,8 @@ select pg_temp.exec('setup', $q$ delete from private.days_closed where day betwe
 
 -- --- 43. A day closed by the timed job while she moves the hour -----------------------------------------------------------
 
--- The job doesn't exist yet: h1 plays it, with its locks (settings shared, then
--- the day). It closes Friday 14 at 13:35 on Wednesday 12.
+-- h1 plays the job, with its locks (settings shared, then the day); the real one:
+-- 48_tick_races. It closes Friday 14 at 13:35 on Wednesday 12.
 select pg_temp.open('d5', '00000000-0000-4000-9000-000000000030', '2027-05-12 13:36');
 create function pg_temp.job(d date, closed timestamptz) returns text language sql as $f$
   select format($q$ with s as materialized (select 1 from public.settings for share) select private.settle_day(%L, %L, %L)::text from s $q$, d, closed, closed)
