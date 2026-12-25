@@ -707,7 +707,7 @@ Her e-mails go to **one** address, `counselor_notify_email` (4.3), not to every 
 | Local (a PC) | a local Supabase stack in Docker (works on Nadim's PC; `supabase/README.md`), or the development project | Vite dev server | fake | building screens |
 | CI (GitHub Actions) | a throw-away Supabase stack started inside the runner, built from the migrations | — | fake seed | every push: migrations apply, database tests, shared examples, race test |
 | Development (cloud) | Supabase Free project | Vercel pull-request previews (decided 2026-12-03) | fake | trying features; what Nadim and Khaled click |
-| Production | Supabase project in Frankfurt (decided, IT, 2026-12-17); **waits for the CPF owner account** | Netlify site on the CPF subdomain | real | pilot and launch |
+| Production | Supabase project in Frankfurt (decided, IT, 2026-12-17); project created 2026-12-25 (`cio-prod`), empty | Netlify site on the CPF subdomain | real | pilot and launch |
 
 - **Migrations** live in `supabase/migrations/` and go through the Supabase CLI. CI builds a fresh database from them on every push. They are applied to development or production with `supabase db push --remote` only on Nadim's order (CLAUDE.md), never by hand in a dashboard. Auth settings live in `supabase/config.jsonc`.
 
@@ -742,7 +742,7 @@ Nothing secret in the repo. `.env.example` lists names only.
 
 **Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** (IT, 2026-12-17: Pro isn't decided and the pilot runs on the free plan. That goes against choice 12 for the pilot. **To settle with Nadim before M5:** what keeps the pilot's database awake, and what replaces Pro's daily backups.) Free plan limit of 2 projects per organization: to check.
 
-**Region: decided (IT, 2026-12-17), Frankfurt** (eu-central-1), like `cio-dev`. Production is created on Nadim's order, in the CPF owner account.
+**Region: decided (IT, 2026-12-17), Frankfurt** (eu-central-1), like `cio-dev`. Created 2026-12-25 in the CPF owner account.
 
 **Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`). Without Pro, the pilot has none: to settle, above.
 
@@ -878,7 +878,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 5. **E-mail flooding:** a script booking and cancelling in a loop could use up the daily sending quota, and her « Liste définitive » would then not go out. → booking limit per student, caps per recipient, her e-mails first.
 6. **The two copies of the rules (JS and SQL) drifting apart** → shared examples in CI.
 7. **Sending mailbox not ready in time** → M4 blocked, and the pilot with it: the pilot needs the confirmation, « annulé », late-cancellation and « Liste définitive » e-mails (Nadim, 2026-12-08).
-8. **No access yet to the CPF owner account** → no Google key, so nobody can sign in, and no production database (`docs/STATUS.md`).
+8. **No Google key yet** (asked to IT on 2026-12-25) → nobody can sign in (`docs/STATUS.md`).
 9. **Lebanon changing summer time at short notice** (as in 2023) → time-zone data lags, and times could be off by one hour for a few days. Low probability; watch for it.
 10. **Handover in June 2027:**
     - everything in migrations and `supabase/config.jsonc`, a runbook, no settings that exist only in a dashboard;
@@ -929,7 +929,7 @@ The conflicts between the first docs (C1 to C6) were settled on 2026-12-03 and a
 - **Q3. End of the school year:** the last day of the official calendar; the deletion runs 7 days after it (2026-12-23). (9)
 - **Q4. An empty « Liste définitive »** is sent anyway, with a short, kind « aucun rendez-vous » wording.
 - **Q5. Calendar events show the student's name.** [PROPOSAL] the year-end job deletes the events the app wrote. (11)
-- **Q6. Data location, subdomain, sender, account owner:** answered by IT on 2026-12-17. Still open: access to the owner account (`docs/STATUS.md`).
+- **Q6. Data location, subdomain, sender, account owner:** answered by IT on 2026-12-17. Access to the owner account received 2026-12-21.
 - **Q7. Message previews:** removed; e-mails are automatic.
 - **Q8. Who may open the production dashboard:** CPF IT only (2026-12-04). Reopened on 2026-12-17 for the maintenance after June 2027. (4.3)
 - **Q9. Netlify credits:** stay on Netlify, publish only on purpose. (12)

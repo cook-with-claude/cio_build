@@ -5,6 +5,10 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 ## 2026-12-25: the server remembers each timetable tap
 - **Each tap on « Enregistrer » or « Supprimer » (the student's timetable) leaves a random id, which button, and when** (Nadim, on PR #60; found by Codex, B2), so a tap sent again never undoes a newer one. Added to the list of stored data (`docs/rules.md`, rule 2), with its limits.
 
+## 2026-12-25: the app's name and logo are provisional
+- **The CPF has not validated a name or a logo; both can change to suit the school** (Nadim, told to IT). He proposes **« RDV-CIO »** in place of « Rendez-vous d'orientation ». The app's screens keep the current name until the CPF answers.
+- **The production Supabase project and the Netlify site are created now, on the free plans, with the CPF owner account** (Nadim), without waiting for the school's answer on Supabase Pro.
+
 ## 2026-12-25: one exception to the lock on merged migrations
 - **A calendar file with a wrong day, already on `main` but never sent to any project, may be deleted,** on Nadim's word only (Nadim; found by Khaled's review of PR #63). Its name goes on a short list in `scripts/merged-migrations.mjs`, in the same pull request. Everything else stays locked.
 - **« Liste définitive » keeps a request declined at the cutoff, even if the counselor then closes that slot** (Nadim, on PR #65): she still sees that the student had asked.
