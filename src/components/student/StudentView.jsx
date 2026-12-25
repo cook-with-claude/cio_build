@@ -29,7 +29,7 @@ const DAY_NOTE_ICONS = { closed: Lock, 'same-week': Clock }
 // In the demo there is no login: the student side acts as one fake student
 // (`studentId`, picked with « Niveau de l’élève (démo) »).
 // `phone`: phone layout (see the order below). `weekNav`: on phones, the week
-// header (from App), placed under the student's booking.
+// header (from StudentSide), placed under the student's booking.
 export default function StudentView({ state, actions, weekStart, now, studentId, phone = false, weekNav = null }) {
   const { settings } = state
   const student = studentById(state, studentId)
