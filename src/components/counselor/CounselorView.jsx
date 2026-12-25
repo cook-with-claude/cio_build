@@ -64,7 +64,7 @@ function DayAction({ icon: Icon, label, date, onClick }) {
   )
 }
 
-// `showUpcoming` opens the "Prochains rendez-vous" window (its button is in App).
+// `showUpcoming` opens the "Prochains rendez-vous" window (its button is in CounselorShortcuts).
 export default function CounselorView({
   state,
   actions,
