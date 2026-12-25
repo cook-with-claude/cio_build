@@ -1,9 +1,9 @@
 # Jobs and e-mails: the build plan of section `[C]`
 
-_Written 2026-12-25, for steps 1 to 5 of `[C]` (`docs/sections.md`). **A plan, not code:** no migration is written before PR #60 is merged (one database pull request at a time). The design is `docs/architecture.md` 9 and 10; this page says in which order to build it, where, and what is missing. The French texts are in `docs/emails.md`, not here._
+_Written 2026-12-25, for steps 1 to 5 of `[C]` (`docs/sections.md`). **A plan, not code:** PR #60 is merged, so step 1 can take the single database place (`docs/sections.md`, rule 2). The design is `docs/architecture.md` 9 and 10; this page says in which order to build it, where, and what is missing. The French texts are in `docs/emails.md`, not here._
 
 - **[PROPOSAL]** = not in the design yet. The rest is already decided or designed.
-- File names are shortened: `book_slot` = `supabase/migrations/20261221000000_book_slot.sql`, `sign_in` = `20261222000000_sign_in.sql`, `counselor_actions` = `20261222100000_…`, `day_settings` = `20261223000000_counselor_day_and_settings.sql`, `closure` = `20261223100000_closure.sql`. Line numbers are those of `main` at `2a583d5`; those of `architecture.md` move when PR #60 merges.
+- File names are shortened: `book_slot` = `supabase/migrations/20261221000000_book_slot.sql`, `sign_in` = `20261222000000_sign_in.sql`, `counselor_actions` = `20261222100000_…`, `day_settings` = `20261223000000_counselor_day_and_settings.sql`, `closure` = `20261223100000_closure.sql`. Line numbers are those of `main` at `062732b`.
 
 ## In plain words
 
@@ -15,7 +15,7 @@ If the clerk sleeps for three days, nothing is lost: the next round catches up, 
 
 ## Before step 1
 
-1. PR #60 is merged, and its Codex findings handled. The new migration's date is later than `20261224000000`.
+1. ~~PR #60 merged, and its Codex findings handled~~: done. The new migration's date is later than `20261224000000`.
 2. Nadim has answered Q1 to Q4 at the end. The others can wait for the step that names them.
 3. **Which copy to replace.** Two « M4 » comments sit in **old copies**. Rebuilding from one of them would silently undo later fixes:
 
@@ -42,7 +42,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 - **The year-end deletion runs in a job of its own.** It needs the settings alone. Asking for that while already sharing them can deadlock with `update_settings`.
 - The sender never holds a lock on the outbox while it waits for the e-mail service.
 
-**One failure must not stop the rest.** The design wants one transaction per day (`architecture.md:566`). In Postgres, a procedure with a `set search_path` line, our rule for every function, **can't commit in the middle** ([docs](https://www.postgresql.org/docs/17/sql-createprocedure.html)). [PROPOSAL] `private.tick()` stays a function, with one protected block (`begin … exception`) per day and per step: if Tuesday fails, only Tuesday is undone, and the next minute tries again.
+**One failure must not stop the rest.** The design wants one transaction per day (`architecture.md:596`). In Postgres, a procedure with a `set search_path` line, our rule for every function, **can't commit in the middle** ([docs](https://www.postgresql.org/docs/17/sql-createprocedure.html)). [PROPOSAL] `private.tick()` stays a function, with one protected block (`begin … exception`) per day and per step: if Tuesday fails, only Tuesday is undone, and the next minute tries again.
 
 **Privacy.** A Postgres error can contain the whole refused row, a student's words included, and the scheduler stores the error text in its run log. So the tick catches every error and keeps **only the 5-character error code**, never the message. The e-mail service's answer isn't stored either, and `send-emails` answers the database with counts only (`pg_net` keeps answers for 6 hours).
 
@@ -205,22 +205,22 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **To settle or fix before step 1 or 2**
 
-1. **A new holiday tells her nothing.** `private.add_holiday` cancels appointments (`closure:503`) but has no « M4 » comment; only `close_days` has (`closure:360`). `architecture.md:583` wants one line for both.
+1. **A new holiday tells her nothing.** `private.add_holiday` cancels appointments (`closure:503`) but has no « M4 » comment; only `close_days` has (`closure:360`). `architecture.md:613` wants one line for both.
 2. **E-mails about something already over.** Two holes.
-   - `settle_day` (`day_settings:143-149`) accepts whatever waits on the day, sessions of this morning included, and `update_settings` calls it for today (`day_settings:493-496`). The design excludes past **days** (`architecture.md:574`), not past **sessions**. The helper of step 1 checks the start time.
-   - The sender drops an e-mail when the booking **changed** (`architecture.md:640`), not when its time has **passed**. A mailbox blocked for 3 days would then send old reminders. Hence the table of step 3.
-3. **When does a closure send her a line? Two answers.** `closure:360` and `architecture.md:583`: if something was cancelled **or** her list has gone. `docs/decisions.md:148`: nothing cancelled, no e-mail. And the comment is inside the loop over days: a 5-day closure would send 5 e-mails, where the design says « one line ». A holiday import calls `add_holiday` once per day: same problem. Recommended: only if something was cancelled, and the sender groups the waiting lines into one e-mail.
+   - `settle_day` (`day_settings:143-149`) accepts whatever waits on the day, sessions of this morning included, and `update_settings` calls it for today (`day_settings:493-496`). The design excludes past **days** (`architecture.md:604`), not past **sessions**. The helper of step 1 checks the start time.
+   - The sender drops an e-mail when the booking **changed** (`architecture.md:671`), not when its time has **passed**. A mailbox blocked for 3 days would then send old reminders. Hence the table of step 3.
+3. **When does a closure send her a line? Two answers.** `closure:360` and `architecture.md:613`: if something was cancelled **or** her list has gone. `docs/decisions.md:155`: nothing cancelled, no e-mail. And the comment is inside the loop over days: a 5-day closure would send 5 e-mails, where the design says « one line ». A holiday import calls `add_holiday` once per day: same problem. Recommended: only if something was cancelled, and the sender groups the waiting lines into one e-mail.
 4. **« At most one a day » has no memory.** No table of `architecture.md` 5 records that the « requests waiting » e-mail left today, and sent rows are deleted. Hence the small table of step 4.
-5. **Her list and her screen would disagree after a closure.** The list must show the appointments a closure cancelled (`architecture.md:555`, `:574`). But `counselor_bookings` returns only those **in person** (`closure:541-542`), not the students' online ones. The e-mail would show them, the card in the app wouldn't. To fix with `private.final_list`, before `[B]` step 3. **And if the closure is called off** (`closure:388`), nobody is told, neither her nor the students.
+5. **Her list and her screen would disagree after a closure.** The list must show the appointments a closure cancelled (`architecture.md:558`, `:574`). But `counselor_bookings` returns only those **in person** (`closure:541-542`), not the students' online ones. The e-mail would show them, the card in the app wouldn't. To fix with `private.final_list`, before `[B]` step 3. **And if the closure is called off** (`closure:388`), nobody is told, neither her nor the students.
 6. **A deadline written in an e-mail can become wrong.** The confirmation says until when cancelling is free (`src/lib/messages.js`, `confirmationMessage`). If she changes the hour (`day_settings:443`), nobody is told. And for a request accepted **at** the cutoff, that deadline is already past when the e-mail leaves. For `docs/emails.md`: another sentence in that case.
-7. **« Every closed day gets its list » against « never a day long gone »** (`architecture.md:574` and `:534`). The plan follows the second: from today on. So on the first run, or after a pause, she can get up to 3 lists at once, « aucun rendez-vous » included. The same happens when a holiday becomes a school day again after its cutoff.
+7. **« Every closed day gets its list » against « never a day long gone »** (`architecture.md:604` and `:534`). The plan follows the second: from today on. So on the first run, or after a pause, she can get up to 3 lists at once, « aucun rendez-vous » included. The same happens when a holiday becomes a school day again after its cutoff.
 
 **To settle before step 3 or 5**
 
-8. **An account created in July would be erased every time the job runs.** The job starts again if « anything it should have deleted is there again » (`architecture.md:588`), and an account counts as used only with a new class, booking or timetable (`:591`). A new student who signs in on 10 July can have none: a class can't be chosen before 14 days from the start (`sign_in:634`). Recommended: an account created after the last day counts as used, and « there again » looks at dated data only.
-9. **The 13-month limit against accounts in use.** « Nothing is kept more than 13 months » (`architecture.md:598`), yet an account kept by a late run can pass 13 months while in use. If it holds an appointment, the database refuses, and the whole run fails. Recommended: the limit is for bookings, times, clicks and timetables, and for accounts unused since.
-10. **Daily caps with nothing to count.** The design wants caps per person and an alert on unusual volume (`architecture.md:577`), but deletes a row once sent (`:827`). Recommended: keep sent rows 48 hours (kind and id only).
-11. **Which address?** The app writes to the address of the first sign-in, which IT may have given to someone else since (`architecture.md:626`). The database already knows the address Google gave at the last sign-in (`sign_in:154`). Q5.
+8. **An account created in July would be erased every time the job runs.** The job starts again if « anything it should have deleted is there again » (`architecture.md:618`), and an account counts as used only with a new class, booking or timetable (`:591`). A new student who signs in on 10 July can have none: a class can't be chosen before 14 days from the start (`sign_in:634`). Recommended: an account created after the last day counts as used, and « there again » looks at dated data only.
+9. **The 13-month limit against accounts in use.** « Nothing is kept more than 13 months » (`architecture.md:629`), yet an account kept by a late run can pass 13 months while in use. If it holds an appointment, the database refuses, and the whole run fails. Recommended: the limit is for bookings, times, clicks and timetables, and for accounts unused since.
+10. **Daily caps with nothing to count.** The design wants caps per person and an alert on unusual volume (`architecture.md:607`), but deletes a row once sent (`:827`). Recommended: keep sent rows 48 hours (kind and id only).
+11. **Which address?** The app writes to the address of the first sign-in, which IT may have given to someone else since (`architecture.md:657`). The database already knows the address Google gave at the last sign-in (`sign_in:154`). Q5.
 12. **The demo's texts still speak of automatic refusals,** replaced on 2026-12-18: `autoDeclinedMessage` and « Demandes refusées automatiquement » in `src/lib/messages.js`, and `cutoffSummary` in `src/state/selectors.js:105`. The list must not be sent with them.
 
 **Times computed in two places**
@@ -233,8 +233,8 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **The free plan** (Supabase's docs, read 2026-12-25)
 
-15. **A paused project runs nothing:** no list, no reminder, no deletion. A free project pauses after about 7 days of low « user activity ». [The page](https://supabase.com/docs/guides/platform/free-project-pausing) doesn't say whether the scheduler's own work counts: **assume it doesn't.** July, when the deletion is due, is the quietest month. What keeps the pilot awake is still open (`architecture.md:712`).
-16. No limit found in the way: [500,000 Edge Function calls a month](https://supabase.com/docs/guides/functions/pricing) against at most 44,640 ticks. One scheduled job never runs twice at the same time (a late run waits), which answers `architecture.md:915`.
+15. **A paused project runs nothing:** no list, no reminder, no deletion. A free project pauses after about 7 days of low « user activity ». [The page](https://supabase.com/docs/guides/platform/free-project-pausing) doesn't say whether the scheduler's own work counts: **assume it doesn't.** July, when the deletion is due, is the quietest month. What keeps the pilot awake is still open (`architecture.md:743`).
+16. No limit found in the way: [500,000 Edge Function calls a month](https://supabase.com/docs/guides/functions/pricing) against at most 44,640 ticks. One scheduled job never runs twice at the same time (a late run waits), which answers `architecture.md:947`.
 17. Two facts in `architecture.md` are out of date: a paused project can now be restored for 1 year, not 90 days (`:712`); mail ports 25 and 587 are now documented as [blocked](https://supabase.com/docs/guides/functions/limits) (`:646`), which confirms « not SMTP ».
 
 **To check while building:** `pg_cron`, `pg_net` and the Vault on the local and CI databases; the owner's right to clean `cron.job_run_details` and `auth.flow_state`; sharing `messages.js` with the Edge Function (it also loads `dates.js`, `rules.js`, `topics.js`, `text.js` and the school calendar); whether Gmail recognises a repeated delivery id, and its daily limit.
@@ -242,7 +242,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 ## Questions for Nadim
 
 **Before step 1 or 2**
-- **Q1. She declines only the extra 25 minutes, or another student takes them: does the student get an e-mail?** Decided for the cutoff: no (`architecture.md` 9). Not clear when she declines herself (`architecture.md:457`). Recommended: no e-mail in all three cases; the app shows 25 minutes.
+- **Q1. She declines only the extra 25 minutes, or another student takes them: does the student get an e-mail?** Decided for the cutoff: no (`architecture.md` 9). Not clear when she declines herself (`architecture.md:460`). Recommended: no e-mail in all three cases; the app shows 25 minutes.
 - **Q2. « Des demandes attendent votre réponse »: at what time, and on weekends and holidays too?** Recommended: 9:00 every day. Monday's requests are accepted on Saturday at 13:35, so a weekday-only e-mail would miss them. A request made later that morning for a day closing at 13:35 is accepted without an e-mail to her. Needed for step 4 only, but it is better asked with Q3.
 - **Q3. A closure that cancels nothing, after her list has gone: one line to her or none?** Recommended: none (your decision of 2026-12-08). And one e-mail per closure, not per day.
 - **Q4. The switch, off by default, and up to 3 lists at once on the first day it is on: fine?** Recommended: yes, switched on by a runbook line, on a day you choose.

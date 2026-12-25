@@ -431,9 +431,9 @@ A new holiday never cancels a meeting in person: the calendar import refuses it,
 
 # Contradictions found
 
-- **What happens to an unanswered request.** Accepted at the cutoff since 2026-12-18 (`docs/decisions.md:83`). The code still refuses it: `src/lib/messages.js:79` and `:176`, `src/state/selectors.js:85` and `:105`, `src/state/useDemoStore.js:217`. The entry of 2026-12-25 (`docs/decisions.md:7`) still speaks of « a request declined at the cutoff » in her list, a case that disappears with the new rule. This file follows 2026-12-18.
-- **Declining only the extra time.** `docs/architecture.md:457` promises one e-mail for each answer; the table at `:619` lists only « passe à 50 minutes ». See question 4.
-- **« Texts already written »** (`docs/architecture.md:612`): six are not, see the table above.
+- **What happens to an unanswered request.** Accepted at the cutoff since 2026-12-18 (`docs/decisions.md:90`). The code still refuses it: `src/lib/messages.js:79` and `:176`, `src/state/selectors.js:85` and `:105`, `src/state/useDemoStore.js:217`. The entry of 2026-12-25 (`docs/decisions.md:14`) still speaks of « a request declined at the cutoff » in her list, a case that disappears with the new rule. This file follows 2026-12-18.
+- **Declining only the extra time.** `docs/architecture.md:460` promises one e-mail for each answer; the table at `:619` lists only « passe à 50 minutes ». See question 4.
+- **« Texts already written »** (`docs/architecture.md:643`): six are not, see the table above.
 - **A student's name in a subject line:** `src/lib/messages.js:139`. Removed here.
 - **A deadline already past:** `src/lib/messages.js:46` gives the cancellation deadline in every confirmation, but the one sent at the cutoff leaves when that deadline has just passed. Hence the variant in e-mail 2.
-- **One line to her per closure, or per day?** `docs/architecture.md:583` says one line; the mark for it in `supabase/migrations/20261223100000_closure.sql:360` sits inside the loop over the days. This file says one per closure.
+- **One line to her per closure, or per day?** `docs/architecture.md:613` says one line; the mark for it in `supabase/migrations/20261223100000_closure.sql:360` sits inside the loop over the days. This file says one per closure.

@@ -1,12 +1,12 @@
 # Foundation: build plan for `[0]` steps 3 and 4
 
-_Written 2026-12-25 from `main`, PR #60 (`24d56be`) and Codex's review of it. For whoever builds `docs/sections.md`, section `[0]`, steps 3 and 4. `docs/architecture.md` stays the reference. **[PROPOSAL]** = our idea, not decided. New French sentences and looks wait for Nadim._
+_Written 2026-12-25, checked again the same day against `main` with PR #60 and #69 merged (`062732b`). For whoever builds `docs/sections.md`, section `[0]`, steps 3 and 4. `docs/architecture.md` stays the reference. **[PROPOSAL]** = our idea, not decided. New French sentences and looks wait for Nadim._
 
-**Short names:** `ARCH` = `docs/architecture.md` on `main`. `ARCH-60` = the same file in PR #60. `SQL-60` = PR #60's `20261224000000_student_reads.sql`. `CS` = `docs/counselor-screens.md` (the counselor side's plan). `REV-60` = `docs/reviews/2026-12-25-student-reads.md` (branch `docs/codex-review-60`). A number after `:` is a line.
+**Short names:** `ARCH` = `docs/architecture.md` on `main`. `SQL-60` = `supabase/migrations/20261224000000_student_reads.sql` (PR #60). `CS` = `docs/counselor-screens.md` (the counselor side's plan). `REV-60` = `docs/reviews/2026-12-25-student-reads.md`. A number after `:` is a line.
 
 **In one sentence:** step 3 lays the pipes between the screens and the database, step 4 puts the front door on.
 
-**Can start now, before PR #60:** the build guard (section 3), `api.js` for everything already on `main`, the counselor's store, and the look of the sign-in screens for Nadim. **Waits for PR #60:** the student's reads. Its review asks for changes, marked **(60?)** below: read the merged SQL before coding those lines.
+**Can start now:** all of step 3. Steps 1 and 2 of `[0]` (PR #65, #69) and the student's reads (PR #60) are merged. `cio-dev` doesn't have PR #60's migration yet: it is sent there when Nadim asks. **Waits for Nadim:** the version of `@supabase/supabase-js` (section 8), before `api.js`; the look of the sign-in screens.
 
 ## 1. `src/lib/api.js`: the only file that talks to Supabase
 
@@ -22,7 +22,7 @@ Every function also answers `not_signed_in`. **S** = every student function also
 |---|---|---|---|
 | `myRole()` | `my_role()` | `'counselor'` or `'student'` | `no_profile` `not_school_account` |
 | `settings()` | table `settings`, one row | `slot_minutes`, `cutoff_time` (`"13:35:00"`), `approval_mode`, `booking_horizon_weeks` | none: no row = no profile |
-| `daysOff(from, to)` | `list_days_off(p_from, p_to)` **(60)** | `[{ date, label }]`, weekdays, 401 days at most | `no_profile` `not_school_account` `bad_request` |
+| `daysOff(from, to)` | `list_days_off(p_from, p_to)` | `[{ date, label }]`, weekdays, 401 days at most | `no_profile` `not_school_account` `bad_request` |
 
 **Student (S)**
 
@@ -31,11 +31,11 @@ Every function also answers `not_signed_in`. **S** = every student function also
 | `myProfile()` | table `profiles`, own row: `id, full_name, class_name, level, class_year` | that row. Never ask for `email` | none |
 | `listClasses()` | `list_classes()` | `[{ name, level }]` | |
 | `chooseClass(name)` | `choose_my_class(p_class)` | `{ class_name, level, class_year }` | `class_invalid` `class_already_set` `no_school_year` |
-| `bookableSlots()` | `list_bookable_slots()` **(60?)** | `{ now, days: [{ date, reason, label }], slots: [{ id, date, start_time, end_time, booking_id }] }` | |
-| `myBookings()` | `my_bookings()` **(60?)** | list of bookings, without `late_reason` | |
+| `bookableSlots()` | `list_bookable_slots()` | `{ now, days: [{ date, reason, label, free_tomorrow }], slots: [{ id, date, start_time, end_time, booking_id }] }` | |
+| `myBookings()` | `my_bookings()` | list of bookings, without `late_reason` | |
 | `myTimetable()` | table `timetables`, own row | `{ school_year, weeks }` or nothing | none |
-| `saveTimetable(weeks)` | `save_my_timetable(p_weeks)` **(60?)** | nothing | `timetable_invalid` `no_school_year` |
-| `deleteTimetable()` | `delete_my_timetable()` **(60?)** | nothing | only `not_signed_in` |
+| `saveTimetable(weeks, requestId)` | `save_my_timetable(p_weeks, p_request_id)` | nothing | `timetable_invalid` `request_id_required` `bad_request` `no_school_year` |
+| `deleteTimetable(requestId)` | `delete_my_timetable(p_request_id)` | nothing | only `not_signed_in` `request_id_required` `bad_request` |
 | `book(…)` | `book_slot(p_slot_id, p_topic, p_topic_other, p_long_reason, p_long_reason_other, p_request_id)` | the booking | `request_id_required` `maintenance` `class_unknown` `slot_not_available` `day_closed` `not_school_day` `same_week_closed` `too_far` `terminale_only` `one_booking_limit` `too_many_bookings` `topic_invalid` `other_text_invalid` `long_reason_invalid` `long_not_available` |
 | `cancelMine(id, reason)` | `cancel_my_booking(p_booking_id, p_reason)` | the booking | `booking_not_found` `booking_moved` `session_started` `reason_required` |
 
@@ -77,7 +77,7 @@ Anything else is `refused` with the code `unknown`. PostgREST's status codes: [i
 **`not_signed_in` will almost never arrive.** Signed-out visitors have no right to run any function, so Postgres refuses first with `42501` (HTTP 401). Someone handling only `not_signed_in` would show « Une erreur est survenue » instead of the sign-in screen.
 
 ### Codes to French sentences
-One file, `src/lib/errorMessages.js`: `errorSentence(code, action)`. It looks for `action:code`, then `code`, then the general sentence. So a code that needs two sentences gets a second line, and the rest stay as ARCH:418 wants. Unknown text from the server is never shown. The counselor's sentences: CS 6. The student's, all **[PROPOSAL]**:
+One file, `src/lib/errorMessages.js`: `errorSentence(code, action)`. It looks for `action:code`, then `code`, then the general sentence. So a code that needs two sentences gets a second line, and the rest stay as ARCH:420 wants. Unknown text from the server is never shown. The counselor's sentences: CS 6. The student's, all **[PROPOSAL]**:
 
 | Code | Sentence |
 |---|---|
@@ -113,8 +113,8 @@ One file, `src/lib/errorMessages.js`: `errorSentence(code, action)`. It looks fo
 - **A refusal is never sent again** by itself.
 - **After `noAnswer`:** reload first. Then, **once**, with the same id:
   - safe to send again as is: `book_slot`, `choose_my_class`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `add_in_person_booking`, `copy_previous_week`, `undo_copy`, `cancel_day`;
-  - only if what was clicked still looks as before the click: `set_cell`, `open_day`, `close_day`, `update_settings` (ARCH:434, CS 1);
-  - **never by itself: the timetable**, until PR #60 is fixed (REV-60 B2: a late retry brings back a deleted timetable).
+  - only if what was clicked still looks as before the click: `set_cell`, `open_day`, `close_day`, `update_settings`, and the timetable, saved or removed (ARCH:436, CS 1);
+  - **the timetable:** the server ignores a tap it has already done, but can't recognise one lost on its way there (REV-60 B2). So reload first, never reuse an id for another grid (it would answer yes and save nothing), and never keep an unsent tap after the page closes.
 - supabase-js never repeats a function call by itself (they are POSTs). It repeats plain table reads up to 3 times, waiting 1, 2 and 4 s ([source, 2.121.0](https://cdn.jsdelivr.net/npm/@supabase/postgrest-js@2.121.0/src/PostgrestBuilder.ts)). Switch that off with `.retry(false)`: the 60 s reload does the job.
 
 ### Privacy
@@ -150,7 +150,7 @@ Each load takes a number. An answer is kept only if:
 A load counts as a whole: one part fails, nothing is replaced and `stale` is set. Never half new, half old. An action's own answer isn't written into the state; the reload that follows is.
 
 ### Two reads that disagree
-Nothing makes two reads show the same instant (REV-60 S2 prefers one single answer; if PR #60 does that, most of this goes). Until then, for the student:
+Nothing makes two reads show the same instant: PR #60 kept two answers, and leaves this to the store (REV-60 S2, ARCH 8.4). For the student:
 
 | What arrives | Do |
 |---|---|
@@ -162,21 +162,21 @@ Nothing makes two reads show the same instant (REV-60 S2 prefers one single answ
 Still disagreeing after that reload: keep the booking's version, and wait for the next one. Hers: CS 1.
 
 ### Conversions the student store must make
-- `kind: 'open'` on every slot received. A `same_week` day's times are only for « Réservable demain » **(60?, REV-60 B1)**: `dayBookingBlock` with the server's clock keeps them hidden.
+- `kind: 'open'` on every slot received. A `same_week` day sends no time, only `free_tomorrow` (REV-60 B1): `studentDayNote` must read it for « Réservable demain », since it counts the day's slots today and there are none any more.
 - `slotId` of a booking = the first slot carrying its id. `studentId` = the profile's id.
-- A day with the reason `closed` goes into `closedDays` (ARCH-60 8.4), which needs a closing **moment** the server doesn't send (gap 5).
+- A day with the reason `closed` goes into `closedDays` (ARCH 8.4), which needs a closing **moment** the server doesn't send (gap 5).
 - `cutoff_time` cut to `"13:35"`.
 - Timetable: `true` / `false` / `null` ↔ `busy` / `free` / `unsure`; a missing period becomes `unsure`, lunch is always `free` (REV-60 S6); ignored outside its `school_year`.
 - **No Q1/Q2 reference yet:** `slotFits` with no `anchor` crashes (`timetable.js:77-78`). `slotFitsStudent` must answer `undefined` until there is one.
 
 ### The server's clock
 - Offset = server's Beirut time − the phone's Beirut time (`nowInBeirut`), measured at each load, halfway between question and answer. Every `now` in the screens = phone + offset. This also corrects a phone with an out-of-date time zone.
-- One hour a year is ambiguous (REV-60 S3). If PR #60 adds the exact instant, use that.
+- `now` comes with its offset (`2027-01-11T10:00:00.000+02:00`), so the hour that happens twice a year is clear too: read it with `new Date(now)` (REV-60 S3, settled).
 - `now` moves by itself, every 15 s: today `App.jsx` reads it only when something else redraws the page, so a page left open would keep « Disponible » past the cutoff.
 - For her: the phone's clock until `counselor_days` exists (gap 1).
 
 ### Shared files this needs (`[0]`)
-`isSchoolDay` and `dayOffLabel` read the calendar built into the app (`dates.js:63-89`), so « Grève » would never show. They take `state.daysOff` when there is one: `rules.js:229`, `selectors.js:43, 49`, `WeekView.jsx:144`, `StudentView.jsx:98`, `CounselorView.jsx:171`. The other changes to `selectors.js`, `rules.js` and `messages.js`: CS 0-C, plus `upcomingBookingFor`, which must use the booking's own time and stop at its end, not at midnight (ARCH-60 8.4).
+`isSchoolDay` and `dayOffLabel` read the calendar built into the app (`dates.js:63-89`), so « Grève » would never show. They take `state.daysOff` when there is one: `rules.js:229`, `selectors.js:43, 49`, `WeekView.jsx:144`, `StudentView.jsx:98`, `CounselorView.jsx:171`. The other changes to `selectors.js`, `rules.js` and `messages.js`: CS 0-C, plus `upcomingBookingFor`, which must use the booking's own time and stop at its end, not at midnight (ARCH 8.4).
 
 ## 3. Demo data, and no accident at build time
 
@@ -233,7 +233,7 @@ The hook's code (`google_only`, `not_school_account`, `testers_only`) should arr
 | `not_school_account`, `google_only` | Ce compte n’est pas un compte CPF. Merci de vous connecter avec l’adresse donnée par l’établissement. |
 | `testers_only` | L’application est en cours de test : elle n’est pas encore ouverte à ce compte. |
 | `error=access_denied`, nothing known | La connexion a été annulée. |
-| anything else (`account_conflict` included: Supabase hides it, ARCH:90) | La connexion n’a pas abouti. Merci de réessayer. Si le problème continue, passez au bureau du CIO. |
+| anything else (`account_conflict` included: Supabase hides it, ARCH:91) | La connexion n’a pas abouti. Merci de réessayer. Si le problème continue, passez au bureau du CIO. |
 
 With « Interne » on, Google stops outside accounts on **its own page** (`org_internal`) and they don't come back to us. Our sentence is the second lock.
 
@@ -241,7 +241,7 @@ With « Interne » on, Google stops outside accounts on **its own page** (`org_i
 Google refuses them (`disallowed_useragent`, [Google](https://developers.google.com/identity/protocols/oauth2/web-server)), on its own page. `src/lib/inAppBrowser.js` guesses from the browser's name (Android's `; wv)`, Instagram's and Facebook's marks, an iPhone with no `Safari/`), with tests. It is a guess: when in doubt, show the button, with a link to the help below it. The code only works in the browser that started, so the help must make them open the page in Safari or Chrome **before** signing in. The screen itself is `[A]` step 4; `[0]` provides the detection.
 
 ### What the browser keeps
-- supabase-js writes the session in `localStorage`: a one-hour key, a renewal key, and the account's name and address. The one-hour key contains the name and address too ([its fields](https://supabase.com/docs/guides/auth/jwt-fields)). After a Google sign-in, **Google's own key is written as well**. ARCH:95 says the app must not keep it.
+- supabase-js writes the session in `localStorage`: a one-hour key, a renewal key, and the account's name and address. The one-hour key contains the name and address too ([its fields](https://supabase.com/docs/guides/auth/jwt-fields)). After a Google sign-in, **Google's own key is written as well**. ARCH:96 says the app must not keep it.
 - **`storage` adapter:** before writing, remove `provider_token` and `provider_refresh_token`, and keep only `id` in `user`. Test: after a sign-in and after a renewal, `localStorage` holds neither. The name inside the one-hour key can't be removed.
 - Anything able to run a script on our page could read it. So: no outside script, no `dangerouslySetInnerHTML`, and [PROPOSAL] a strict list of allowed sources (« Content-Security-Policy ») with the Netlify site in M5.
 - Nothing else is stored: no booking, no timetable. The light/dark choice stays (not personal).
@@ -278,7 +278,7 @@ Same card, colours and header as the app, without the demo badge.
 | « Se déconnecter » | hers in Réglages; the student's in the header [PROPOSAL] |
 
 ### The package
-`@supabase/supabase-js` is **already approved in principle** (Nadim, 2026-12-04, ARCH:880); only the exact version must be shown to him before installing.
+`@supabase/supabase-js` is **already approved in principle** (Nadim, 2026-12-04, ARCH:912); only the exact version must be shown to him before installing.
 - **Why:** renewing keys, several tabs and the PKCE exchange are easy to get wrong by hand.
 - **Version:** 2.121.0, the latest on npm on 2026-12-25, MIT licence, Node 22 or later (we use 24). Pin it **without `^`**: several points above come from reading this version.
 - **Size:** its ready-made file is 223 KB, **57 KB once compressed** (measured). Measure our own build before and after in the pull request.
@@ -297,8 +297,8 @@ Same card, colours and header as the app, without the demo badge.
 
 | | Title | Needs | Codex |
 |---|---|---|---|
-| 1 | `[0]` Demo or live: a build that can't get it wrong | step 2 (`App.jsx` split) | no |
-| 2 | `[0]` `api.js`, sentences, tests 1 to 3 | the version OK; PR #60 for the student reads | no |
+| 1 | `[0]` Demo or live: a build that can't get it wrong | nothing: step 2 is merged (PR #69) | no |
+| 2 | `[0]` `api.js`, sentences, tests 1 to 3 | the version OK | no |
 | 3 | `[0]` Two stores, the clock, days off from the server | 2. Rewrites ARCH 13.3 | no, unless a rule in `rules.js` changes its result: then #4 |
 | 4 | `[0]` Sign-in, sign-out, loading, errors | 3, look approved | **yes, #3** |
 | 5 | `[0]` Database: 30 days, `counselor_days` | the single database place | **yes, #3 and #4** |
@@ -311,8 +311,8 @@ Same card, colours and header as the app, without the demo badge.
 ## 7. Missing or contradictory
 
 **Must be built, and nobody has the task**
-1. **Her clock and the closed days.** No function gives them (`20261220000000_main_tables.sql:602`; ARCH:761). Same as CS 7, gaps 1 and 2 → pull request 5.
-2. **The 30 days.** Decided, « built before any real booking can be read » (`docs/STATUS.md`, « Not to forget »; ARCH:97), but in no step of `docs/sections.md:30-34`. It needs a migration, so it takes the single database place.
+1. **Her clock and the closed days.** No function gives them (`20261220000000_main_tables.sql:602`; ARCH:792). Same as CS 7, gaps 1 and 2 → pull request 5.
+2. **The 30 days.** Decided, « built before any real booking can be read » (`docs/STATUS.md`, « Not to forget »; ARCH:98), but in no step of `docs/sections.md:30-34`. It needs a migration, so it takes the single database place.
 3. **A 429 signs students out**, and one school address shares 150 renewals per 5 minutes (`supabase/config.jsonc`, `rate_limit`; nothing in the runbook).
 4. **The class picker has no step and no look.** Decided for the pilot (`docs/v1-scope.md:20`), built on the server (`20261222000000_sign_in.sql:681, 713`), absent from `docs/sections.md:30-37`. Without it **no student can book** (`class_unknown`). [PROPOSAL] `[A]` step 1.
 
@@ -322,13 +322,13 @@ Same card, colours and header as the app, without the demo badge.
 7. **Q1/Q2:** nowhere on the server, and `slotFits` crashes without it (section 2).
 
 **Contradictions**
-8. **PKCE or not:** ARCH:78 says PKCE; the library's default is the other flow. One forgotten word puts the keys in the address bar.
-9. **« Rule 2 » against `same_week` times:** SQL-60 sends times students can't book; `docs/rules.md` rule 2 says they only see those they can. Nadim decides (REV-60 B1). The store hides them either way.
-10. **One store or two:** ARCH:751 still says `useLiveStore.js`; `docs/sections.md:33` says one per side. ARCH:758 also gives her window an end the server doesn't have. Pull request 3 rewrites both.
-11. **`app_status()`** (ARCH:735) doesn't exist. Until M5, maintenance shows only when a student books.
-12. **One sentence per code** (ARCH:418): four codes need two.
+8. **PKCE or not:** ARCH:79 says PKCE; the library's default is the other flow. One forgotten word puts the keys in the address bar.
+9. **« Rule 2 » against `same_week` times: settled in PR #60.** The server sends only `free_tomorrow`, no time (REV-60 B1).
+10. **One store or two:** ARCH:782 still says `useLiveStore.js`; `docs/sections.md:33` says one per side. ARCH:789 also gives her window an end the server doesn't have. Pull request 3 rewrites both.
+11. **`app_status()`** (ARCH:766) doesn't exist. Until M5, maintenance shows only when a student books.
+12. **One sentence per code** (ARCH:420): four codes need two.
 13. **When Codex reviews sign-in:** `CLAUDE.md:33` (always) against `docs/sections.md:34` (sometimes).
-14. **The package's approval:** ARCH:880 says approved, version to show; treat it as that, not as a new question.
+14. **The package's approval:** ARCH:912 says approved, version to show; treat it as that, not as a new question.
 15. **« Signed out after 30 days »** isn't what an iPhone does (7 days, section 4).
 16. **`docs/runbook.md`, « Sign-in », step 3.1** doesn't say which exact form of the address to enter, nor that `config.jsonc` (localhost only, `:199-203`) doesn't reach hosted projects at this point.
 

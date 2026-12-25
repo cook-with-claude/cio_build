@@ -1,24 +1,24 @@
 # Student screens: build plan for section `[A]`
 
-_Written 2026-12-25 from the code on `main` (`2a583d5`) and PR #60 (`24d56be`). For whoever builds `docs/sections.md`, section `[A]`, steps 1 to 5, once `[0]` is finished. `docs/architecture.md` stays the reference. **[PROPOSAL]** = our idea, not decided. All French sentences marked so wait for Nadim._
+_Written 2026-12-25 and checked again the same day against `main` with PR #60 and #69 merged (`062732b`). For whoever builds `docs/sections.md`, section `[A]`, steps 1 to 5, once `[0]` is finished. `docs/architecture.md` stays the reference. **[PROPOSAL]** = our idea, not decided. All French sentences marked so wait for Nadim._
 
 **In one sentence:** the screens exist (the demo) and the server functions exist; this work plugs one into the other, and removes what only the demo needed.
 
 **The common rules are in `docs/counselor-screens.md`, section 1** (open PR #68): one id per click, nothing shown as done before the server says yes, what to do on a refusal or a lost network, the loading states, the tests. This page adds only what differs for students.
 
-**Short names:** `ARCH` = `docs/architecture.md` on `main`. `ARCH-60` = the same file in PR #60. `BOOK` = `supabase/migrations/20261221000000_book_slot.sql`. `READS` = `…/20261224000000_student_reads.sql` (PR #60). `SIGN` = `…/20261222000000_sign_in.sql`. A number after `:` is a line. Component files are in `src/components/student/`. Step 2 of `[0]` (splitting `App.jsx`) will move some lines.
+**Short names:** `ARCH` = `docs/architecture.md` on `main`. `BOOK` = `supabase/migrations/20261221000000_book_slot.sql`. `READS` = `…/20261224000000_student_reads.sql` (PR #60). `SIGN` = `…/20261222000000_sign_in.sql`. A number after `:` is a line. Component files are in `src/components/student/`. `App.jsx` was split in PR #69: the student side is `StudentSide.jsx`.
 
 ## 0. Before step 1
 
-**A. PR #60 merged, with the review handled** (`docs/reviews/2026-12-25-student-reads.md`, branch `docs/codex-review-60`). This plan depends on these findings:
+**A. PR #60: merged, with the review handled** (`docs/reviews/2026-12-25-student-reads.md`; ARCH 8.4). What it changes here:
 
 | Finding | What changes here |
 |---|---|
-| **B1**: times of a day closed until tomorrow are sent | If they are no longer sent, `availability.js:76` can't find them and the day reads « Aucun créneau disponible » instead of « Réservable demain avant 13h35 » (reproduced). The answer then needs a mark on the day, and `studentDayNote` must read it |
-| **B2**: a late retry of a timetable save undoes a newer one | `save_my_timetable` and `delete_my_timetable` may get one more parameter. Step 3 waits for it |
+| **B1**: times of a day closed until tomorrow were sent | Fixed: they no longer are, and the day carries `free_tomorrow`. `studentDayNote` must read it: `availability.js:76` looks for the times, so the day would read « Aucun créneau disponible » instead of « Réservable demain avant 13h35 » (reproduced) |
+| **B2**: a late retry of a timetable save undid a newer one | Fixed: `save_my_timetable` and `delete_my_timetable` take a `p_request_id`, one per tap (step 3) |
 | **S1**: a refusal under way at the cutoff can read « Confirmé » | Accepted for one refresh; nothing to build |
 | **S2**: the two reads can disagree | The store repairs both cases (section 6) |
-| **S3**: `now` is ambiguous one hour a year | Use the exact instant once it is sent |
+| **S3**: `now` was ambiguous one hour a year | Fixed: it comes with its offset. Read it with `new Date(now)` |
 | **S6**: a grid with missing periods breaks the editor | The store fills the gaps (step 3) |
 | **Q2**: all past appointments come back each time | No screen needs them beyond the current week |
 
@@ -31,8 +31,8 @@ _Written 2026-12-25 from the code on `main` (`2a583d5`) and PR #60 (`24d56be`). 
 | `src/state/selectors.js:59` `upcomingBookingFor` | use the booking's own times; stop at its `end`, not at midnight | three wrong results (gap 4) |
 | `src/lib/rules.js` | one helper: « is this the next 25 minutes, between the same bells? » (twin of `private.is_long_pair`) | the longer appointment; no such helper in JavaScript today |
 | Labels of the four reasons for a longer time | with `[B]` | they exist only in the database |
-| `src/App.jsx:62` | the live app never calls `declineExpiredRequests` | the rule is now « accepted », and the server does it |
-| `src/App.jsx:140, 153-154`, `index.html:7-8` | title « RDV au CIO »; no more « démo » | decided 2026-12-18 (`v1-scope.md:107`) |
+| `src/App.jsx:56` | the live app never calls `declineExpiredRequests` | the rule is now « accepted », and the server does it |
+| `src/App.jsx:123`, `index.html:7` | no more « démo ». The title stays « Rendez-vous d’orientation » | the CPF hasn't validated a name; Nadim proposes « RDV-CIO » (`docs/decisions.md`, 2026-12-25) |
 
 **C. « Choisir votre classe » has no step.** Without a class nobody can book (`BOOK:437`). The server side is built (`list_classes`, `choose_my_class`), but no step of `docs/sections.md` has the screen. **[PROPOSAL]** put it at the start of step 1: it is a student screen. Details in section 1.
 
@@ -69,9 +69,9 @@ _Written 2026-12-25 from the code on `main` (`2a583d5`) and PR #60 (`24d56be`). 
 
 **To do: the class [PROPOSAL]**
 - Shown after sign-in when `level` is empty **or `class_year` isn't the current school year**. Last year's class stays on the profile, looks fine on screen, and every booking is refused (`BOOK:438`).
-- One list, sorted by level, then a confirmation: the choice is made **once a year** and only a builder can correct it (`ARCH:104`).
+- One list, sorted by level, then a confirmation: the choice is made **once a year** and only a builder can correct it (`ARCH:105`).
 - Without it, the demo's screens say something wrong: an empty subject list in January, « Réservé aux élèves de Terminale » in October (both reproduced).
-- They still see the week without a class (Q11, `docs/decisions.md:177`), so it must be possible to close the screen and come back.
+- They still see the week without a class (Q11, `docs/decisions.md:184`), so it must be possible to close the screen and come back.
 
 **The longer appointment** (`v1-scope.md:96-106`) has no step either (gap 6). If it is in the pilot, it belongs here, as its own pull request:
 - The link shows only if the next time is in the list too, isn't the student's own, starts when this one ends, both last 25 minutes, between the same bells.
@@ -117,23 +117,23 @@ No request id: sending the same cancellation again is safe, it answers with the 
 | Control | Demo today | Server call | Comes back | Codes |
 |---|---|---|---|---|
 | Loading it | `state.timetable` | read their row in `timetables` (`weeks`, `school_year`) | one row or none | – |
-| « C’est correct » | `setTimetable(days, anchor)` | `save_my_timetable(p_weeks)` | nothing | `not_signed_in` `no_profile` `not_school_account` `not_a_student` `timetable_invalid` `no_school_year` |
-| « Retirer » | `clearTimetable()` | `delete_my_timetable()` | nothing | `not_signed_in` |
+| « C’est correct » | `setTimetable(days, anchor)` | `save_my_timetable(p_weeks, p_request_id)` | nothing | `not_signed_in` `no_profile` `not_school_account` `not_a_student` `timetable_invalid` `request_id_required` `bad_request` `no_school_year` |
+| « Retirer » | `clearTimetable()` | `delete_my_timetable(p_request_id)` | nothing | `not_signed_in` `request_id_required` `bad_request` |
 | « Seulement les créneaux compatibles » | `setOnlyCompatible(value)` | none: stays on the device | – | – |
-| « Cette semaine, c’est une semaine Q1 ou Q2 ? », « C’est une semaine Q2 » | `setWeekType(anchor)` | gone: set once a year for the whole school (`docs/decisions.md:70`) | – | – |
+| « Cette semaine, c’est une semaine Q1 ou Q2 ? », « C’est une semaine Q2 » | `setWeekType(anchor)` | gone: set once a year for the whole school (`docs/decisions.md:77`) | – | – |
 
 **To do**
 - **Conversion, both ways, with a test:** `true` = `busy`, `false` = `free`, `null` = `unsure`. Unconverted, every free period counts as class (reproduced). A missing period becomes `unsure`; lunch (12:50) is always `free`. A lunch left `unsure` blocks the student for good: « C’est correct » stays grey and there is no cell to tap (the count is reproduced: `timetable.js:64`).
 - **Without Q1/Q2, a saved timetable breaks the page.** `weekTypeOn` reads the week the student named, which no longer exists: `TimetableCard.jsx:61` and every free time stop with a `TypeError` (reproduced). So the « no answer yet » case must exist before anything is loaded.
-- Use a saved timetable only for times inside its own `school_year` (`ARCH-60:566-572`).
+- Use a saved timetable only for times inside its own `school_year` (`ARCH:578-587`).
 - « Seulement les créneaux compatibles » on the device: erase it at sign-out (shared computers).
-- After a lost reply, reload before sending again, until B2 is settled.
+- **A new id for each tap,** tested: the same id with another grid answers yes and saves nothing. After a lost reply, reload the timetable before sending again with the same id. Never keep an unsent tap after the page closes: its id may be forgotten by then, and an old save would bring back a deleted timetable (ARCH 8.4).
 - **[PROPOSAL] « Compatible » without waiting for Q1/Q2:** mark a time only if the student is free then in **both** weeks. It is never wrong, only incomplete, and needs no answer from the school. The switch would hide times that fit one week only: leave it out until then.
 - The other way: leave the whole card out of the pilot (`docs/roadmap.md`, « Can wait until after the pilot »). Today's card promises « voir les créneaux où vous n’avez pas cours » (`TimetableCard.jsx:30`), which nothing would do.
 
 **Test:** a grid saved on a laptop, opened on a phone; a grid with missing periods; lunch at `null`; last year's timetable; removed on one device and saved on another; a PDF that can't be read; the PDF never leaves the device (check the network panel).
 
-**Look:** the card without its Q1/Q2 line. **Codex:** no here; B2 is part of PR #60.
+**Look:** the card without its Q1/Q2 line. **Codex:** no.
 
 ## 4. Step 4: « open in Safari or Chrome »
 
@@ -144,7 +144,7 @@ No request id: sending the same cancellation again is safe, it answers with the 
 | « Copier le lien » (new) | none | none | toast « Lien copié » |
 | « Essayer quand même » (new, **[PROPOSAL]**) | none | the sign-in of `[0]` step 4 | – |
 
-- It sits in front of the sign-in screen, so `[0]` step 4 must leave it a place, and a link to it from the sign-in error page (`ARCH:83`).
+- It sits in front of the sign-in screen, so `[0]` step 4 must leave it a place, and a link to it from the sign-in error page (`ARCH:84`).
 - One small function `isInAppBrowser(userAgent)` with its tests, in a file of its own. The usual signs, **to check on real phones, not from memory:** `Instagram`, `FBAN`/`FBAV`; Android `; wv)`; on iPhone, no `Safari/` in the name. An app added to the iPhone's home screen may look the same: test it.
 - Detection is a guess, in both directions. Hence « Essayer quand même »: a wrong guess must never lock a student out.
 - Copying can fail in these browsers: show the address as text that can be selected.
@@ -152,7 +152,7 @@ No request id: sending the same cancellation again is safe, it answers with the 
 
 **French [PROPOSAL]:** title « Ouvrez cette page dans Safari ou Chrome ». Text: « La connexion avec votre compte CPF ne fonctionne pas ici, car la page est ouverte dans une autre application. Touchez le menu (« … » ou l’icône de partage), puis « Ouvrir dans le navigateur ». Vous pouvez aussi copier le lien et le coller dans Safari ou Chrome. »
 
-**Test:** the function on a list of real browser names, collected at the pilot from Pronote, Moodle, WhatsApp and Instagram, iPhone and Android (`ARCH:84`). **Look:** all of it, Nadim first. **Codex:** no, unless the sign-in itself changes.
+**Test:** the function on a list of real browser names, collected at the pilot from Pronote, Moodle, WhatsApp and Instagram, iPhone and Android (`ARCH:85`). **Look:** all of it, Nadim first. **Codex:** no, unless the sign-in itself changes.
 
 ## 5. Step 5: first browser tests in CI
 
@@ -187,7 +187,7 @@ At 390 px with WebKit and 1280 px with Chromium. On a failure, keep screenshots:
 
 The student's own store file does this (`[0]` step 3).
 
-**`list_bookable_slots()`** (`READS:157-170`)
+**`list_bookable_slots()`** (`READS:142-183`)
 
 | Server | Screens | Note |
 |---|---|---|
@@ -198,9 +198,9 @@ The student's own store file does this (`[0]` step 3).
 | `slots[].booking_id` | goes into that booking's `slotIds` | the **only** link between a booking and its times: `my_bookings` has no slot id. If no loaded booking has this id, **drop the time**: kept, it reads « Disponible » (reproduced) |
 | `days[]` with `reason: 'closed'` | `closedDays[date] = { closedAt }` | `closedAt` must be **in the past**: `{ date: now.date, time: '00:00' }`. Worked out from the new hour, it is ignored and the day reopens (reproduced). Never show it as a date: `lockMoment` would give it back |
 | `days[]` with `'holiday'`, and `list_days_off` | days off by date | `label` is the name shown |
-| `days[]` with `'same_week'` | nothing | `rules.js` finds it with the server's `now` |
+| `days[]` with `'same_week'` | `free_tomorrow`, by date | no time is sent for that day. `rules.js` finds that it is closed with the server's `now`; `studentDayNote` needs `free_tomorrow` to choose « Réservable demain avant 13h35 » or « Aucun créneau disponible » |
 
-**`my_bookings()`** (`READS:84-99`, `BOOK:224-241`)
+**`my_bookings()`** (`READS:86-102`, `BOOK:224-241`)
 
 | Server | Screens | Note |
 |---|---|---|
@@ -226,7 +226,7 @@ The student's own store file does this (`[0]` step 3).
 | 50 minutes | doesn't exist | one booking on two times |
 | Days off | fixed list | the list plus sudden closures |
 | Level | picked with the demo's selector | comes with the class, once a year |
-| Booking again | the next day | from the end of the session (Q10, `ARCH:904`) |
+| Booking again | the next day | from the end of the session (Q10, `ARCH:936`) |
 | More than 5 bookings in 24 hours | allowed | `too_many_bookings` |
 | A day already closed when her hour moves later | stays closed, known to the screen | stays closed; the screen only gets `closed` |
 | Q1/Q2 | asked to the student | set once for the school; no answer yet |
@@ -268,7 +268,7 @@ All **[PROPOSAL]**, except where a source is given.
 | No network | Connexion interrompue. Nous vérifions si votre action a été enregistrée. |
 | Still no network | Pas de connexion. Votre action n’a peut-être pas été enregistrée : merci de vérifier vos rendez-vous une fois la connexion rétablie. |
 
-- **`slot_not_available` must not say « vient d’être réservé »,** as `ARCH:422` suggests. The server gives the same answer for a time taken, closed or protected so that students can't tell which (`ARCH:419`, rule 2).
+- **`slot_not_available` must not say « vient d’être réservé »,** as `ARCH:424` suggests. The server gives the same answer for a time taken, closed or protected so that students can't tell which (`ARCH:421`, rule 2).
 - `google_only`, `testers_only`, `account_conflict` and `account_locked` belong to the sign-in screen, `[0]` step 4.
 
 **What became of a request (not errors) [PROPOSAL]:**
@@ -284,20 +284,20 @@ All **[PROPOSAL]**, except where a source is given.
 
 Read in the code on 2026-12-25. « Reproduced » = run with small scripts kept outside the repo, on the real functions and components of `main`, with invented data in the server's shape. **1 and 5 to 7 need a decision. 2 to 4 are bugs waiting for real data. 8 to 14 are for the builder.**
 
-1. **No step builds « Choisir votre classe ».** `docs/sections.md:33, 37` don't have it, nor does `ARCH:769` in its list of new screens; `v1-scope.md:20` requires it. Without it no student can book. → start of step 1.
+1. **No step builds « Choisir votre classe ».** `docs/sections.md:33, 37` don't have it, nor does `ARCH:800` in its list of new screens; `v1-scope.md:20` requires it. Without it no student can book. → start of step 1.
 2. **The window that says « Vous avez déjà un rendez-vous » won't open.** `BookingDialog.jsx:35` needs a setting the database doesn't have (`20261220000000_main_tables.sql:98-107`). Reproduced. → the store adds it.
-3. **A saved timetable without Q1/Q2 breaks the page.** `timetable.js:77` from `TimetableCard.jsx:61` and `availability.js:22`. Reproduced. `ARCH-60:565` says saving doesn't need to wait: true for the server, false for the screen.
-4. **`upcomingBookingFor` is wrong three ways** (`selectors.js:59-64`), all reproduced: an appointment whose time isn't in the list disappears from the card; 10:05–10:55 reads 10:05–10:30; a session ended at 9:05 still blocks at 10:00 what the server allows (`ARCH:904`).
-5. **A student isn't told that a request was refused.** « Vos messages » goes (`ARCH:766`), e-mails come at M4, and the card simply disappears. PR #60 sends what is needed; no screen is planned for it. **[PROPOSAL]** one line where « Votre rendez-vous a été annulé. » shows today, until that day is over or they book again.
+3. **A saved timetable without Q1/Q2 breaks the page.** `timetable.js:77` from `TimetableCard.jsx:61` and `availability.js:22`. Reproduced. `ARCH:577` says saving doesn't need to wait: true for the server, false for the screen.
+4. **`upcomingBookingFor` is wrong three ways** (`selectors.js:59-64`), all reproduced: an appointment whose time isn't in the list disappears from the card; 10:05–10:55 reads 10:05–10:30; a session ended at 9:05 still blocks at 10:00 what the server allows (`ARCH:936`).
+5. **A student isn't told that a request was refused.** « Vos messages » goes (`ARCH:797`), e-mails come at M4, and the card simply disappears. PR #60 sends what is needed; no screen is planned for it. **[PROPOSAL]** one line where « Votre rendez-vous a été annulé. » shows today, until that day is over or they book again.
 6. **The longer appointment has no step,** on this side either (the same gap as on the counselor's side, `docs/counselor-screens.md`). Decided (`v1-scope.md:96-106`), built on the server, absent from `docs/sections.md:37` and the minimum pilot.
-7. **Rule 2 against PR #60.** `docs/rules.md:13`: students only see what they can book. `READS:148` sends the times of days closed until tomorrow; `ARCH-60:561` defends it. Codex B1, for Nadim. The screens never show them, whatever he chooses.
+7. **Rule 2 against PR #60: settled.** A day closed until tomorrow sends `free_tomorrow` and no time (`docs/rules.md`, rule 2; ARCH 8.4).
 8. **`long_not_available` against `v1-scope.md:99`.** The scope says that if the next time goes, the request « simply becomes a normal 25-min one ». True once the request exists; at the moment of sending, the server refuses everything (`BOOK:512-518`). → the « Réserver 25 minutes » button.
-9. **One preview is missing from the list of those to remove:** `BookingDialog.jsx:95-98` (`v1-scope.md:25` and `ARCH:767` name the others).
-10. **« Now » read « once at load » (`ARCH:761`) isn't enough:** a tab stays open for days. → at each reload.
-11. **`ARCH:764`, « `availability.js` works unchanged »,** is true only with the repairs of section 6, and no longer if B1 is fixed by not sending the times.
+9. **One preview is missing from the list of those to remove:** `BookingDialog.jsx:95-98` (`v1-scope.md:25` and `ARCH:798` name the others).
+10. **« Now » read « once at load » (`ARCH:792`) isn't enough:** a tab stays open for days. → at each reload.
+11. **`ARCH:795`, « `availability.js` works unchanged »,** is true only with the repairs of section 6, and `studentDayNote` must change: PR #60 no longer sends the times of a `same_week` day.
 12. **Three ways to be signed out, not one.** `not_signed_in` comes from our functions, but Supabase may refuse an expired session or a missing one before they run, with its own codes. `src/lib/api.js` must turn all of them into the same sentence. _(From how Supabase works in general; to check with a real call.)_
 13. **The maintenance switch has no reader.** `ARCH` plans `app_status()`; no migration has it. Until M5 the student learns it only from `book_slot`'s `maintenance`.
-14. **Old words that mislead:** `MyBookingCard.jsx:161-162` still says pending requests are declined; `ARCH:771` says « Supprimer » for the button « Retirer »; `ARCH:762` says « Fermé » for the note « Réservations closes ».
+14. **Old words that mislead:** `MyBookingCard.jsx:161-162` still says pending requests are declined; `ARCH:802` says « Supprimer » for the button « Retirer »; `ARCH:793` says « Fermé » for the note « Réservations closes ».
 
 **True only from M4:** every sentence saying that a message left or that she « a été prévenue » (`StudentView.jsx:53`, `MyBookingCard.jsx:46`, `messages.js:35`). Fine with fake data; not with a real student.
 
@@ -308,7 +308,7 @@ Read in the code on 2026-12-25. « Reproduced » = run with small scripts kept o
 2. How should a refused or cancelled appointment be told on screen (5)?
 3. Is the longer appointment in the pilot (6)? Same question as on the counselor's side.
 4. The timetable in the pilot: left out, or « Compatible » only when free in both weeks (step 3)? We recommend leaving it out: it is optional, and January is short.
-5. Codex B1: send the times of a day closed until tomorrow, or only « this day has one » (7)? We recommend only the mark: it follows rule 2 as written.
+5. ~~Codex B1: the times of a day closed until tomorrow~~: settled in PR #60, only the mark is sent (7).
 6. `@playwright/test` 1.66.1 for step 5: yes?
 7. The looks: the class, the longer appointment, « ouvrez dans Safari ou Chrome ».
 8. The French sentences of sections 4 and 7, and the one about silence (step 1).
