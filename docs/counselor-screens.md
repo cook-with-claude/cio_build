@@ -14,7 +14,7 @@ These are not `[B]`'s own files, so they come first, in their own pull requests.
 
 **A. One small database addition [PROPOSAL].** Two things she needs come from no function (gaps 1 and 2, section 7): the recorded closed days, and the server's clock. One read could give both: `counselor_days(p_from)` → `{ now, closed: [{ day, closed_at, list_due_at }] }`. It is a new read for her, so a Codex checkpoint (who can read what), and it takes the single database place (`docs/sections.md`, rule 2). Step 1 can start without it; step 3 can't finish without it.
 
-**B. PR #60 merged.** It brings `list_days_off(p_from, p_to)`: holidays and closures, by name. It isn't on `main` today.
+**B. `list_days_off(p_from, p_to)`: done.** Holidays and closures, by name. On `main` since PR #60 (2026-12-25), but not on `cio-dev` yet: it is sent there when Nadim asks.
 
 **C. Shared files to change (`[0]`, `docs/sections.md` rule 6):**
 
@@ -23,23 +23,23 @@ These are not `[B]`'s own files, so they come first, in their own pull requests.
 | `src/state/selectors.js:17` `activeBookingForSlot` | a booking can hold two slots. [PROPOSAL] look in `booking.slotIds` when there is one, else `slotId` | the second half of 50 minutes reads « Disponible » (reproduced) |
 | `src/state/selectors.js:90` `cutoffSummary` | waiting requests go with the confirmed ones, marked as accepted automatically; no more `declined` | the rule changed (`v1-scope.md:65`) |
 | `src/lib/messages.js:176` `summaryMessage` | remove « Demandes refusées automatiquement »; add the mark, meetings in person, and an empty day | same, and `v1-scope.md:72`. The demo's tests of both change with them |
-| `src/lib/rules.js:266` `nextSummary` | pick the list from the closed days first, whatever the calendar says, with a test | ARCH:556 |
-| `src/lib/rules.js:229`, `selectors.js:43, 49`, `WeekView.jsx:144` | days off come from the server, not from the bundled `schoolCalendar.js` | ARCH:586: a closure day would offer « Ouvrir toute la journée », then be refused |
+| `src/lib/rules.js:266` `nextSummary` | pick the list from the closed days first, whatever the calendar says, with a test | ARCH:559 |
+| `src/lib/rules.js:229`, `selectors.js:43, 49`, `WeekView.jsx:144` | days off come from the server, not from the bundled `schoolCalendar.js` | ARCH:616: a closure day would offer « Ouvrir toute la journée », then be refused |
 | `src/lib/topics.js` or a new file | labels of the four reasons for a longer time | they exist only in the database today |
 | Where the error sentences live (`src/lib/api.js`, `[0]` step 3) | section 6 below | one place for all sentences |
 
 ## 1. Rules for every step
 
 **Every action**
-1. Make one id per click with `crypto.randomUUID()`. The same click sent again keeps its id; a new click gets a new one (ARCH:434).
-2. Disable the button until the answer comes. Nothing shows as done before the server says yes (ARCH:785).
+1. Make one id per click with `crypto.randomUUID()`. The same click sent again keeps its id; a new click gets a new one (ARCH:436).
+2. Disable the button until the answer comes. Nothing shows as done before the server says yes (ARCH:815).
 3. **Yes:** reload slots and bookings, then the toast.
-4. **An error code:** show its sentence (section 6), reload, never send again by itself (ARCH:437).
-5. **No answer (network):** for a click on the grid, a day, or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:434). For an answer, a cancellation, a copy, its undo or a meeting in person: send the same call again.
+4. **An error code:** show its sentence (section 6), reload, never send again by itself (ARCH:440).
+5. **No answer (network):** for a click on the grid, a day, or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:436). For an answer, a cancellation, a copy, its undo or a meeting in person: send the same call again.
 
 Send **every** parameter, `null` when empty: only `update_settings` and the two reads have default values.
 
-**What is loaded:** `counselor_slots` and `counselor_bookings` with `p_from` = the earlier of today and (Monday on screen − 7 days). They return everything from that day on. Reload at load, on a change of week, when the tab comes back, after each action, and every 60 s while visible (ARCH:758-760).
+**What is loaded:** `counselor_slots` and `counselor_bookings` with `p_from` = the earlier of today and (Monday on screen − 7 days). They return everything from that day on. Reload at load, on a change of week, when the tab comes back, after each action, and every 60 s while visible (ARCH:789-791).
 
 **Two calls can disagree for a moment.** A booking whose slot isn't in the list must never break the screen: use the booking's own time, `timeOf(booking)`.
 
@@ -75,9 +75,9 @@ All of them, like every call below, can also answer `not_signed_in` and `not_cou
 
 **To do**
 - **Copy: always call the server and show its number.** The demo counts first and stops at 0 (`CounselorView.jsx:105-110`). The server's count can differ: the screen doesn't know which times were opened only by a meeting (`before_meeting`, not sent).
-- Offer « Annuler » even when 0 times were copied (ARCH:524).
-- Reload the grid after a network error before sending again; a new id for each click, tested (ARCH:434).
-- The toast after closing a day: count with the booking's own date, and end with « pour l’annuler » (ARCH:459).
+- Offer « Annuler » even when 0 times were copied (ARCH:527).
+- Reload the grid after a network error before sending again; a new id for each click, tested (ARCH:436).
+- The toast after closing a day: count with the booking's own date, and end with « pour l’annuler » (ARCH:462).
 - A closed day must show its name even if protected time is left on it (gap 5).
 - 7:45 comes back « Temps protégé » after « Ouvrir toute la journée »: normal (SQL-1:420).
 
@@ -106,14 +106,14 @@ The second parameter of `answer_request` is named `p_answer`. `booking_moved` ca
 - The message previews go: « Aperçu du rappel », « Voir le message » (`v1-scope.md:25`). They used the student's e-mail, which the server never sends.
 - **Hide the buttons once the session has started** (`hasStarted`), not only once the day is over (`BookingDetailsDialog.jsx:46`): the server says `session_started`.
 - Past the cutoff a request reads as « Confirmé », marked as accepted automatically. She says no with « Annuler ».
-- **The student cancelled first, and she had asked to close the time** (`cancelled_by` isn't `counselor`): reload, and only then tell her whether the time is still open; both times for 50 minutes (ARCH:506).
-- **« Refuser » lost on the network, on a confirmed booking whose longer time was waiting:** the second try says `already_answered` although it worked (ARCH:505). Reload; if the longer time is gone and the appointment is there, it is a success.
-- Meeting in person: « fermer le créneau » ticked by default (ARCH:527; the demo ticks it for everyone, `:36`). Its button must not say « prévenir l’élève »: no e-mail goes out. [PROPOSAL] « Annuler ce rendez-vous », with « Aucun e-mail ne part : pensez à prévenir l’élève. »
-- **A meeting in person the school cancelled** arrives with `status: 'cancelled'`: show it as cancelled (ARCH:548). [PROPOSAL] a line « Annulé (fermeture de l’école) : à prévenir » in « Prochains rendez-vous », kept until that day is over. Only she can tell that student.
-- Request with a longer time (`long_status: 'requested'`): the reason, and three buttons. On a booking already confirmed (approval mode off), « Refuser » declines only the extra time (ARCH:455), and that booking must be in the requests list too: today it only takes `pending` (`CounselorView.jsx:90`).
+- **The student cancelled first, and she had asked to close the time** (`cancelled_by` isn't `counselor`): reload, and only then tell her whether the time is still open; both times for 50 minutes (ARCH:509).
+- **« Refuser » lost on the network, on a confirmed booking whose longer time was waiting:** the second try says `already_answered` although it worked (ARCH:508). Reload; if the longer time is gone and the appointment is there, it is a success.
+- Meeting in person: « fermer le créneau » ticked by default (ARCH:530; the demo ticks it for everyone, `:36`). Its button must not say « prévenir l’élève »: no e-mail goes out. [PROPOSAL] « Annuler ce rendez-vous », with « Aucun e-mail ne part : pensez à prévenir l’élève. »
+- **A meeting in person the school cancelled** arrives with `status: 'cancelled'`: show it as cancelled (ARCH:551). [PROPOSAL] a line « Annulé (fermeture de l’école) : à prévenir » in « Prochains rendez-vous », kept until that day is over. Only she can tell that student.
+- Request with a longer time (`long_status: 'requested'`): the reason, and three buttons. On a booking already confirmed (approval mode off), « Refuser » declines only the extra time (ARCH:458), and that booking must be in the requests list too: today it only takes `pending` (`CounselorView.jsx:90`).
 - A 50-minute appointment fills two cells but counts as one « réservé » (`weekCounts` counts slots, `:39-49`).
 
-**Test:** the table of ARCH:494-503; accept on one device, refuse on the other; one minute before, at, and after the cutoff; cancel at the minute the session starts; the student cancels first; double-click and Enter twice; approval mode off with a request still waiting; a meeting with no name and no topic.
+**Test:** the table of ARCH:497-506; accept on one device, refuse on the other; one minute before, at, and after the cutoff; cancel at the minute the session starts; the student cancels first; double-click and Enter twice; approval mode off with a request still waiting; a meeting with no name and no topic.
 
 **Look, Nadim first:** the 50-minute request and appointment, the « accepté automatiquement » mark, the meeting in person, and the one the school cancelled. **Codex:** no.
 
@@ -134,11 +134,11 @@ The second parameter of `answer_request` is named `p_answer`. `booking_moved` ca
 
 **To do**
 - Send **only the setting she changed**, or an old screen would undo a change made on another device.
-- **An earlier hour can close one day at once and accept its waiting requests: say so before saving** (ARCH:528). Only the day after tomorrow is concerned, when the new hour has already passed today (SQL-2:492-499; `closuresBeforeHourChange` in `rules.js:161`). [PROPOSAL] ask only in that case; every other change stays immediate: « Les réservations pour le {jour} seront closes tout de suite, et les demandes en attente pour ce jour seront acceptées. »
-- « Durée d’un créneau »: say that a copied week keeps its length (ARCH:522, `v1-scope.md:69`). [PROPOSAL] « S’applique aux semaines pas encore préparées. Une semaine copiée garde la durée de la semaine d’origine. »
+- **An earlier hour can close one day at once and accept its waiting requests: say so before saving** (ARCH:531). Only the day after tomorrow is concerned, when the new hour has already passed today (SQL-2:492-499; `closuresBeforeHourChange` in `rules.js:161`). [PROPOSAL] ask only in that case; every other change stays immediate: « Les réservations pour le {jour} seront closes tout de suite, et les demandes en attente pour ce jour seront acceptées. »
+- « Durée d’un créneau »: say that a copied week keeps its length (ARCH:525, `v1-scope.md:69`). [PROPOSAL] « S’applique aux semaines pas encore préparées. Une semaine copiée garde la durée de la semaine d’origine. »
 - « Valider chaque réservation », when on [PROPOSAL]: « … Sans réponse de votre part à l’heure limite, la demande est acceptée. »
 - Remove « Pour la démo, s’applique aussi à la vue élève. » (`SettingsSheet.jsx:150`).
-- Her list uses the recorded closing and list times (ARCH:529, 556). A meeting in person is in it, marked « en personne » (ARCH:467).
+- Her list uses the recorded closing and list times (ARCH:532, 559). A meeting in person is in it, marked « en personne » (ARCH:470).
 - Notifications: sort by `cancelled_at` (`MessageList` only reverses the order it gets). [PROPOSAL] show only sessions from today on, or going back to an old week would bring old ones back.
 - « Envoyé automatiquement… » (`CounselorShortcuts.jsx:33`) is only true once the e-mails exist (M4).
 
@@ -156,17 +156,17 @@ Both are new on screen: **Nadim approves the look before anything is built** (`v
 | « Annuler les rendez-vous de la journée » | none | `cancel_day(p_date, p_request_id)` | nothing | `bad_request` `day_past` |
 
 **« Ajouter un rendez-vous »**
-- Any time without an appointment, closed, open or protected, from now on; no student rule applies (ARCH:462-463).
+- Any time without an appointment, closed, open or protected, from now on; no student rule applies (ARCH:465-466).
 - Name: 40 characters at most, live counter, checked with `trimText` and `isCleanText(text, 40)` (`src/lib/text.js`). Empty is fine: « Rendez-vous en personne ».
 - Topic: the whole list of `topics.js` without « Autre ».
-- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:525). So keep the form as sent until the answer.
+- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:528). So keep the form as sent until the answer.
 - [PROPOSAL] A third choice next to « Ouvrir aux élèves » and « Temps protégé »: she picks it, clicks a time, and a small window opens. Few clicks, and the time is never typed.
 
 **« Annuler les rendez-vous de la journée »**
 - It cancels what hasn't started, then closes the free open times. Protected time stays. She can open the day again (SQL-3:101-104).
 - It returns nothing, and the cancelled bookings disappear from what she reads. So the confirmation shows, **before** she confirms, how many appointments and the names of the meetings in person, who get no e-mail. Reload just before opening it.
 - Nothing can undo it: always a confirmation, and its last button must not sit where the first one was (double-click).
-- **Never with real students before the e-mails exist (M4):** they would come for nothing (ARCH:531).
+- **Never with real students before the e-mails exist (M4):** they would come for nothing (ARCH:534).
 
 **Test:** a meeting on a closed, open and protected time; on the second half of a 50-minute appointment; on a time a student books at that moment; at a time gone by today; 40 and 41 characters; the same click sent twice; a day cancelled at 8:55 while an 8:40 session goes on; the same day cancelled twice, with a new booking in between.
 
@@ -202,13 +202,13 @@ The store does this, so the screens hardly change. `[B]`'s own store file, once 
 
 Not sent: the student's account, e-mail or level, and when the booking was made. The screens need none of them once the previews are gone.
 
-- **`students`** (ARCH:488): one entry per booking, `{ id: <booking id>, name, className }`, and `studentId` = the booking's id. In person: `name` = `in_person_name`, else « Rendez-vous en personne »; `className` empty.
+- **`students`** (ARCH:491): one entry per booking, `{ id: <booking id>, name, className }`, and `studentId` = the booking's id. In person: `name` = `in_person_name`, else « Rendez-vous en personne »; `className` empty.
 - **`notifications`**: each booking with a `late_reason` → `{ id, kind: 'lateCancel', bookingId, studentId, slot: timeOf(b), reason, ...lateCancellationNotice(…), sentAt: cancelledAt }`.
 - **`settings`**: read straight from the table `public.settings`. `slot_minutes` → `slotMinutes`, `approval_mode` → `approvalMode`, `booking_horizon_weeks` → `bookingHorizonWeeks`, `cutoff_time` → `cutoffTime`, **cut to `"13:35"`**. The database sends `"13:35:00"` (`rules.js:95`); the rules cope, but the list in Réglages would look empty.
 - **`closedDays`**: `{ [day]: { closedAt, listAt } }`, both `{ date, time }`. No function gives it yet (gap 1).
 - **`messages`**: gone.
 
-**Where the frozen demo and the server differ on purpose** (test each one, ARCH:507)
+**Where the frozen demo and the server differ on purpose** (test each one, ARCH:510)
 
 | | Demo | Server |
 |---|---|---|
@@ -236,7 +236,7 @@ None of these is in `messages.js`; three reuse words from elsewhere (noted). All
 | `not_school_day` (answer) | Il n’y a pas cours ce jour-là : cette demande ne peut être que refusée. |
 | `bad_slot_time` | Les horaires de cette semaine ont changé. Le planning est à jour, vous pouvez réessayer. |
 | `cell_has_booking` | Un rendez-vous est prévu à cette heure. Pour libérer le créneau, annulez d’abord le rendez-vous. |
-| `slot_not_available` | Ce créneau vient d’être réservé. Vous pouvez choisir une autre heure. _(ARCH:428 says « réservé en ligne », but it can also be her own other device)_ |
+| `slot_not_available` | Ce créneau vient d’être réservé. Vous pouvez choisir une autre heure. _(ARCH:430 says « réservé en ligne », but it can also be her own other device)_ |
 | `booking_not_found` | Ce rendez-vous n’existe plus. Le planning est à jour. |
 | `already_answered` | Cette demande a déjà reçu une réponse, ou l’élève l’a annulée. Le planning est à jour. |
 | `request_expired` | L’heure limite est passée : la demande a été acceptée automatiquement. Vous pouvez encore annuler le rendez-vous. |
@@ -252,7 +252,7 @@ None of these is in `messages.js`; three reuse words from elsewhere (noted). All
 | Still no network | Pas de connexion. Votre action n’a peut-être pas été enregistrée : merci de vérifier le planning une fois la connexion rétablie. |
 
 - « Rien n’a été modifié » is only for an answer from the server; never after a lost reply.
-- `day_past`, `not_school_day` and `session_started` need two sentences each, by action. ARCH:418 plans one per code.
+- `day_past`, `not_school_day` and `session_started` need two sentences each, by action. ARCH:420 plans one per code.
 - The student cancelled first (not an error) [PROPOSAL]: « L’élève avait déjà annulé ce rendez-vous. », then, once reloaded, « Le créneau est encore ouvert. » if so.
 
 ## 7. What is missing or contradictory
@@ -260,17 +260,17 @@ None of these is in `messages.js`; three reuse words from elsewhere (noted). All
 Checked in the SQL and the screens on 2026-12-25. **1 and 2 must be built. 3 to 6 need a decision. 7 to 10 are for the builder to know.**
 
 **Missing on the server**
-1. **The closed days.** `private.days_closed` (`20261220000000_main_tables.sql:602`) is read by no public function, PR #60 included. After she moves the hour, her locks, the closing time in her tooltips and the time of her list can be wrong. ARCH:529 knows it; nobody has the task. → section 0, A.
-2. **The server's clock, for her.** ARCH:761 corrects the phone's clock with the server's. Only `list_bookable_slots` sends it (PR #60), and only students may call it. → same function.
-3. **The list on screen can't show what the school cancelled.** ARCH:574 wants her list to show appointments cancelled by a closure. `counselor_bookings` sends only the meetings in person among them (SQL-3:541-542), not the online ones. The e-mail (M4) will be able to, the screen won't. Also missing on screen: a request accepted at the cutoff that she then cancels, though Nadim wanted requests kept on the list (`docs/decisions.md`, 2026-12-25; that decision still speaks of the old « declined »). → Question for Nadim: must the screen match the e-mail?
+1. **The closed days.** `private.days_closed` (`20261220000000_main_tables.sql:602`) is read by no public function. After she moves the hour, her locks, the closing time in her tooltips and the time of her list can be wrong. ARCH:532 knows it; nobody has the task. → section 0, A.
+2. **The server's clock, for her.** ARCH:792 corrects the phone's clock with the server's. Only `list_bookable_slots` sends it (8.4), and only students may call it. → same function.
+3. **The list on screen can't show what the school cancelled.** ARCH:604 wants her list to show appointments cancelled by a closure. `counselor_bookings` sends only the meetings in person among them (SQL-3:541-542), not the online ones. The e-mail (M4) will be able to, the screen won't. Also missing on screen: a request accepted at the cutoff that she then cancels, though Nadim wanted requests kept on the list (`docs/decisions.md`, 2026-12-25; that decision still speaks of the old « declined »). → Question for Nadim: must the screen match the e-mail?
 
 **Contradictions**
-4. **« Before she saves » against « immédiatement ».** ARCH:528 wants a warning before an earlier hour is saved, but Réglages has no save button on purpose (`SettingsSheet.jsx:33, 49`). → a question only when a day would really close (step 3).
+4. **« Before she saves » against « immédiatement ».** ARCH:531 wants a warning before an earlier hour is saved, but Réglages has no save button on purpose (`SettingsSheet.jsx:33, 49`). → a question only when a day would really close (step 3).
 5. **A closed day would hardly ever show its name.** « Ouvrir toute la journée » protects 7:45 (SQL-1:420), a closure keeps protected time (SQL-3:50-57), and the grid hides the name as soon as one slot is left (`CounselorView.jsx:171`, `WeekView.jsx:141-148`). So a day she had opened that way shows a normal-looking grid during a strike, not « Grève ». → always show the name; the grid under it if something is left. Look: Nadim.
 6. **The longer appointment has no step.** Decided (`v1-scope.md:96-106`), built on the server, promised in `docs/guide-conseillere.md`, but absent from `docs/sections.md:40` and from M3 and the minimum pilot in `docs/roadmap.md`. Here it is in step 2. → Nadim: is it in the pilot? If not, it leaves step 2 and the guide.
-7. **« Fermer aussi ce créneau ».** ARCH:527 says `cancel_booking` leaves the time open unless asked. It has no default: empty is `bad_request` (SQL-2:594). The demo already ticks the box. Nothing to build, only to keep.
-8. **One sentence per code** (ARCH:418) doesn't work for three codes (section 6).
-9. **The loaded window has an end in ARCH:758** (« that week's end »), but the reads only take a first day. Harmless: more is loaded, nothing is missing.
+7. **« Fermer aussi ce créneau ».** ARCH:530 says `cancel_booking` leaves the time open unless asked. It has no default: empty is `bad_request` (SQL-2:594). The demo already ticks the box. Nothing to build, only to keep.
+8. **One sentence per code** (ARCH:420) doesn't work for three codes (section 6).
+9. **The loaded window has an end in ARCH:789** (« that week's end »), but the reads only take a first day. Harmless: more is loaded, nothing is missing.
 10. **« Rien à copier »** can be wrong if the screen decides alone (step 1).
 
 **True only from M4:** every sentence saying that a message has left (`CounselorView.jsx:99`, `BookingDetailsDialog.jsx:71, 133, 168, 181`, `CounselorShortcuts.jsx:33`). Fine with fake data; not with a real student. Waiting requests already read as accepted past the cutoff, even without the timed job (`20261221000000_book_slot.sql:181`).

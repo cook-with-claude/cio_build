@@ -108,7 +108,7 @@ Each day answers `a school day again`, `a holiday again (…)`, `still closed (c
 
 ### 1. Google: a sign-in key for the app
 
-Needs a Google Cloud project **inside the school's Google Workspace** (only then does « Interne » exist), so it waits for the CPF owner account. One key (« OAuth client ») per project: never the same one for cio-dev and production.
+Needs a Google Cloud project **inside the school's Google Workspace** (only then does « Interne » exist), so IT sets it up (asked for production on 2026-12-25). One key (« OAuth client ») per project: never the same one for cio-dev and production.
 
 1. [Google Cloud console](https://console.cloud.google.com) › the CPF project › **Google Auth Platform** › **Audience** : **Internal** (« Interne »).
 2. **Data access**: only `openid`, `email` and `profile` for sign-in.

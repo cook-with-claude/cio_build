@@ -1,6 +1,6 @@
 <!-- DRAFT (2026-12-25), not sent. The guide stops at the line « Fin du guide ». The section after it is for Nadim and Khaled: check every line there before sending. -->
 
-# RDV au CIO : votre guide
+# Rendez-vous d'orientation : votre guide
 
 Les élèves choisissent en ligne un horaire que vous avez ouvert, sans interrompre l'entretien en cours. Le reste arrive par e-mail. L'essai a lieu du **[date à compléter]** au **[date à compléter]**.
 
@@ -89,8 +89,8 @@ _Fin du guide._
 
 | Phrase du guide | État | Source |
 |---|---|---|
-| Titre « RDV au CIO » | Décidé. L'écran dit encore « Rendez-vous d'orientation » | `v1-scope.md:107`, `src/App.jsx` |
-| Adresse de la page | Nom décidé, pas encore créé (attend le site Netlify, donc l'accès au compte CPF) | `v1-scope.md:51`, `STATUS.md`, « Blockers » |
+| Titre « Rendez-vous d'orientation » | Nom actuel de l'écran. Nadim propose « RDV-CIO » ; le CPF n'a pas encore validé de nom | `decisions.md` (2026-12-25), `brand.md` |
+| Adresse de la page | Nom décidé, pas encore créée : le site Netlify existe, il manque la ligne DNS du service informatique | `v1-scope.md:51`, `STATUS.md`, « Waiting on the school » |
 | Connexion avec son compte Google | Construite côté serveur, pas allumée ; l'écran reste à faire | `STATUS.md`, `sections.md` ([0], étape 4) |
 | Tous « Vos gestes » | Les boutons viennent de la démo ; les vrais écrans sont à faire (M3) | `roadmap.md:14`, `sections.md` ([B]) |
 | « 7h45 reste protégé » | Fait côté serveur. La démo ouvre encore 7h45 | `v1-scope.md:80`, `architecture.md` 8 et 8.1 |
@@ -98,8 +98,8 @@ _Fin du guide._
 | « Ajouter un rendez-vous » | Bouton absent : son aspect et sa place attendent l'accord de Nadim. Le guide ne dit donc pas où cliquer | `v1-scope.md:74-79`, `architecture.md` 8 |
 | Annuler un rendez-vous donné de vive voix | Le bouton « Annuler et prévenir l'élève » serait faux, puisqu'aucun e-mail ne part. Libellé à décider | `architecture.md` 8 et 10, `BookingDetailsDialog.jsx` |
 | Tous les e-mails, à elle et aux élèves | Pas construits (M4) ; Nadim voit d'abord les textes | `architecture.md` 10, `sections.md` ([C]) |
-| « Liste définitive » à 13h40, même vide | Envoi à construire ; texte de la liste vide à montrer à Nadim | `rules.md:20`, `v1-scope.md:72`, `architecture.md` 9 |
-| « Un e-mail par jour au maximum » pour les demandes | Décidé ; l'heure et le texte se décident à M4 | `decisions.md:124` |
+| « Liste définitive » à 13h40, même vide | Envoi à construire ; texte de la liste vide à montrer à Nadim | `rules.md:21`, `v1-scope.md:72`, `architecture.md` 9 |
+| « Un e-mail par jour au maximum » pour les demandes | Décidé ; l'heure et le texte se décident à M4 | `decisions.md:141` |
 | Demande sans réponse **acceptée** | Clôture automatique à construire (M4). La démo **refuse** encore ces demandes, et son mode validation est éteint au départ | `v1-scope.md:65`, `src/state/useDemoStore.js`, `src/data/mockData.js:47` |
 | « Vous pouvez encore dire non ensuite » | Avec « Annuler », pas « Refuser » (refusé après l'heure limite), et tant que le rendez-vous n'a pas commencé | `v1-scope.md:65`, `architecture.md` 8 |
 | Tout « Le rendez-vous plus long » | Réponses prêtes côté serveur ; aucun écran. Textes exacts et aspect à montrer à Nadim | `v1-scope.md:96-106`, `architecture.md` 8 |
