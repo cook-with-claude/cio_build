@@ -1,6 +1,6 @@
 # Status: read this first
 
-_Last updated: 2026-12-23 (session 41: Codex checkpoint #4 on the closure line handled twice, PR #57 merged). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-25 (session 42: Khaled's reviews; PR #65 and PR #64 merged). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
 
 ## Where we are
 - **2026-12-18: the proviseur gave his formal go** (start as soon as possible), and **the counselor answered the rules e-mail** (`docs/decisions.md`, 2026-12-18). Her answers changed the design: approval mode is **on by default** and **accepts** an unanswered request at the cutoff (she can refuse it afterwards); the cutoff hour is **13:35**; 7:45 is protected by default; and students can ask for a **longer appointment** (two 25-min slots, only with her yes). **Codex reviewed these design changes** (`docs/reviews/2026-12-18-counselor-answers.md`): 6 blocking + 9 should-fix, all real, all fixed in `docs/architecture.md` (main change: one booking per appointment, with `slot_holds` for the slots it occupies). No hold any more once PR #34 is merged; the formal checkpoints #2 and #4 still review the real tables and time functions.
@@ -19,8 +19,9 @@ _Last updated: 2026-12-23 (session 41: Codex checkpoint #4 on the closure line h
 - **Lint and the database tests now run on Nadim's PC** (2026-12-22; Smart App Control no longer blocks them, and Docker Desktop is installed): start Docker Desktop, then `npm run db:start`, `npm run db:reset`, `npm run test:db`.
 
 ## Three sections side by side (Nadim, 2026-12-24): `docs/sections.md`
-- `[0]` Foundation: free, next is step 1 (the shared helpers). `[C]` Jobs and e-mails: waits for PR #60. `[A]` Student and `[B]` Counselor screens (Khaled, to confirm): wait for `[0]`.
+- `[0]` Foundation: step 1 merged (PR #65, 2026-12-25); free, next is step 2 (split `App.jsx`). `[C]` Jobs and e-mails: waits for PR #60. `[A]` Student and `[B]` Counselor screens (Khaled, to confirm): wait for `[0]`.
 - The night shift builds up to two steps a night, in two different sections.
+- **Waiting for Nadim:** PR #60 needs Codex checkpoint #4 (Khaled has no Codex yet); PR #63 needs a decision (its lock forbids taking out a wrong calendar file that was never sent, which `docs/runbook.md` asks for: see the review there).
 
 ## Next tasks, in order
 0. **Nadim:** turn on two-step sign-in (2FA) on your Supabase account (GitHub: done; Khaled invited to `cio-dev`: done, 2026-12-20). Khaled: 2FA on his accounts too.
@@ -45,7 +46,7 @@ _Last updated: 2026-12-23 (session 41: Codex checkpoint #4 on the closure line h
 | Question | Who answers | What it blocks |
 |---|---|---|
 | Access to the CPF owner account (who holds the password; address in `CLAUDE.local.md`) | IT | Creating the production Supabase project, the Netlify site (IT needs its `….netlify.app` name to create the subdomain) and the Google Cloud project |
-| Will the school pay for Supabase Pro (backups, and no pausing)? IT is asking Supabase | Administration / IT | Backups before launch (the pilot runs on the free plan). Once yes: `docs/supabase-pro-checklist.md` |
+| Will the school pay for Supabase Pro (backups, and no pausing)? IT is asking Supabase | Administration / IT | Backups before launch (the pilot runs on the free plan, which goes against choice 12 in `docs/architecture.md`: it can pause and has no backups. Nadim to settle before M5). Once yes: `docs/supabase-pro-checklist.md` |
 | A simplified version in January: small group for a week, then the whole lycée? | Administration | The pilot date |
 | Production dashboard access, now that the builders maintain the app after June 2027 (Q8) | Nadim + school | Not blocking before the pilot |
 
