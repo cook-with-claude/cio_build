@@ -577,7 +577,7 @@ Each demo action (`reducer` in `src/state/useDemoStore.js`) becomes a function w
 - **Not built: which weeks are Q1 and which are Q2.** Missing: the date of one Q1 week of 2026-2027 (Nadim), and whether the alternation runs through holidays and breaks (the school). If it doesn't, one date isn't enough and the year must list its weeks, so nothing is stored before the answer. « Compatible » waits for it; saving a timetable doesn't.
 - **To do at M2 (the store):**
   - `true` / `false` / `null` in the saved grid are the demo's `busy` / `free` / `unsure`: convert both ways, with a test;
-  - a new request id for each tap on « Enregistrer » or « Supprimer », tested: the same id with another grid would be a success that saves nothing (7.5);
+  - a new request id for each tap on « Enregistrer » or « Supprimer », tested: the same id with another grid would be a success that saves nothing (7.5). Never keep an unsent tap across a reload or for days: its id may be forgotten by then (7 days, or 50 newer taps), and an old save would bring back a deleted timetable (review of PR #60);
   - a grid may lack a period (the table allows it), and lunch may be `null`: a missing period becomes `unsure`, lunch is always `free`, or `TimetableGrid.jsx` breaks on it (Codex #4 S6). Test with a sparse grid and an all-`null` one;
   - use a saved timetable only for slots inside its own `school_year`;
   - the day note of a `same_week` day comes from `free_tomorrow`: `studentDayNote` counts the day's slots today, and there are none any more. With « Seulement les créneaux compatibles », it also has to know whether one of those times fits: the server has the timetable, so it can answer that too, to add with Q1/Q2;

@@ -4,6 +4,24 @@
 
 ---
 
+## 2026-12-25 · Session 45: PR #60 and PR #69 merged
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** unblock sections `[0]` and `[C]`.
+
+**Done**
+- **PR #60 merged** (what the students' screens read, and their timetable), Codex #4's findings handled. A follow-up `code-reviewer` on the fixes: nothing blocking; its two small points are in `docs/STATUS.md` and `docs/architecture.md` 8.4. Not sent to `cio-dev`.
+- **PR #69 merged** (Khaled: the student and counselor sides are split). Checked: tests, lint, build, CI, and each button of the opening screens pressed in the old and new app, both roles, phone and laptop: 148 comparisons, no difference.
+
+**Decisions** (also in `docs/decisions.md`)
+- The timetable tap ids join the list of stored data (`docs/rules.md`, rule 2).
+
+**Known issues / notes**
+- PR #69 was compared in Chrome only, in the light theme (Khaled compared the dark one too). `code-reviewer` had not answered yet when it was merged.
+
+---
+
 ## 2026-12-25 · Session 44: the school's Supabase and Netlify accounts
 
 **Who:** Nadim + Claude Code (local)
