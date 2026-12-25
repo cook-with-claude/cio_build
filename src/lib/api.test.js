@@ -175,6 +175,14 @@ test('noAnswer: no network, HTTP 5xx or a thrown error', async () => {
   await assert.rejects(createApi({ from: thrown }).settings(), { message: 'noAnswer:no_answer' })
 })
 
+// A captive portal or filtering proxy: the write may have been done.
+test('noAnswer: an unreadable answer below 400, or HTTP 408', async () => {
+  for (const status of [200, 201, 302]) {
+    await rejects(refusal(status, undefined, '<html>Élève Test 1</html>'), 'noAnswer', 'no_answer')
+  }
+  await rejects(refusal(408, '', 'Request Timeout'), 'noAnswer', 'no_answer')
+})
+
 test('noAnswer after our time limit, and the request is aborted', async () => {
   let signal
   const never = (s) => {

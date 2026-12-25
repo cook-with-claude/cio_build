@@ -59,7 +59,9 @@ const READS = {
 
 function failure({ error, status }) {
   if (status === 401 || error.message === 'not_signed_in') return new ApiError('signedOut', 'not_signed_in')
-  if (!status || status >= 500) return new ApiError('noAnswer', 'no_answer')
+  // Below 400 with an error: a body we can't read (captive portal, proxy), so
+  // the write may have been done. Likewise 408.
+  if (!status || status < 400 || status === 408 || status >= 500) return new ApiError('noAnswer', 'no_answer')
   const known = status === 400 && error.code === 'P0001' && KNOWN_CODES.has(error.message)
   return new ApiError('refused', known ? error.message : 'unknown')
 }

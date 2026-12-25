@@ -86,12 +86,18 @@ const NO_ANSWER = {
   acting: 'Pas de connexion. Votre action n’a peut-être pas été enregistrée : merci de vérifier le planning une fois la connexion rétablie.',
 }
 
+// The api.js methods that only read.
+const READS = [
+  'myRole', 'settings', 'daysOff', 'myProfile', 'listClasses', 'bookableSlots', 'myBookings',
+  'myTimetable', 'counselorSlots', 'counselorBookings',
+]
+
 // moment: 'reading', 'checking' (after a lost reply) or 'acting' (still lost).
 export const noAnswerSentence = (moment) => NO_ANSWER[moment]
 
 export function errorSentence(code, action, { now } = {}) {
   // Never « Rien n’a été modifié » after a lost reply.
-  if (code === 'no_answer') return NO_ANSWER.checking
+  if (code === 'no_answer') return NO_ANSWER[READS.includes(action) ? 'reading' : 'checking']
   const key = [`${action}:${code}`, code].find((k) => Object.hasOwn(SENTENCES, k))
   const sentence = key === undefined ? GENERAL : SENTENCES[key]
   return typeof sentence === 'function' ? sentence(now) : sentence

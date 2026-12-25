@@ -99,6 +99,14 @@ test('the lost-network sentences; « Rien n’a été modifié » is never said 
   assert.equal(errorSentence('no_answer', 'book'), noAnswerSentence('checking'))
 })
 
+test('a lost answer to a read says nothing about an action', () => {
+  const reads = [
+    'myRole', 'settings', 'daysOff', 'myProfile', 'listClasses', 'bookableSlots', 'myBookings',
+    'myTimetable', 'counselorSlots', 'counselorBookings',
+  ]
+  for (const action of reads) assert.equal(errorSentence('no_answer', action), noAnswerSentence('reading'), action)
+})
+
 // --- The SQL -------------------------------------------------------------------
 
 const dir = new URL('../../supabase/migrations/', import.meta.url)
@@ -110,7 +118,7 @@ const sql = readdirSync(dir)
 // Codes raised by name, plus those raised through `raise exception '%'` by the
 // two helpers the app's functions use.
 function raisedCodes() {
-  const codes = [...sql.matchAll(/raise exception '([a-z_]+)'/g)].map((m) => m[1])
+  const codes = [...sql.matchAll(/raise exception '([^'%\s]+)'/g)].map((m) => m[1])
   const blocks = [
     ...sql.matchAll(/raise exception '%', case block([\s\S]*?)end;/g),
     ...sql.matchAll(/function private\.account_refusal\(([\s\S]*?)\$\$;/g),
@@ -134,6 +142,13 @@ const NEVER_SENT_TO_THE_APP = [
   // calendar import and closures
   'holiday_has_meetings', 'label_invalid', 'preview_changed', 'school_year_has_bookings',
 ]
+
+// The scan above reads only these two forms of `raise exception '%'`.
+test('no code is raised in a form the scan cannot read', () => {
+  const forms = [...sql.matchAll(/raise exception '%',\s*([^;\n]*)/g)].map((m) => m[1])
+  assert.ok(forms.length > 0)
+  assert.deepEqual(forms.filter((form) => !['refusal', 'case block'].includes(form)), [])
+})
 
 test('every code raised in the migrations has a sentence or cannot reach the app', () => {
   const codes = raisedCodes()
