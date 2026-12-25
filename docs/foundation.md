@@ -6,7 +6,7 @@ _Written 2026-12-25, checked again the same day against `main` with PR #60 and #
 
 **In one sentence:** step 3 lays the pipes between the screens and the database, step 4 puts the front door on.
 
-**Can start now:** all of step 3. Steps 1 and 2 of `[0]` (PR #65, #69) and the student's reads (PR #60) are merged. `cio-dev` doesn't have PR #60's migration yet: it is sent there when Nadim asks. **Waits for Nadim:** the version of `@supabase/supabase-js` (section 8), before `api.js`; the look of the sign-in screens.
+**Where it stands:** step 3 is built in PR #73 (pull requests 1 to 3 of section 6, in one): `api.js`, the French sentences, the two stores, the clock, the build guard. Where this plan and that code differ, the code is right. **Next:** step 4. **Waits for Nadim:** the version of `@supabase/supabase-js` (section 8), before step 4, and the look of the sign-in screens. `cio-dev` doesn't have PR #60's migration yet: it is sent there when Nadim asks.
 
 ## 1. `src/lib/api.js`: the only file that talks to Supabase
 
@@ -193,7 +193,7 @@ A small function in `vite.config.js`, with tests, **stops the build** when:
 
 After a `live` build, CI searches `dist/` for a fake name from `mockData.js`, and for `sb_secret_` followed by a key (the library itself contains the bare prefix). Either one: red.
 
-- **Before merging it:** `VITE_DATA=demo` in `ci.yml`, and on Vercel (Nadim, by hand), or every build turns red. `.env.example` gets the line.
+- **Built differently in PR #73, nothing to do by hand:** Vercel gets `VITE_DATA=demo` from `vercel.json`, and GitHub's check run, which publishes nothing, counts as the demo. On a computer, `npm run build` needs the line in `.env.local`. `live` builds are refused until step 4.
 - Production's address differs from `cio-dev`'s. [PROPOSAL] On Netlify, also refuse the `cio-dev` address: its reference is already public.
 - The demo's controls (role switch, clock, level, « Démo » badge) exist only in demo builds. The page's description says « démo, données fictives » (`index.html:7`): it must follow `VITE_DATA` too.
 
@@ -303,7 +303,7 @@ Same card, colours and header as the app, without the demo badge.
 | 4 | `[0]` Sign-in, sign-out, loading, errors | 3, look approved | **yes, #3** |
 | 5 | `[0]` Database: 30 days, `counselor_days` | the single database place | **yes, #3 and #4** |
 
-- 1 can be built now. 5 can go before 3 if `[C]` leaves the place free. **It must be merged before any real booking can be read.**
+- 1 to 3 are built (PR #73). 5 can go before 4 if `[C]` leaves the place free. **It must be merged before any real booking can be read.**
 - **Why #3 on 4:** `sections.md:34` asks for it only « if it changes who can get in », and strictly it doesn't. But `CLAUDE.md:33` lists sign-in without a condition, and the risky parts are here (keys kept in the browser, signing out, text from the address bar). One review of 4 and 5 together is enough if they are ready at the same time.
 - Each one: `code-reviewer`; `security-privacy-auditor` on 2 to 5; `qa-tester` on 3 and 4.
 - `[A]` and `[B]` can start after 3, with demo data; they need 4 to be tried for real.

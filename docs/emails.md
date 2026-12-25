@@ -11,7 +11,7 @@ _Last updated: 2026-12-25. **Every text below is a [PROPOSAL]** until Nadim appr
 | 3 | Request accepted by her | student | at once | Votre rendez-vous d’orientation est confirmé | yes |
 | 4 | Request refused | student | at once | Votre demande de rendez-vous d’orientation | yes |
 | 5 | Now 50 minutes | student | at once (appointment already confirmed) | Votre rendez-vous passe à 50 minutes | yes |
-| 6 | Stays at 25 minutes | student | at once (appointment already confirmed) | Votre rendez-vous reste à 25 minutes | question 4 |
+| 6 | Stays at 25 minutes | student | at once (appointment already confirmed) | Votre rendez-vous reste à 25 minutes | no, unless Nadim wants it (question 4) |
 | 7 | Cancelled: one appointment, her whole day, or the school closed | student | at once | Votre rendez-vous d’orientation est annulé | yes |
 | 8 | Reminder | student | 7:00 on the day | Rappel : rendez-vous aujourd’hui à {heure} | if ready |
 | 9 | « Liste définitive » | counselor | 2 days before, cutoff + 5 min (13:40) | Liste définitive : {date} | yes |
@@ -27,7 +27,8 @@ _Last updated: 2026-12-25. **Every text below is a [PROPOSAL]** until Nadim appr
 - a student cancels their own appointment: the screen tells them. She is told only if it is late (e-mail 11);
 - a meeting she gave in person is added or cancelled, or comes up that day: the app has no address for that student;
 - a longer time can no longer be given, or is still waiting at the cutoff, on an appointment already confirmed: e-mail 2 has already said it stays at 25 minutes;
-- a holiday or closure changes nothing for her: nothing cancelled, and no list already sent;
+- a holiday or closure cancels nothing, even if her list for that day has already gone (Nadim, 2026-12-08);
+- she herself declines only the longer time, on an appointment already confirmed (question 4);
 - a closure is called off: appointments don't come back. Whoever runs that line tells her.
 
 ## Rules for the builder
@@ -181,7 +182,7 @@ Message automatique : merci de ne pas y répondre.
 **Variant:** « day already closed », with the same line as e-mail 2.
 
 ## 6. Stays at 25 minutes
-**Leaves** when she herself declines the longer time on an appointment already confirmed. **Doesn't leave** when the next time was taken or the cutoff passed. To confirm: question 4.
+**Leaves** when she herself declines the longer time on an appointment already confirmed. **Doesn't leave** when the next time was taken or the cutoff passed. **Not sent unless Nadim wants it:** question 4.
 
 **Subject:** Votre rendez-vous reste à 25 minutes
 
@@ -386,7 +387,7 @@ Ce temps est libre pour vous : il n’est pas proposé à un autre élève.
 {motif} is « Malade », « Contrôle ou examen », « Conflit avec un cours » or « Autre ». The last sentence also covers 50 minutes: both times close.
 
 ## 12. School closed
-**Leaves** after a closure or a new holiday, only if it cancelled something or if her list for that day had already gone. One e-mail per closure, even for several days.
+**Leaves** after a closure or a new holiday, only if it cancelled something. One e-mail per closure, even for several days.
 
 **Subject:** Fermeture du CPF : {date} (several days: « Fermeture du CPF : {n} jours »)
 
@@ -403,7 +404,6 @@ Le CPF est fermé le {date} ({fermeture}).
 | Meetings given in person cancelled | « {n} rendez-vous donnés en personne sont aussi annulés. L’application n’a pas l’adresse de ces élèves et ne peut pas les prévenir : », then one line each: • {heure} · the typed name, or « Rendez-vous en personne » |
 | Only meetings in person cancelled | the same line without « aussi », and no « pris en ligne » line |
 | Her list had already gone | add « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » |
-| Her list had gone, nothing to cancel | « Aucun rendez-vous n’était à annuler. », then the line above |
 | Several days | first line « Le CPF est fermé {n} jours ({fermeture}) : », then one line per day: • {date} : {n} rendez-vous annulés |
 
 A new holiday never cancels a meeting in person: the calendar import refuses it, and the day is closed by hand first.
@@ -426,8 +426,8 @@ A new holiday never cancels a meeting in person: the calendar import refuses it,
 
 1. **Can students reply?** The texts say no: « merci de ne pas y répondre ». Otherwise somebody must read that mailbox, which is extra work. **Recommended: keep the line.**
 2. **Do we tell students that an unanswered request is accepted automatically** (e-mail 1)? It is true and tells them when they will know. The downside: some may see her answer as a formality. **Recommended: yes.**
-3. **When does « demandes en attente » reach her?** **Recommended: 8:00, school days only.** She then has until 13:35 to answer for the day that closes. Requests for a Monday or a Tuesday made after Friday 8:00 are accepted without this e-mail, unless she answers in the app.
-4. **Does e-mail 6 exist?** When she declines the extra time on a confirmed appointment, the student could get this short e-mail, or nothing (e-mail 2 already said « sans nouvel e-mail, 25 minutes »). **Recommended: send it,** so the student isn't left waiting.
+3. **When does « demandes en attente » reach her?** **Recommended: 8:00, every day,** and only if something waits. She then has until 13:35 to answer for the day that closes. Weekends count too: Monday's requests are accepted on Saturday at 13:35, and Tuesday's on Sunday. A request made after 8:00 for a day closing at 13:35 is accepted without this e-mail, unless she answers in the app. Same question as Q2 of `docs/jobs-and-emails.md`.
+4. **Does e-mail 6 exist?** When she declines the extra time on a confirmed appointment, the student could get this short e-mail, or nothing. **Recommended: nothing.** E-mail 2 has already said « Sans nouvel e-mail, votre rendez-vous dure 25 minutes », and the app shows it. Same question as Q1 of `docs/jobs-and-emails.md`.
 
 # Contradictions found
 
@@ -437,3 +437,4 @@ A new holiday never cancels a meeting in person: the calendar import refuses it,
 - **A student's name in a subject line:** `src/lib/messages.js:139`. Removed here.
 - **A deadline already past:** `src/lib/messages.js:46` gives the cancellation deadline in every confirmation, but the one sent at the cutoff leaves when that deadline has just passed. Hence the variant in e-mail 2.
 - **One line to her per closure, or per day?** `docs/architecture.md:613` says one line; the mark for it in `supabase/migrations/20261223100000_closure.sql:360` sits inside the loop over the days. This file says one per closure.
+- **A closure that cancels nothing, after her list has gone.** `docs/architecture.md:613` sends her a line; `docs/decisions.md:155` sends none. This file follows the decision. Same question as Q3 of `docs/jobs-and-emails.md`.

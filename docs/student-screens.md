@@ -235,40 +235,12 @@ A day of the same week closes at her hour in both.
 
 ## 7. A French sentence for each code
 
-All **[PROPOSAL]**, except where a source is given.
+**One list for the whole app:** `docs/foundation.md`, section 1, built as `src/lib/errorMessages.js` (PR #73). Nadim approves the wording there. All **[PROPOSAL]**.
 
-| Code | Sentence |
-|---|---|
-| `not_signed_in` | Votre session a expiré. Merci de vous reconnecter. |
-| `no_profile`, `not_school_account` | Merci de vous connecter avec votre compte CPF. |
-| `not_a_student` | Ce compte ne peut pas réserver de rendez-vous. |
-| `maintenance` | Les réservations sont en pause pour le moment. Vous pouvez passer au bureau du CIO. _(final wording: M5)_ |
-| `class_unknown` | Choisissez d’abord votre classe pour pouvoir réserver. |
-| `class_already_set` | Votre classe est déjà enregistrée pour cette année. En cas d’erreur, vous pouvez passer au bureau du CIO. |
-| `class_invalid` | Cette classe n’est plus dans la liste. Merci d’en choisir une autre. |
-| `no_school_year` (class) | Vous pourrez choisir votre classe deux semaines avant la rentrée. |
-| `no_school_year` (timetable) | Vous pourrez enregistrer votre emploi du temps deux semaines avant la rentrée. |
-| `slot_not_available` | Ce créneau n’est plus disponible. Vous pouvez en choisir un autre. |
-| `day_closed` | Les réservations pour ce jour sont closes. Vous pouvez choisir un autre jour. _(first half: `MyBookingCard.jsx:188`)_ |
-| `same_week_closed` | Ce jour sera de nouveau réservable demain avant 13h35. _(her hour; after `StudentView.jsx:23`)_ |
-| `too_far` | Vous pouvez réserver jusqu’à 2 semaines à l’avance. _(after `MyBookingCard.jsx:88`)_ |
-| `not_school_day` | Il n’y a pas cours ce jour-là. Vous pouvez choisir un autre jour. |
-| `terminale_only` | the text of `terminaleOnlyNotice` (`messages.js:188`), already in the demo |
-| `one_booking_limit` | Vous avez déjà un rendez-vous. Pour en choisir un autre, annulez-le d’abord. _(shortened from `BookingDialog.jsx:70-73`)_ |
-| `too_many_bookings` | Vous avez atteint la limite de 5 réservations en 24 heures. Vous pourrez réserver de nouveau plus tard. |
-| `topic_invalid` | Choisissez un sujet pour réserver ce créneau. _(`topics.js:45`)_ |
-| `other_text_invalid` | Précisez le sujet en quelques mots. / 25 caractères maximum. / Ce texte contient un caractère non accepté. _(`topics.js:49-51`; the screen can tell which)_ |
-| `long_reason_invalid` | Choisissez un motif pour demander 50 minutes. / 30 caractères maximum. / Ce texte contient un caractère non accepté. |
-| `long_not_available` | Les 50 minutes ne sont plus possibles à cette heure. Vous pouvez réserver 25 minutes. |
-| `booking_not_found` | Ce rendez-vous n’existe plus. Vos rendez-vous sont à jour. |
-| `session_started` | Ce rendez-vous a déjà commencé : il ne peut plus être annulé. |
-| `reason_required` | L’heure limite est passée : choisissez un motif pour annuler. |
-| `booking_moved` | Ce rendez-vous a changé de jour. Vos rendez-vous sont à jour. _(can’t happen before « Déplacer »)_ |
-| `timetable_invalid`, `request_id_required`, `bad_request`, anything unknown | Une erreur est survenue. Rien n’a été modifié. Merci de réessayer. |
-| No network | Connexion interrompue. Nous vérifions si votre action a été enregistrée. |
-| Still no network | Pas de connexion. Votre action n’a peut-être pas été enregistrée : merci de vérifier vos rendez-vous une fois la connexion rétablie. |
-
-- **`slot_not_available` must not say « vient d’être réservé »,** as `ARCH:424` suggests. The server gives the same answer for a time taken, closed or protected so that students can't tell which (`ARCH:421`, rule 2).
+What the student's screens add:
+- `other_text_invalid`, `long_reason_invalid`: the screen checks the text before sending, and says which limit is passed (`topics.js:49-51`; 30 characters for the longer time).
+- `long_not_available`: the sentence comes with the button « Réserver 25 minutes » (step 1).
+- `slot_not_available`: its sentence must never say which of « taken », « closed » or « protected » it is. The server gives one answer for the three so that students can't tell (`ARCH:421`, rule 2).
 - `google_only`, `testers_only`, `account_conflict` and `account_locked` belong to the sign-in screen, `[0]` step 4.
 
 **What became of a request (not errors) [PROPOSAL]:**
@@ -301,7 +273,7 @@ Read in the code on 2026-12-25. « Reproduced » = run with small scripts kept o
 
 **True only from M4:** every sentence saying that a message left or that she « a été prévenue » (`StudentView.jsx:53`, `MyBookingCard.jsx:46`, `messages.js:35`). Fine with fake data; not with a real student.
 
-**Not checked:** a real call from a browser (`api.js` doesn't exist and nobody can sign in yet); the database functions were read, not run (no Docker here); how each phone's apps name themselves; starting Supabase's full stack in CI; the look of anything new.
+**Not checked:** a real call from a browser (nobody can sign in yet); the database functions were read, not run (no Docker here); how each phone's apps name themselves; starting Supabase's full stack in CI; the look of anything new.
 
 ## 9. Questions for Nadim
 1. « Choisir votre classe »: at the start of step 1? And its look.
@@ -311,4 +283,4 @@ Read in the code on 2026-12-25. « Reproduced » = run with small scripts kept o
 5. ~~Codex B1: the times of a day closed until tomorrow~~: settled in PR #60, only the mark is sent (7).
 6. `@playwright/test` 1.66.1 for step 5: yes?
 7. The looks: the class, the longer appointment, « ouvrez dans Safari ou Chrome ».
-8. The French sentences of sections 4 and 7, and the one about silence (step 1).
+8. The French sentences of section 4, those of section 7 on what became of a request, and the one about silence (step 1). The error sentences: `docs/foundation.md`.

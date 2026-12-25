@@ -241,9 +241,11 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 ## Questions for Nadim
 
+Q1, Q2 and Q3 are also in `docs/emails.md` (questions 4 and 3, and its last contradiction), with the same recommendations: one answer is enough.
+
 **Before step 1 or 2**
 - **Q1. She declines only the extra 25 minutes, or another student takes them: does the student get an e-mail?** Decided for the cutoff: no (`architecture.md` 9). Not clear when she declines herself (`architecture.md:460`). Recommended: no e-mail in all three cases; the app shows 25 minutes.
-- **Q2. « Des demandes attendent votre réponse »: at what time, and on weekends and holidays too?** Recommended: 9:00 every day. Monday's requests are accepted on Saturday at 13:35, so a weekday-only e-mail would miss them. A request made later that morning for a day closing at 13:35 is accepted without an e-mail to her. Needed for step 4 only, but it is better asked with Q3.
+- **Q2. « Des demandes attendent votre réponse »: at what time, and on weekends and holidays too?** Recommended: 8:00 every day. Monday's requests are accepted on Saturday at 13:35, so a weekday-only e-mail would miss them. A request made later that morning for a day closing at 13:35 is accepted without an e-mail to her. Needed for step 4 only, but it is better asked with Q3.
 - **Q3. A closure that cancels nothing, after her list has gone: one line to her or none?** Recommended: none (your decision of 2026-12-08). And one e-mail per closure, not per day.
 - **Q4. The switch, off by default, and up to 3 lists at once on the first day it is on: fine?** Recommended: yes, switched on by a runbook line, on a day you choose.
 
