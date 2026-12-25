@@ -9,24 +9,22 @@ import DemoLevelSelect from '@/components/DemoLevelSelect'
 import DemoSheet from '@/components/DemoSheet'
 import Logo from '@/components/Logo'
 import RoleSwitch from '@/components/RoleSwitch'
-import WeekNav from '@/components/WeekNav'
-import CounselorShortcuts from '@/components/counselor/CounselorShortcuts'
-import CounselorView from '@/components/counselor/CounselorView'
-import StudentView from '@/components/student/StudentView'
-import { nextAvailableSlot, studentWeekNote } from '@/components/student/availability'
+import CounselorSide from '@/components/counselor/CounselorSide'
+import StudentSide from '@/components/student/StudentSide'
 import { DEMO_STUDENTS } from '@/data/mockData'
-import { cutoffSummary, upcomingAppointments } from '@/state/selectors'
 import { useDemoStore } from '@/state/useDemoStore'
 import { useTheme } from '@/state/useTheme'
 import { useIsPhone } from '@/lib/useIsPhone'
-import { addDays, formatLongDate, nowInBeirut, startOfWeek } from '@/lib/dates'
+import { nowInBeirut, startOfWeek } from '@/lib/dates'
 
+// The frame shared by both sides (header, demo controls, toasts) and what they
+// have in common: the clock, the role, the week shown, the data and the theme.
+// What each side shows is in StudentSide.jsx and CounselorSide.jsx.
 export default function App() {
   // Demo-only: a simulated { date, time } replaces the real Beirut clock when set.
   const [demoNow, setDemoNow] = useState(null)
   const now = demoNow ?? nowInBeirut()
-  const today = now.date
-  const currentWeek = startOfWeek(today)
+  const currentWeek = startOfWeek(now.date)
 
   const [role, setRole] = useState('student')
   // Demo-only: the student side acts as a Terminale, Première or Seconde student.
@@ -36,7 +34,8 @@ export default function App() {
   const [state, actions] = useDemoStore()
   // Light/dark look: set in the counselor's Réglages, applies to both sides (see theme.js).
   const [theme, setTheme, dark] = useTheme()
-  // Counselor side: the "Prochains rendez-vous" window.
+  // Counselor side: the "Prochains rendez-vous" window. Kept here, so opening
+  // it also reads the clock again.
   const [showUpcoming, setShowUpcoming] = useState(false)
 
   // Once the page is scrolled, the header gets a soft shadow so it reads as
@@ -48,11 +47,6 @@ export default function App() {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
-
-  // Student side: when the shown week has nothing to book, point to the next slot.
-  const weekNote = role === 'student' ? studentWeekNote(state, studentId, now, weekStart) : null
-  const weekIsEmptyForStudent = weekNote !== null
-  const nextSlot = weekIsEmptyForStudent ? nextAvailableSlot(state, now) : undefined
 
   // When the (demo) clock passes a cutoff, requests still waiting for that day
   // are declined automatically (see declineExpiredRequests). Runs only when
@@ -96,32 +90,7 @@ export default function App() {
     </DemoClock>
   )
 
-  // Student side on a phone: compact week header, placed by StudentView
-  // under the student's booking (their booking comes first on a phone).
-  const studentPhone = isPhone && role === 'student'
-  const weekNav = (
-    <WeekNav
-      compact={studentPhone}
-      weekStart={weekStart}
-      isCurrentWeek={weekStart === currentWeek}
-      note={
-        weekNote === 'none-compatible'
-          ? 'Aucun créneau compatible cette semaine'
-          : weekNote && 'Aucun créneau disponible cette semaine'
-      }
-      noteAction={
-        weekIsEmptyForStudent && nextSlot
-          ? {
-              label: `Prochain créneau : ${formatLongDate(nextSlot.date)}`,
-              onClick: () => goToWeek(startOfWeek(nextSlot.date)),
-            }
-          : null
-      }
-      onPrevious={() => goToWeek(addDays(weekStart, -7))}
-      onNext={() => goToWeek(addDays(weekStart, 7))}
-      onToday={() => goToWeek(currentWeek)}
-    />
-  )
+  const shared = { state, actions, now, weekStart, currentWeek, onGoToWeek: goToWeek }
 
   return (
     // A short delay, so tooltips don't flash while the mouse crosses the grid.
@@ -179,40 +148,16 @@ export default function App() {
         <main className="px-safe mx-auto flex max-w-6xl flex-col gap-4 pt-4 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pt-5 md:pb-8">
           {!isPhone && demoClock(false)}
 
-          {role === 'counselor' && (
-            <CounselorShortcuts
-              upcomingCount={upcomingAppointments(state, today).length}
-              onShowUpcoming={() => setShowUpcoming(true)}
-              summary={cutoffSummary(state, now)}
-            />
-          )}
-
-          {!studentPhone && weekNav}
-
           {role === 'counselor' ? (
-            <CounselorView
-              state={state}
-              actions={actions}
-              weekStart={weekStart}
-              now={now}
+            <CounselorSide
+              {...shared}
               showUpcoming={showUpcoming}
-              onCloseUpcoming={() => setShowUpcoming(false)}
+              onShowUpcomingChange={setShowUpcoming}
               theme={theme}
               onThemeChange={setTheme}
             />
           ) : (
-            // Keyed by student, so switching level starts with a fresh screen.
-            // On phones it places the week header itself (after the booking).
-            <StudentView
-              key={studentId}
-              state={state}
-              actions={actions}
-              weekStart={weekStart}
-              now={now}
-              studentId={studentId}
-              phone={isPhone}
-              weekNav={studentPhone ? weekNav : null}
-            />
+            <StudentSide {...shared} studentId={studentId} phone={isPhone} />
           )}
         </main>
         <Toaster
