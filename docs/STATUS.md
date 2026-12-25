@@ -20,19 +20,22 @@ _Last updated: 2026-12-25. What is true now, on one screen; `/wrap-up` rewrites 
 
 ## Open pull requests
 - **PR #60** (what the students' screens read, and their timetable): **waits for Codex checkpoint #4.** Not on `cio-dev`.
-- **PR #67** (Khaled: a double-click no longer answers the next request or cancels an appointment): Nadim tries it, then merges.
+- **PR #67** (Khaled: a double-click no longer answers the next request or cancels an appointment): reviewed, nothing blocking; Nadim tries it (a double tap on « Annuler » on a real iPhone included), then merges.
 - **PR #48** (docs: readiness proposals before real students): Nadim reads it and says which to keep.
 - **PR #55** (Dependabot, build tools).
 
 ## Next, for Nadim
-1. On claude.ai, for the « CIO build » project: turn the superpowers plugin off, paste the new project instructions and night shift prompt, set the models (`docs/cloud-project.md`). Until then, the night shift runs on the old texts.
-2. The Codex review of PR #60 (`docs/codex-review.md`), by Nadim or by Khaled, who now has Codex too.
-3. Confirm with Khaled that he takes the counselor screens.
-4. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
-5. Give the Monday of one Q1 week of 2026-2027, and ask the school whether Q1/Q2 keep alternating through holidays. Only « Compatible » waits for it, and it is optional in the pilot.
-6. Once IT gives access to the owner account: create the Netlify site with it, without publishing (no credits), and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`). Tell IT that resetting the sending mailbox's password stops the app's e-mails.
+1. **Codex checkpoint #4 on PR #60** (`docs/codex-review.md`), by Nadim or by Khaled, who now has Codex too. It holds up `[C]` and `[0]` step 3.
+2. Try PR #67 and merge it. Then say who fixes the three similar bugs left (below): Khaled or Claude.
+3. On claude.ai, for the « CIO build » project: turn the superpowers plugin off, paste the new project instructions and night shift prompt, set the models (`docs/cloud-project.md`). Until then, the night shift runs on the old texts.
+4. Confirm with Khaled that he takes the counselor screens.
+5. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
+6. Give the Monday of one Q1 week of 2026-2027, and ask the school whether Q1/Q2 keep alternating through holidays. Only « Compatible » waits for it, and it is optional in the pilot.
+7. Once IT gives access to the owner account: create the Netlify site with it, without publishing (no credits), and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`). Tell IT that resetting the sending mailbox's password stops the app's e-mails.
 
 ## Not to forget when building
+- **Before the pilot, three double-click bugs left on the counselor's side** (found reviewing PR #67): double-clicking a request in the calendar can accept it; double-clicking « Fermer toute la journée » opens the whole day; Enter twice on « Annuler » cancels the appointment. One small pull request after #67.
+- **M3:** disable her buttons while the server answers: the double-click protection only lasts half a second.
 - **M2:** signed out after 30 days without opening the app, built before any real booking can be read.
 - **M4b:** the 10-minute calendar question for the counselor (Q13, `docs/architecture.md`).
 
