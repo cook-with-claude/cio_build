@@ -826,7 +826,13 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 - **Students' reads: written in PR #60** (`45_student_reads`); when it merges, remove this line and check that the slot after a longer request still shows. With the tick stopped, a request past its cutoff reads as confirmed (`auto_accepted`, longer time `dropped`); student A gets none of B's rows, nor any meeting given in person; a time taken in person never appears in `list_bookable_slots`, while the slot after a longer request still does; a closure day shows its label.
 - **Student and counselor screens (M2, M3):** success is shown only once the server accepts; both week views show a closure made by the runbook with the bundled calendar unchanged; her list card, with the tick stopped, shows the expired request as accepted automatically.
 - **Her actions (built, race missing):** 50 minutes given while her other device protects or closes the next slot, both orders → never a closed or protected time under an appointment.
-- **The timed job (M4):** closing days and queueing her list: written (`47_tick`, `48_tick_races`). The reminder and the other steps: with each.
+- **The timed job (M4):**
+  - run twice in a row, the second run does nothing;
+  - a late run while she changes the cutoff hour, both orders → one confirmation each, one list, at the original time;
+  - list times: cutoff + 5 minutes, Monday's list on Saturday, a changed hour (later and earlier), a closure between the cutoff and the list;
+  - the last school day of a year, the next weekday, and a summer with and without next year's calendar;
+  - she refuses a request at the cutoff second while the tick accepts it → one result, one e-mail;
+  - a confirmed booking with a longer time still waiting at the cutoff → `dropped`, no second confirmation.
 - **E-mails (M4):**
   - at most one e-mail per real change: 5 bookings at once, two people cancelling the same booking, `accept_long` sent twice or from two accounts;
   - a worker that crashes right after the service accepts, and two workers at once;
