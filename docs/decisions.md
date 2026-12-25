@@ -2,6 +2,10 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-25: the app's name and logo are provisional
+- **The CPF has not validated a name or a logo; both can change to suit the school** (Nadim, told to IT). He proposes **« RDV-CIO »** in place of « Rendez-vous d'orientation ». The app's screens keep the current name until the CPF answers.
+- **The production Supabase project and the Netlify site are created now, on the free plans, with the CPF owner account** (Nadim), without waiting for the school's answer on Supabase Pro.
+
 ## 2026-12-25: one exception to the lock on merged migrations
 - **A calendar file with a wrong day, already on `main` but never sent to any project, may be deleted,** on Nadim's word only (Nadim; found by Khaled's review of PR #63). Its name goes on a short list in `scripts/merged-migrations.mjs`, in the same pull request. Everything else stays locked.
 - **« Liste définitive » keeps a request declined at the cutoff, even if the counselor then closes that slot** (Nadim, on PR #65): she still sees that the student had asked.
