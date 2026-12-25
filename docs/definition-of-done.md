@@ -11,7 +11,7 @@ Why this exists: the person writing the code (Claude) is also the one testing it
 
 ## 2. The server is the referee (rule 9)
 - [ ] Each booking rule involved is enforced by the database/server, not only hidden in the screen.
-- [ ] Tested by sending the forbidden request directly (as a modified browser would): past the cutoff, same day, holiday, second booking, wrong level, topic not in the list, « Autre » over 25 characters, another student's booking, a non-CPF account, a student calling a counselor action.
+- [ ] Tested by sending the forbidden request directly (as a modified browser would): past the cutoff, same day, holiday, second booking, wrong level, topic not in the list, a text one character over its limit, another student's booking, a non-CPF account, a student calling a counselor action.
 
 ## 3. States a real user will see
 - [ ] Loading: nothing jumps, nothing can be tapped twice while waiting.
@@ -22,7 +22,7 @@ Why this exists: the person writing the code (Claude) is also the one testing it
 - [ ] Double and triple taps on every button that changes data → exactly one result.
 - [ ] Tapping before the page has loaded; reloading in the middle of an action; back button; two tabs open.
 - [ ] Two students booking the same slot at the same moment → one gets it, the other a kind message.
-- [ ] Around the cutoff (13:34 / 13:35 / 13:36 with the default hour, and around another hour she can choose) and at midnight Beirut time.
+- [ ] Around the cutoff (one minute before, at, and one minute after, with the default hour and with another she can choose) and at midnight Beirut time.
 
 ## 5. Privacy and security
 - [ ] Student A can't read or change anything of student B's (tested, not assumed).
@@ -46,4 +46,4 @@ Why this exists: the person writing the code (Claude) is also the one testing it
 
 ## 8. Hand-off to Nadim
 - [ ] He was told exactly what to open and click to see it working, one command per block.
-- [ ] `docs/STATUS.md` and `docs/session-log.md` updated; Nadim's decisions copied to `docs/decisions.md`.
+- [ ] The plan and the report are in the pull request's description; at the merge, `docs/STATUS.md` and `docs/session-log.md` updated (`docs/sections.md`, rule 5); Nadim's decisions copied to `docs/decisions.md`.

@@ -97,7 +97,8 @@ export function buildSchedule(today = todayInBeirut()) {
   // (or don't exist): leave those slots out.
   const slots = allSlots.filter((s) => s.date && isSchoolDay(s.date))
 
-  // bookings: id, slotId, studentId, topic (a TOPICS id), topicOther, status, createdAt
+  // bookings: id, slotId, date, start, end, studentId, topic (a TOPICS id), topicOther, status, createdAt
+  //   date, start, end -> a copy of the slot's time (added below), kept if she closes the slot
   //   topicOther -> the student's few words when topic is "autre" (max 25 characters), else null
   //   status "confirmed" -> booked
   //   status "pending"   -> waiting for her answer (approval mode)
@@ -110,7 +111,13 @@ export function buildSchedule(today = todayInBeirut()) {
     { id: 'bk-3', slotId: 'slot-12', studentId: 'stu-4', topic: 'specialites', topicOther: null, status: 'confirmed', createdAt: today },
   ]
 
-  return { slots, bookings: bookings.filter((b) => slots.some((s) => s.id === b.slotId)) }
+  return {
+    slots,
+    bookings: bookings.flatMap((b) => {
+      const slot = slots.find((s) => s.id === b.slotId)
+      return slot ? [{ ...b, date: slot.date, start: slot.start, end: slot.end }] : []
+    }),
+  }
 }
 
 const schedule = buildSchedule()

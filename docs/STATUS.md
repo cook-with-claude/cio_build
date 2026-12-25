@@ -1,54 +1,50 @@
 # Status: read this first
 
-_Last updated: 2026-12-23 (session 41: Codex checkpoint #4 on the closure line handled twice, PR #57 merged). Rewrite this page at the end of every session (`/wrap-up`). Keep it under one screen._
+_Last updated: 2026-12-25. What is true now, on one screen; `/wrap-up` rewrites it. What was done: `docs/session-log.md`. Why: `docs/decisions.md`._
 
 ## Where we are
-- **2026-12-18: the proviseur gave his formal go** (start as soon as possible), and **the counselor answered the rules e-mail** (`docs/decisions.md`, 2026-12-18). Her answers changed the design: approval mode is **on by default** and **accepts** an unanswered request at the cutoff (she can refuse it afterwards); the cutoff hour is **13:35**; 7:45 is protected by default; and students can ask for a **longer appointment** (two 25-min slots, only with her yes). **Codex reviewed these design changes** (`docs/reviews/2026-12-18-counselor-answers.md`): 6 blocking + 9 should-fix, all real, all fixed in `docs/architecture.md` (main change: one booking per appointment, with `slot_holds` for the slots it occupies). No hold any more once PR #34 is merged; the formal checkpoints #2 and #4 still review the real tables and time functions.
-- **Phase 2: building the real V1.** **M0 done** (2026-12-08; the Netlify site moved to M5). Current milestone: **M1, Sign-in and data** (`docs/roadmap.md`).
-- Demo frozen: https://cio-cpf.vercel.app serves the build of the `demo-final` commit itself (`4e4e5f4`, set 2026-12-03); Vercel deploys from `main` are off (`vercel.json`). Never delete that deployment in the Vercel dashboard.
-- Claude Code setup committed and merged (PR #7, CI green).
-- **`main` is protected** (2026-12-05): only through a pull request with green CI and up to date with `main`; no force-push. The `demo-final` tag is frozen by a ruleset. CodeQL scans weekly and on each push.
-- **Technical design merged** (PR #14, 2026-12-04): `docs/architecture.md`. Codex checkpoint #1 done and handled; all choices and questions answered by Nadim.
-- **Use Node 24** (pinned 2026-12-05 in `.nvmrc`; CI, Netlify and Vercel use it): Khaled, check with `node -v`.
-- **Quality audit done** (session 25): new items approved for M2 (help screen for apps' built-in browsers) and M5 ("app stopped" alarm, maintenance switch, outage plan); Node 24 pinned; **minimum pilot** written in `docs/roadmap.md` (target moved to the second half of January 2027 by Nadim on 2026-12-17).
-- **Development Supabase project created** (Nadim's order, 2026-12-04): `cio-dev`, ref `mjouwweswljgunggnnjs`, Frankfurt (eu-central-1), free plan, alone in its own Supabase organization « CIO CPF » (owner: Nadim; his `goalzone` project, in another organization, was paused to free a free-plan slot). Since 2026-12-19, CI also runs Supabase's Advisors on the test database (`npm run db:advisors`, red on any warning). **Fake data only, ever.** The production project will be separate, under a CPF account (IT question 1).
-- **cio-dev holds everything on `main`, PR #54 included** (first sent 2026-12-20, last 2026-12-23, with the « Send to cio-dev » button, `docs/runbook.md`; token scoped to cio-dev, 90 days, so renew it by ~2027-03-20; the drift check is proven: red on a hand-made grant, green after undoing it; it runs every Monday). The sign-in rules are there but nobody can sign in yet, and no e-mails; no data in it. No Netlify site (now an M5 item). 454 JS tests (2026-12-23): all pass on Nadim's PC; 1 (the real Pronote PDF sample, kept only on Nadim's PC) is skipped elsewhere, e.g. Khaled's PC and CI.
-- **Khaled's review merged** (PR #19) and **Nadim's decisions on it recorded** (session 27, `docs/decisions.md` 2026-12-08): « Déplacer » out of the pilot (not finished: it moves blindly); approval mode **in** the pilot (decided later the same day); new « Annuler les rendez-vous de la journée » + one-line closure command; her e-mails to one address; her addresses stored before her first sign-in; bookings read through server functions; pilot e-mails and success measures. **The pilot is open to every CPF account** (Nadim, 2026-12-08), so it waits on IT's class answer, or on option c for the pilot only.
-- **Codex reviewed those decisions** (extra review asked by Nadim, `docs/reviews/2026-12-08-architecture-decisions.md`): 6 blocking + 6 should-fix, all real, all fixed in `docs/architecture.md` (session 27, PR #21). Then Nadim made her « Liste définitive » e-mail required in the pilot (rule 4) and confirmed Codex's two questions. Mostly: whole-day cancellations made safe against a booking at the same moment, retries, a closure in the 5 minutes before her list, the year-end run, her notification address limited to her accounts.
-- **« Ajouter un rendez-vous » added to V1 and the pilot** (Nadim, session 28): when she gives a student a time in person, she records it (name optional), and nobody can book it online. Walk-ins stay possible after the launch too. Written into the scope, rule 2 and the design; built in M1 (server) and M3 (screen, look approved by Nadim first).
-- **Lint and the database tests now run on Nadim's PC** (2026-12-22; Smart App Control no longer blocks them, and Docker Desktop is installed): start Docker Desktop, then `npm run db:start`, `npm run db:reset`, `npm run test:db`.
+- **Phase 2, building the real V1. Milestone M1, sign-in and data** (`docs/roadmap.md`), almost finished: the database side is on `main` (tables and access rules, time rules, booking and cancelling, sign-in and roles, all the counselor's actions, sudden closures), each part reviewed by Codex. Nothing on screen yet.
+- **The proviseur gave his formal go** on 2026-12-18. Pilot: **second half of January 2027**; the school sets the launch date. Christmas break: 19 Dec → 3 Jan.
+- **The demo is frozen** at https://cio-cpf.vercel.app (`demo-final`). Never delete that deployment in Vercel.
+- **`cio-dev`** (development database, ref `mjouwweswljgunggnnjs`, fake data only) holds everything on `main`. Nobody can sign in there yet: the Google key needs the CPF owner account. The Supabase token that lets GitHub send migrations to it ends around 2027-03-20 (`docs/runbook.md`, first section). If « Keep cio-dev awake » turns red on GitHub, resume the project in the Supabase dashboard.
+- **Never with real students before the e-mails exist (M4):** cancelling a whole day, and closing the school. Nobody would be told.
 
-## Next tasks, in order
-0. **Nadim:** turn on two-step sign-in (2FA) on your Supabase account (GitHub: done; Khaled invited to `cio-dev`: done, 2026-12-20). Khaled: 2FA on his accounts too.
-1. **IT answered (2026-12-17).** Follow-ups: get access to the CPF owner account; then create the Netlify site with it (no publish, so no credits) and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`); tell IT that resetting the sending mailbox's password stops the app's e-mails. `docs/v1-scope.md` and `docs/roadmap.md` updated (Nadim's order); the Netlify site is now an M1 item.
-2. ~~Prepare the questions for IT and the administration~~ (done; the draft covers the blockers below, plus: Supabase Pro also stops the production database from pausing; a CPF mailbox for e-mails if the Gmail option is chosen; production dashboard for IT only (Q8, decided); which counselor addresses are real sign-in accounts and who else can open the shared CIO mailboxes; 2–3 fictitious test accounts on the CPF domain; checking that private booking events in her work calendar show only « Occupé » to others). Q13's 10-minute question goes to the counselor when Calendar work starts (M4b).
-3. **M1: sign-in and roles merged (PR #51, 2026-12-22).** Codex #3 handled (`docs/reviews/2026-12-22-sign-in.md`: 5 blocking + 12 should-fix; all fixed or answered). It switches nothing on by itself: each project also needs the runbook's « Sign-in » section, which waits for the CPF owner account (Google key).
-   - **Just done: the counselor's reads and first actions merged** (PR #53, architecture 8.1): what she reads (slots, bookings with names), opening, protecting and closing times or a day, answering a request, cancelling. Nothing on screen yet. Review: `docs/reviews/2026-12-22-counselor-actions.md` (3 blocking + 8 should-fix; all fixed, or written down for M3 and M4; Nadim's answers in `docs/decisions.md`). On `cio-dev` since 2026-12-22.
-   - **Just done: the rest of her actions merged** (PR #54, 2026-12-23) (architecture 8.2, branch `claude/project-thread-qq88lm`; review: `docs/reviews/2026-12-23-counselor-day-and-settings.md`, 3 blocking + 10 should-fix, all real, all fixed or written down for M4; Nadim's answers in `docs/decisions.md`): « Ajouter un rendez-vous », « Copier la semaine précédente » and its « Annuler », her settings (with `private.settle_day`), « Annuler les rendez-vous de la journée ». Nothing on screen yet. On `cio-dev` since 2026-12-23. **Whole-day cancelling must not be used with real students before the e-mails exist (M4).**
-   - **Just done: the closure line merged** (PR #57, 2026-12-23; Codex #4 handled, two passes; not on `cio-dev` yet): the sudden closure (`private.preview_closure`, `private.close_days`, `private.reopen_closure`) and new holidays in the calendar import (architecture 8.3; `docs/runbook.md`, « The school closes suddenly »; reviews: `docs/reviews/2026-12-23-closure-line.md` and `…-second-pass.md`). The year-end deletion (M4) waits 7 days after the last day of school (Nadim). **Never with real students before the e-mails exist (M4).**
-   - **Next step:** what the students' screens read for M2: `my_bookings`, `list_bookable_slots`, `list_days_off` and the timetable functions.
-   - **That step is built (night shift, 2026-12-24), waiting for Codex checkpoint #4** (branch `claude/project-thread-hwcuww`; architecture 8.4): `my_bookings`, `list_bookable_slots`, `list_days_off`, `save_my_timetable`, `delete_my_timetable`. Nothing on screen yet, not on `cio-dev`. **After it:** M2, the student screens on real data.
-   - **Missing for « Compatible » (timetable, optional in the pilot): Nadim gives the Monday of one Q1 week of 2026-2027, and asks the school whether Q1/Q2 keep alternating through holidays.** Nothing else waits for it.
-   - **Decided (2026-12-22, `docs/decisions.md`):** signed out after 30 days without opening the app (to build at M2, before any real booking can be read); an appointment survives a class correction; the builders' first names may stay in the docs.
-   - **Just done (session 37, 2026-12-21):** `book_slot` / `cancel_my_booking` + race tests **merged (PR #47)**, Codex #4 handled (`docs/reviews/2026-12-21-book-slot.md`: 5 blocking + 9 should-fix, all fixed or answered; Nadim's 4 answers in `docs/decisions.md`). CI: 683 database checks, 450 JS tests. Codex now runs in Local mode, no GitHub sign-in (PR #49, `docs/codex-review.md`).
-   - **`cio-dev` is one step behind `main`:** the closure line (PR #57) waits for Nadim's order (last sent 2026-12-23 on Nadim's order, PR #54; the comparison after the send is clean). Nobody can sign in there yet: the runbook's « Sign-in » steps wait for the Google key.
-   - **Open PR #48** (daytime thread, docs only: readiness proposals before real students, `docs/roadmap.md` only): Nadim reads it and says which to keep.
-   - **Done in M1:** `.env.example`, `supabase/` folder, CLI and CI database tests (PR #33); reference data (PR #36); main tables and access rules (PR #39, Codex #2 handled, `docs/reviews/2026-12-20-database-schema.md`); **time rules (PR #45, merged 2026-12-20): Codex #4 done and handled** (session 36, `docs/reviews/2026-12-20-time-rules.md`: 1 blocking + 10 should-fix, all real; all fixed except S7 and the SQL half of S6, which come with `book_slot`, `cancel_my_booking` and the tick). The demo now starts at 13:35, remembers closed days when she changes the hour, and shows the new texts. 
-   - **Decided (2026-12-20):** Q1/Q2 set once per school year for everyone (Nadim to ask the school whether the alternation continues through holidays); an emptied week counts as not prepared again; Codex #4 answers (`docs/decisions.md`).
-   - **A calendar change (e.g. a lunar date) can be loaded again**; it cancels the appointments on a new day off. `cio-dev` pauses after 7 quiet days; `keep-cio-dev-awake.yml` pings it once its URL variable and key secret are set in GitHub; if that run turns red, resume the project in the Supabase dashboard.
+## The sections (`docs/sections.md`)
 
-## Blockers: waiting on the school
-**IT answered on 2026-12-17** (`docs/decisions.md`): Europe (Frankfurt), « Interne » with the calendar-write and Gmail-send permissions, a CPF sending mailbox, students pick their class for the pilot, subdomain `rdv-beyrouth.cpf.edu.lb`, one CPF owner account. Still waiting:
+| Section | State | Next |
+|---|---|---|
+| `[0]` Foundation | free (step 1 merged, PR #65) | step 2, split `App.jsx` |
+| `[A]` Student screens | waits for `[0]` | the week and booking a time |
+| `[B]` Counselor screens | waits for `[0]`; Khaled, to confirm with him | her grid |
+| `[C]` Jobs and e-mails | busy: PR #60 | step 1, the outbox and the timed job |
+
+## Open pull requests
+- **PR #60** (what the students' screens read, and their timetable): **waits for Codex checkpoint #4.** Not on `cio-dev`.
+- **PR #67** (Khaled: a double-click no longer answers the next request or cancels an appointment): reviewed, nothing blocking; Nadim tries it (a double tap on « Annuler » on a real iPhone included), then merges.
+- **PR #48** (docs: readiness proposals before real students): Nadim reads it and says which to keep.
+- **PR #55** (Dependabot, build tools).
+
+## Next, for Nadim
+1. **Codex checkpoint #4 on PR #60** (`docs/codex-review.md`), by Nadim or by Khaled, who now has Codex too. It holds up `[C]` and `[0]` step 3.
+2. Try PR #67 and merge it. Then say who fixes the three similar bugs left (below): Khaled or Claude.
+3. On claude.ai, for the « CIO build » project: turn the superpowers plugin off, paste the new project instructions and night shift prompt, set the models (`docs/cloud-project.md`). Until then, the night shift runs on the old texts.
+4. Confirm with Khaled that he takes the counselor screens.
+5. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
+6. Give the Monday of one Q1 week of 2026-2027, and ask the school whether Q1/Q2 keep alternating through holidays. Only « Compatible » waits for it, and it is optional in the pilot.
+7. Once IT gives access to the owner account: create the Netlify site with it, without publishing (no credits), and send IT its `….netlify.app` name (Step 1 of IT's `DNS.pdf`). Tell IT that resetting the sending mailbox's password stops the app's e-mails.
+
+## Not to forget when building
+- **Before the pilot, three double-click bugs left on the counselor's side** (found reviewing PR #67): double-clicking a request in the calendar can accept it; double-clicking « Fermer toute la journée » opens the whole day; Enter twice on « Annuler » cancels the appointment. One small pull request after #67.
+- **M3:** disable her buttons while the server answers: the double-click protection only lasts half a second.
+- **M2:** signed out after 30 days without opening the app, built before any real booking can be read.
+- **M4b:** the 10-minute calendar question for the counselor (Q13, `docs/architecture.md`).
+
+## Waiting on the school
 
 | Question | Who answers | What it blocks |
 |---|---|---|
-| Access to the CPF owner account (who holds the password; address in `CLAUDE.local.md`) | IT | Creating the production Supabase project, the Netlify site (IT needs its `….netlify.app` name to create the subdomain) and the Google Cloud project |
-| Will the school pay for Supabase Pro (backups, and no pausing)? IT is asking Supabase | Administration / IT | Backups before launch (the pilot runs on the free plan). Once yes: `docs/supabase-pro-checklist.md` |
-| A simplified version in January: small group for a week, then the whole lycée? | Administration | The pilot date |
-| Production dashboard access, now that the builders maintain the app after June 2027 (Q8) | Nadim + school | Not blocking before the pilot |
-
-Building on a **development** database with fake data can start before these are answered.
-
-## Calendar
-- Christmas break: **19 Dec 2026 → 3 Jan 2027** (no school). About 12 school days before it.
-- Pilot: **second half of January 2027** (Nadim, 2026-12-17). Launch date: set by the school.
+| Access to the CPF owner account (who holds the password; address in `CLAUDE.local.md`) | IT | The production database, the Netlify site and so the subdomain, the Google key and so any sign-in |
+| Which counselor addresses are real sign-in accounts, who else can open the shared CIO mailboxes, and 2 or 3 fictitious test accounts | IT | The sign-in tests on `cio-dev`, then the pilot |
+| Will the school pay for Supabase Pro (backups, no pausing)? IT is asking Supabase | Administration / IT | Backups before the launch. The pilot runs on the free plan, which can pause and has no backups, against choice 12 in `docs/architecture.md`: Nadim settles it before M5. Once yes: `docs/supabase-pro-checklist.md` |
+| A simplified version in January: a small group for a week, then the whole lycée? | Administration | The pilot date |
+| Who can open the production dashboard, now that the builders maintain the app after June 2027 (Q8)? | Nadim + school | Nothing before the pilot |

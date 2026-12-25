@@ -4,34 +4,48 @@
 
 ---
 
-## 2026-12-24 · Night shift: what the students' screens read (Codex checkpoint #4)
+## 2026-12-25 · Session 43: Khaled's review of PR #63 handled
 
-**Who:** Claude Code cloud thread (night shift), branch `claude/project-thread-hwcuww`
+**Who:** Nadim + Claude Code (local)
 
-**Plan:** STATUS task 3, « Next step ». Database only: no screen, no new library, nothing applied to `cio-dev`.
-- **`my_bookings()`**: the student's own bookings, with their effective status, and nobody else's. Active ones; refused or cancelled ones from today on, so the screen can say so while it matters. The topic and the student's words only until the session ends (audit of this plan).
-- **`list_bookable_slots()`**: tomorrow → today + 14 days. The open and free times (id, date, start, end) and, for each weekday, why it is closed if it is: `holiday` with its name, `closed`, `same_week`. Plus the times of the student's own booking, marked with its id. Never a word on protected, taken or closed times.
-  - No dates to send, unlike the design's `(from, to)`: the screens load the whole window at once (architecture 13), so there is nothing to check or misuse.
-  - A day closed only by the same-week rule still lists its free times: the student sees them tomorrow morning anyway, and the note « Réservable demain avant 13h35 » needs them (`availability.js`). `book_slot` still refuses them.
-- **`list_days_off(from, to)`**: days off with their name, for both sides. Any week, not only the booking window as the design says: `demo-final` shows a holiday's name on every week, and the calendar is public.
-- **`save_my_timetable(weeks)`, `delete_my_timetable()`**: only the class / no class grid, for the current school year; anything else is refused (`timetable_invalid`).
-- **Not built, waiting for Nadim: which weeks are Q1 and which are Q2.** The date of one Q1 week of 2026-2027 isn't in the repo, and whether the alternation runs through the holidays is still to be asked to the school. Saving a timetable doesn't need it; « Compatible » does.
-- **Rules, enforced on the server (9):** the caller comes from the sign-in, never from the request (2); every time rule through `private.booking_block`, the one `book_slot` uses (4); no words can be saved in a timetable (2).
-- **Risks:** a read that says too much (a taken or protected time, another student's booking). Reads only, apart from the student's own timetable. A migration is permanent once applied: Codex #4 first.
-- **Proof:** database tests (`45_student_reads`: every caller, the exact fields returned, the days around the cutoff), each list compared with what `book_slot` accepts, each protection removed in turn to see a test turn red. Nothing for Nadim to click on screen.
+**Goal:** answer Khaled's reviews of the night, and get PR #67 and PR #60 ready.
 
 **Done**
-- `security-privacy-auditor` on the plan first: nothing critical or high. Taken in: less in `my_bookings` (topics of past or cancelled bookings), the clock read before the bookings there, the caller checked on the locked profile in `save_my_timetable`, a timetable saved again always takes the new year and date, endless dates refused by `list_days_off`, « used » in the year-end design read from the timetable's school year.
-- One migration, `20261224000000_student_reads.sql`, applied nowhere but the local test database. What was built and why: `docs/architecture.md` 8.4.
-- Tests: `45_student_reads` (new, 94 checks), race 51 in `41_booking_races` (368 → 372), the lists of functions in `21_access_rules` and `31_time_rules`, one JS test that compares the days-off words with `dayOffLabel`. 45 protections removed in turn: a test turned red for 44. The last one (only the caller's **active** bookings mark a time as theirs) changes nothing: a cancelled booking holds no time any more. Kept as a second lock.
+- **PR #66 merged** (session 42's notes).
+- **PR #63:** the lock on merged migrations has one exception, a short list of wrong calendar files never sent anywhere (`TAKEN_OUT`). The runbook, the database rule and `AGENTS.md` say the same thing. The hook also recognises a path typed with other capitals on Windows. `docs/STATUS.md` brought up to date with `main`. `code-reviewer`: nothing blocking, its two "should fix" handled. Khaled is asked to review again, then merges.
+- **PR #67 reviewed** (`code-reviewer`): nothing blocking, the fix works in Chromium. Three similar bugs, already on `main`, are listed in `docs/STATUS.md`. Not tested: Safari, a real iPhone.
+- **PR #60:** Codex prompt given to Nadim; no review yet.
 
-- Reviews of the result, nothing blocking. `code-reviewer` compared the days with the screens' own rules at 1,272 moments (September to July): no difference. From it: the server's time added to `list_bookable_slots`, and four points for the M2 store written in 8.4 (50 minutes, recorded closed days, closures, the end of a session). `security-privacy-auditor`: no way to another student's data found.
-- Results: `npm run test:db` 1883/1883, Advisors exit 0, `npm test` 460 (459 pass, 1 skipped = private Pronote PDF), lint 0 errors, build OK.
+**Decisions** (also in `docs/decisions.md`)
+- The exception above, and « Liste définitive » keeps a request declined at the cutoff after its slot is closed (PR #65).
 
 **Known issues / notes**
-- **Codex checkpoint #4** on this branch before merging; nothing goes to `cio-dev` before.
-- The auditor raised again what Nadim accepted on 2026-12-21 (Codex #4 on `book_slot`, B5): on a closed day, trying to book a time seen earlier tells whether it was removed since or still exists. No name, nothing about who. Left as it is. `list_bookable_slots` is where a student gets those ids.
-- **Missing: the date of one Q1 week, and the school's answer about holidays** (Nadim). Only « Compatible » waits for it.
+- Khaled now has Codex: either of them can run a checkpoint.
+- **Open, before production exists:** a wrong calendar file can't be taken out once `cio-dev` has received it, even if production hasn't. What to do then isn't decided.
+- On Nadim's PC, `npm run build` fails today: Smart App Control blocks its program (rolldown). Lint and the tests run. CI builds. Not worked around.
+
+---
+
+## 2026-12-25 · Session 42: Khaled reviews the open pull requests
+
+**Who:** Khaled + Claude Code (local)
+
+**Goal:** review Nadim's open pull requests and merge what is ready (`docs/sections.md`, the reviewer merges).
+
+**Done**
+- **PR #65 merged** (`[0]` step 1): the shared helpers now live in `src/state/selectors.js`, read students from the app's state, and each booking keeps its own copy of its time. One visible change, ordered by the design (architecture 13.1): a request declined at the cutoff stays in « Liste définitive » if she then closes that slot.
+- **PR #64 merged:** `docs/architecture.md` is shorter and says what is built.
+- **PR #63 held:** its lock on merged migrations would also forbid taking out a wrong calendar file that was never sent, which `docs/runbook.md` asks for. Two options in the review.
+- **PR #60 read, not merged:** nothing found in its SQL, but Codex checkpoint #4 comes first.
+- How: the `code-reviewer` agent on #63, #64 and #65; for #65 also a click-through on a local run at 1280 px, and random actions replayed on the old and the new store (the visible change above is the only difference). `npm test` on #65: 471 pass, 1 skipped (the private Pronote PDF); lint 0 errors; build OK. The database tests ran in CI only (no Docker on Khaled's PC).
+
+**Decisions**
+- None.
+
+**Known issues / notes**
+- **For `[B]` step 2:** `BookingDetailsDialog.jsx` throws if a booking's slot is gone, and « Prochains rendez-vous » can now list one (not reachable in the demo). Fall back to `timeOf(booking)`, and handle the empty student of a meeting given in person at the same time.
+- **For the next edit of `docs/architecture.md`:** the four small follow-ups in PR #64's review, first the lost test on the longer-appointment « autre » (only spaces, a line break, an invisible character).
+- Khaled runs pull requests on his PC (`npm run dev`), since the Vercel previews ask for an access he doesn't have.
 
 ---
 
@@ -58,7 +72,8 @@
 - Those two; and a second, short Codex pass on the fixes before merging PR #57.
 
 **Known issues / notes**
-- Nothing on `cio-dev`. The new check in « Send to cio-dev » has never run on GitHub.
+- Sent to `cio-dev` the same day on Nadim's order, after the merge: preview, send, then the comparison, clean. The new check in « Send to cio-dev » read the CLI's list correctly on GitHub (1 calendar file waiting). It has not had to refuse a send there yet.
+- PR #58 merged (Nadim): a build tool's update that closes GitHub's one security warning.
 
 **Second Codex pass, same day** (`docs/reviews/2026-12-23-closure-line-second-pass.md`: 4 blocking + 6 should-fix, all real)
 - Fixed: one clock for the whole import; a school year's name can't change; no booking left outside every year; a closing line runs once; an import never cancels a meeting given in person; the send check is a tested script. The year-end deletion (M4) is corrected in the design only.
