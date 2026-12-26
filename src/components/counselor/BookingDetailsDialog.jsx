@@ -25,6 +25,7 @@ import { reminderMessage } from '@/lib/messages'
 import { bookingTopic } from '@/lib/topics'
 import { reminderMoment } from '@/lib/rules'
 import { activeBookingForSlot, studentById } from '@/state/selectors'
+import { ignoreRestOfDoubleClick } from './doubleClick'
 
 const slotLabel = (s) => `${formatLongDate(s.date)}, ${formatTime(s.start)}–${formatTime(s.end)}`
 
@@ -209,7 +210,15 @@ export default function BookingDetailsDialog({ booking, state, actions, now, onC
                     <BellRing aria-hidden="true" />
                     {view === 'reminder' ? 'Masquer le rappel' : 'Aperçu du rappel'}
                   </Button>
-                  <Button variant="outline" className="h-11 md:h-9" onClick={() => setView('cancel')}>
+                  <Button
+                    variant="outline"
+                    className="h-11 md:h-9"
+                    onClick={(event) => {
+                      // On phones, the button that really cancels takes this one's place.
+                      ignoreRestOfDoubleClick(event)
+                      setView('cancel')
+                    }}
+                  >
                     Annuler
                   </Button>
                   <Button className="h-11 md:h-9" onClick={() => setView('move')}>
