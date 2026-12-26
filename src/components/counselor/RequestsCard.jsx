@@ -3,11 +3,18 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatLongDate, formatTime } from '@/lib/dates'
 import { bookingTopic } from '@/lib/topics'
+import { ignoreRestOfDoubleClick } from './doubleClick'
 
 // Pending requests (approval mode), answered in one click each.
 // requests: [{ booking, slot, student }]
 export default function RequestsCard({ requests, onAccept, onRefuse, onOpen }) {
   if (requests.length === 0) return null
+
+  // The answered request leaves the list and the next one takes its place.
+  const answerOnce = (answer) => (event) => {
+    ignoreRestOfDoubleClick(event)
+    answer()
+  }
 
   return (
     <Card size="sm" className="ring-2 ring-cpf-yellow">
@@ -40,7 +47,7 @@ export default function RequestsCard({ requests, onAccept, onRefuse, onOpen }) {
                   <Button
                     variant="outline"
                     className="h-11 flex-1 sm:flex-none md:h-9"
-                    onClick={() => onRefuse(booking, student)}
+                    onClick={answerOnce(() => onRefuse(booking, student))}
                     aria-label={`Refuser la demande de ${student.name}`}
                   >
                     <X aria-hidden="true" />
@@ -48,7 +55,7 @@ export default function RequestsCard({ requests, onAccept, onRefuse, onOpen }) {
                   </Button>
                   <Button
                     className="h-11 flex-1 sm:flex-none md:h-9"
-                    onClick={() => onAccept(booking, student)}
+                    onClick={answerOnce(() => onAccept(booking, student))}
                     aria-label={`Accepter la demande de ${student.name}`}
                   >
                     <Check aria-hidden="true" />
