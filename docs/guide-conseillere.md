@@ -75,7 +75,7 @@ _Fin du guide._
 
 # Pour Nadim et Khaled (ne fait pas partie du guide)
 
-À relire avant l'envoi. État au 25/12/2026 : ses écrans n'existent que dans la démo, sur données fictives. Ses actions sont prêtes côté serveur, sauf les e-mails et la clôture automatique. `architecture.md` est cité par section, car ses numéros de ligne bougent.
+À relire avant l'envoi. État au 26/12/2026 : ses écrans n'existent que dans la démo, sur données fictives. Ses actions sont prêtes côté serveur, sauf les e-mails ; la clôture automatique est écrite, mais rien ne la lance encore. `architecture.md` est cité par section, car ses numéros de ligne bougent.
 
 ## À compléter
 
@@ -101,7 +101,7 @@ _Fin du guide._
 | « Liste définitive » à 13h40, même vide | Envoi à construire ; texte de la liste vide à montrer à Nadim | `rules.md:21`, `v1-scope.md:72`, `architecture.md` 9 |
 | « À 8h00 » pour les demandes | Décidé : à 8h00, seulement s'il y en a (Nadim, 26/12/2026). À construire (M4) | `decisions.md` (2026-12-26) |
 | « jamais chez les autres élèves » | Vrai. Mais ses e-mails portent aussi des noms : qui d'autre ouvre cette boîte ? À demander à l'informatique | `STATUS.md`, « Waiting on the school » |
-| Demande sans réponse **acceptée** | Clôture automatique à construire (M4). La démo **refuse** encore ces demandes, et son mode validation est éteint au départ | `v1-scope.md:65`, `src/state/useDemoStore.js`, `src/data/mockData.js:47` |
+| Demande sans réponse **acceptée** | Clôture automatique écrite, pas encore lancée (M4). La démo **refuse** encore ces demandes, et son mode validation est éteint au départ | `v1-scope.md:65`, `src/state/useDemoStore.js`, `src/data/mockData.js:47` |
 | « Vous pouvez encore dire non ensuite » | Avec « Annuler », pas « Refuser » (refusé après l'heure limite), et tant que le rendez-vous n'a pas commencé | `v1-scope.md:65`, `architecture.md` 8 |
 | Tout « Le rendez-vous plus long » | Réponses prêtes côté serveur ; aucun écran. Textes exacts et aspect à montrer à Nadim | `v1-scope.md:96-106`, `architecture.md` 8 |
 | « Refuser : l'élève n'a pas de rendez-vous » | Vrai avec la validation allumée (réglage de départ). Si elle l'éteint, « Refuser » n'enlève que le temps en plus | `v1-scope.md:101` |

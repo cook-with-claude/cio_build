@@ -6,7 +6,8 @@ _Approved by Nadim (2026-12-04) and reviewed by Codex at each step (`docs/review
 |---|---|
 | Tables and access rules (5, 6), time rules (7.3), booking and cancelling (7.3b), sign-in and roles (4), her actions (8.1, 8.2), closures (8.3) | on `main` and on `cio-dev` |
 | The students' reads and their timetable (6, 8.4) | on `main`, not on `cio-dev` yet |
-| Timed job (9), e-mails (10), Google Calendar (11), screens on real data (13; 13.1 is built), production (12) | to build |
+| The outbox and the timed job (9, step 1) | on `main`, not on `cio-dev` yet; nothing runs it and nothing is sent |
+| The rest of 9, e-mails (10), Google Calendar (11), screens on real data (13; 13.1 is built), production (12) | to build |
 
 ## 0. In plain words
 
@@ -129,7 +130,7 @@ Two schemas: **`public`** (reachable through the API, row-level security on ever
 - The commit-time hold check locks the slots it reads (`for share`), so protecting a slot and booking it at the same moment can't both succeed.
 - `service_role` has no right on the `public` tables: server work uses the direct connection (section 6).
 - The runbook writes `private.config` before any counselor account can be linked: her addresses, and her notification address, must be on `allowed_domain`.
-- **Not built:** `private.outbox`, `private.lists_sent`, `private.year_end_runs`, `private.job_state`, and the maintainers' and sender addresses in `private.config` (M4); `private.busy_blocks`, `private.calendar_cleanup` and `bookings.calendar_event_id` (M4b).
+- **Not built:** `private.year_end_runs`, the timed job's switch, and the maintainers' and sender addresses in `private.config` (M4); `private.busy_blocks`, `private.calendar_cleanup` and `bookings.calendar_event_id` (M4b).
 
 ```sql
 -- One row per signed-in CPF user.
