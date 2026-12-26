@@ -2,6 +2,11 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-26: one brief for both, and two verdicts on big things
+- **Nadim and Khaled get the same brief at 09:35 (the morning recess), on the whole project,** instead of one each on his own agents (Nadim). Khaled's night shift starts nothing new after 09:00 (was 10:00).
+- **Big things need a verdict from both; small ones need one yes, from either,** whoever's agents did the work (Nadim). Both agree: Claude merges. They differ: they talk first. Verdicts are kept on GitHub.
+- **After 24 hours without the other's answer, one yes is enough,** except for the database, sign-in, students' data and the hard rules. All of it: `docs/morning-brief.md`. Replaces « each says yes for his own night shift ».
+
 ## 2026-12-26: simple work doesn't wait for a review
 - **Nadim and Khaled still review each other's work, but whoever made a simple change can merge it himself** (Nadim), after the usual checks. What counts as simple: `docs/sections.md`, « Reviewing and merging ». Loosens « the reviewer merges » (2026-12-24).
 

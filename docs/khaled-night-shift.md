@@ -6,7 +6,7 @@ _Written for Khaled on 2026-12-26, at Nadim's request. Once it all works, his pa
 
 ## Why it's worth it
 - **While you sleep, Claude builds one step of your section** (the counselor screens), tests it, has it reviewed and opens a pull request.
-- **In the morning you read a short brief on your phone.** You answer its questions there, Claude does what you said, and « merge PR 80 » merges it.
+- **At 09:35 you and Nadim get the same brief on your phones,** on the whole project: his agents' work and yours. You answer there. Small things need one yes, from either of you; big ones need both (`docs/morning-brief.md`).
 - **Less copy-paste:** Codex reviews on GitHub, and Claude reads the answer by itself.
 - **What stays yours:** decisions, and trying the app by hand from time to time, on a real phone and a laptop. The cloud agents run the automated tests and click through the app in a browser; only a person can say if it feels right for the counselor.
 
@@ -15,7 +15,7 @@ Nadim's night shift starts at 00:00 and builds the student screens, jobs and e-m
 ## Today, in this order
 1. Part 1, the Claude project (below).
 2. Part 2, Codex on GitHub.
-3. **Correct PR #73:** the list is at the end of `docs/reviews/2026-12-26-live-data.md`. The counselor screens can't start before it is merged. Until then, your night shift only posts a short « nothing to build » note: that is normal.
+3. **Correct PR #73:** the list is at the end of `docs/reviews/2026-12-26-live-data.md`. The counselor screens can't start before it is merged. Until then, your night shift only writes a short « nothing to build » note in the night log: that is normal.
 4. Part 3, the Codex test, on PR #73 once corrected.
 
 ## Part 1: the Claude project
@@ -30,17 +30,29 @@ Nadim's night shift starts at 00:00 and builds the student screens, jobs and e-m
    - **on:** `security-guidance` (warns about risky code), `context7` (current documentation), `playwright` (drives a browser, so the agents can click through the app);
    - **off:** `superpowers`. It wants a design approved before building, and nobody is there at night to approve one.
 5. [Connectors](https://claude.ai/customize/connectors): turn off the personal ones (Gmail, Calendar, Drive…). The night shift doesn't need them.
-6. In the project's conversation, paste the whole **message below**, in one go. The coordinator saves the instructions and creates the 05:00 task.
-7. **Check:** it answers that both are done and gives the time of the next run, 05:00 Beirut. Look yourself too: the instructions are in the project's settings, the task in [claude.ai/code/routines](https://claude.ai/code/routines). If it couldn't do one of them, paste that part there by hand.
+6. In the project's conversation, paste the whole **message below**, in one go. The coordinator saves the instructions and creates the two tasks: the night shift (05:00) and the brief (09:35).
+7. **Check:** it answers that all three are done and gives the next runs, 05:00 and 09:35 Beirut. Look yourself too: the instructions are in the project's settings, the tasks in [claude.ai/code/routines](https://claude.ai/code/routines). If it couldn't do one of them, paste that part there by hand.
 
-**No « Projects » in the left bar?** They are being rolled out little by little. Join the [waitlist](https://claude.com/form/projects), and meanwhile: [claude.ai/code/routines](https://claude.ai/code/routines) › **New task**, schedule every day at 05:00, this repository, model Opus 5.6, and as its prompt both texts below, one after the other, with this line on top: « There is no coordinator here: build the step yourself. » Remove the connectors it lists.
+**No « Projects » in the left bar?** They are being rolled out little by little. Join the [waitlist](https://claude.com/form/projects), and meanwhile: [claude.ai/code/routines](https://claude.ai/code/routines) › **New task**, schedule every day at 05:00, this repository, model Opus 5.6, and as its prompt both texts below, one after the other, with this line on top: « There is no coordinator here: build the step yourself. » Remove the connectors it lists. Then a second task at 09:35 with the brief's prompt.
+
+**Already set up before the 09:35 brief existed (2026-12-26)?** Paste this instead:
+```text
+Please do three things from the repository's main branch, then confirm each one and tell me when each task runs next.
+
+1. Replace this project's instructions with the text under « INSTRUCTIONS START » in docs/khaled-night-shift.md, word for word.
+2. Replace the prompt of my 05:00 night shift task with the text between NIGHT PROMPT START and NIGHT PROMPT END in the same file, word for word. Keep its time.
+3. Create a second scheduled task, every day at 09:35, Beirut time (cron 35 9 * * *, time zone Asia/Beirut), with the prompt in docs/morning-brief.md, « The brief ».
+
+If you can't do one of them, tell me exactly where to click.
+```
 
 ### The message to paste
 ````text
-Please do two things, then confirm each one and tell me when the next run is.
+Please do three things, then confirm each one and tell me when each task runs next.
 
 1. Save the text between INSTRUCTIONS START and INSTRUCTIONS END as this project's instructions, word for word.
 2. Create a scheduled task that runs every day at 05:00, Beirut time (cron 0 5 * * *, time zone Asia/Beirut, so that it follows summer time) with the text between NIGHT PROMPT START and NIGHT PROMPT END as its prompt, word for word.
+3. Create a second scheduled task that runs every day at 09:35, Beirut time (cron 35 9 * * *, time zone Asia/Beirut) with this prompt: « Morning brief for the CIO project. Follow docs/morning-brief.md on main, « The brief ». Build nothing. »
 
 If you can't do one of them, tell me exactly where to click to do it myself.
 
@@ -53,7 +65,7 @@ Done means: docs/definition-of-done.md is met with evidence, the reviewer agents
 
 Limits (these override CLAUDE.md for cloud threads):
 - Only section [B]. The six rules of docs/sections.md always apply. The coordinator hands out the step and writes the report; it doesn't build. A step that needs a shared file stops and says so: that is a separate [0] pull request, merged first.
-- Never deploy, tag, force-push or delete branches. Merging: only as docs/codex-review.md, « Merging night work », allows, and with Khaled's explicit « merge PR <number> » wherever it asks for a yes.
+- Never deploy, tag, force-push or delete branches. Merging and Khaled's answers: only as docs/morning-brief.md says (who must say yes, how a verdict is recorded, what to check first). If a condition fails, don't merge; say which one.
 - Codex: only as docs/codex-review.md, « Codex on GitHub », says. While that section is marked not tested, stop at a checkpoint as before: give the branch name and the filled-in prompt, and wait.
 - Supabase: build and test on a local database inside the thread (supabase start). Never write to any hosted project: no migrations, no data changes, no creating, pausing or deleting. Fake data only.
 - Never run the « Send to cio-dev » GitHub workflow, and never change .github/workflows/ or GitHub environments without saying so in the pull request's title.
@@ -68,23 +80,23 @@ Explain in plain language. Finish with what was built, the test/lint/build resul
 INSTRUCTIONS END
 
 NIGHT PROMPT START
-Night shift for the counselor screens. You plan the night: you choose the step and write the report, you don't build. You can't start threads yourself; the project's coordinator (the project chat) does it for you.
+Night shift for the counselor screens. You plan the night: you choose the step and write the night log, you don't build. You can't start threads yourself; the project's coordinator (the project chat) does it for you.
 
-Goal: by the morning, one finished step of section [B], in a pull request Khaled can review, and one clear report.
+Goal: by the morning, one finished step of section [B], in a pull request ready for verdicts, and one clear entry in the night log.
 
 Choosing the step, from docs/sections.md, docs/STATUS.md on main and the open pull requests:
 - Take the next [B] step, one a night. Never another section.
-- Build nothing if [0] isn't finished (its step 3 is PR #73), if a [B] pull request is already open, if Khaled is on it, if three feature pull requests are open, or if the step needs unmerged work, an answer, a look Nadim hasn't approved, or a second open database pull request. Then finish what an open [B] pull request still needs (failing checks, review findings), or post a short note saying what is waiting for whom, and stop.
+- Build nothing if [0] isn't finished (its step 3 is PR #73), if a [B] pull request is already open, if Khaled is on it, if three feature pull requests are open, or if the step needs unmerged work, an answer, a look Nadim hasn't approved, or a second open database pull request. Then finish what an open [B] pull request still needs (failing checks, review findings), or say in the night log what is waiting for whom, and stop.
 
-Ask the project's coordinator, in one message, to start one thread for it, with the section and the step; the project instructions say the rest. Never build it yourself, even if the coordinator doesn't answer: in that case, say so in the report. The coordinator tells you when the thread has finished or stopped; write the brief then.
+Ask the project's coordinator, in one message, to start one thread for it, with the section and the step; the project instructions say the rest. Never build it yourself, even if the coordinator doesn't answer: in that case, say so in the night log. The coordinator tells you when the thread has finished or stopped; write the night log then.
 
 Don't call the step done before its CI is green. After 3 failed attempts, stop and explain exactly what fails and why.
 
 Limits:
 - If usage runs short, stop properly rather than leave half a step: push, and say where it stands.
-- Deadline 10:00 Beirut time: after it, start nothing new. If you were paused by a usage limit and resume later, only finish or safely stop, push, and report.
+- Deadline 09:00 Beirut time: after it, start nothing new, so that the 09:35 brief is complete. If you were paused by a usage limit and resume later, only finish or safely stop, push, and report.
 
-Morning brief for Khaled, short enough for a phone: what was built and merged; what needs his yes, as numbered questions he can answer in a word, each with your recommendation; what to try by hand and on which device; what is blocked and by whom.
+When a pull request is ready, prepare it for the verdicts. Then end the night with one comment in the night log. Both as docs/morning-brief.md says, in plain language. The 09:35 brief is another task: don't write it.
 NIGHT PROMPT END
 ````
 
