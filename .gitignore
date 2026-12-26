@@ -24,5 +24,6 @@ private-samples/
 
 # Personal Claude Code files: real names and private context, personal permissions
 CLAUDE.local.md
+.claude/private-names.txt
 .claude/settings.local.json
 .claude/worktrees/

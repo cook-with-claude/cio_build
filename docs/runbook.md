@@ -42,6 +42,14 @@ Supabase › Access Tokens › delete it (it stops working at once), then make a
 
 To prove the weekly check really catches a hand-made change: in the cio-dev dashboard, SQL editor, run a harmless change (Claude Code gives the exact line, e.g. a comment on a table), then run the workflow in `check` mode: it must turn **red**. Undo the change, run `check` again: **green**.
 
+## The private names (once per PC)
+Before Claude commits, pushes or writes a pull request on a PC, `scripts/private-names.mjs` stops it if a real name or a school e-mail address would become public (`docs/rules.md`, rule 6). It compares with a list that never goes into the repo:
+
+1. Create the file `.claude/private-names.txt`, saved as UTF-8 (git ignores it).
+2. Write one name per line: the family names of the staff, and of any student whose data is on this PC. Accents, capitals and hyphens don't matter. A line starting with `#` is a comment.
+
+Without the file, only the e-mail addresses are checked, and a message says so. It doesn't see a commit made by hand, a picture, a PDF or a text file saved as UTF-16, nor the night shift (the cloud doesn't run the repo's hooks): the reviews still look.
+
 ## The school closes suddenly (strike, security, weather)
 
 Two lines, look then close: the days become days off, their appointments are cancelled, and nobody can book them. No new version of the app.
