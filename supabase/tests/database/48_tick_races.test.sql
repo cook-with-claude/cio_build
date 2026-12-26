@@ -17,7 +17,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(38);
+select plan(42);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -337,6 +337,42 @@ select extensions.dblink_send_query('late', pg_temp.tick());
 select is(pg_temp.result('late'), 'ok', 'race 8: every day is held: the job still ends within seconds');
 select pg_temp.exec('setup', 'commit');
 select is((select failed_days::text from private.job_state), '{2027-06-14,2027-06-15,2027-06-16,2027-06-17}', 'race 8: and names them all');
+
+-- --- 9. The hour passes while the job waits (Codex 2026-12-26) -------------------------------------------------------------
+-- It starts 0.7 second before `edge`, waits for Wednesday until just after it, and
+-- must go by the time after the wait: a clock read before the locks turns this red.
+
+create function pg_temp.crosses(edge time) returns text language plpgsql as $f$
+declare
+  pid_setup int;
+  pid_job   int;
+  starts    timestamptz;
+  waited    boolean := false;
+  answer    text;
+begin
+  select t.pid into pid_setup from extensions.dblink('setup', 'select pg_backend_pid()') as t(pid int);
+  select t.pid into pid_job from extensions.dblink('job', 'select pg_backend_pid()') as t(pid int);
+  perform pg_temp.exec('setup', 'begin');
+  perform pg_temp.exec('setup', 'do $d$ begin perform private.lock_day(''2027-06-16''); end $d$');
+  starts := clock_timestamp();
+  perform pg_temp.exec('job', format('do $d$ begin perform set_config(''test.clock_offset'', %L, false); end $d$',
+    (('2027-06-14'::date + edge) at time zone 'Asia/Beirut' - interval '0.7 seconds' - starts)::text));
+  perform extensions.dblink_send_query('job', pg_temp.tick());
+  while not waited and clock_timestamp() < starts + interval '0.6 seconds' loop
+    waited := pid_setup = any (pg_blocking_pids(pid_job));
+    perform pg_sleep(0.02);
+  end loop;
+  perform pg_sleep(greatest(0, extract(epoch from starts + interval '0.9 seconds' - clock_timestamp())));
+  perform pg_temp.exec('setup', 'commit');
+  answer := pg_temp.result('job');
+  return concat_ws(', ', case when waited then 'waits before the hour' else 'DID NOT WAIT IN TIME' end, answer);
+end
+$f$;
+select pg_temp.scene();
+select is(pg_temp.crosses('13:35'), 'waits before the hour, ok', 'race 9: 13:35 passes while the job waits');
+select is(pg_temp.seen(), 'confirmed / 13:35 13:40 / 1 confirmed, 0 list', 'race 9: Wednesday closes in that same run');
+select is(pg_temp.crosses('13:40'), 'waits before the hour, ok', 'race 9: 13:40 passes while the job waits');
+select is(pg_temp.seen(), 'confirmed / 13:35 13:40 / 1 confirmed, 1 list', 'race 9: her list goes in that same run');
 
 -- --- Clean up, in one transaction too -------------------------------------------------------------------------------------
 
