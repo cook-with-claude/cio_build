@@ -2,6 +2,9 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-26: simple work doesn't wait for a review
+- **Nadim and Khaled still review each other's work, but whoever made a simple change can merge it himself** (Nadim), after the usual checks. What counts as simple: `docs/sections.md`, « Reviewing and merging ». Loosens « the reviewer merges » (2026-12-24).
+
 ## 2026-12-26: two night shifts, and Codex on GitHub
 - **Khaled gets his own night shift, at 05:00 Beirut,** for the counselor screens: one step a night, coordinator and threads on Opus 5.6, threads at high effort (Nadim). Nadim's stays at 00:00, with the two other sections.
 - **Codex reviews on GitHub, with Khaled's subscription, once a test has worked** (`docs/codex-review.md`). One review; a second only for important or uncertain corrections. Claude makes the corrections, not Codex. Best model at extra-high effort if it can be chosen.
