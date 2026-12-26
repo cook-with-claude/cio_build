@@ -2,6 +2,20 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-26: the look of sign-in, and answers for the next steps
+**The look** (`docs/mockups/connexion.html`, approved by Nadim):
+- **The signed-out screens are one large white panel over a photo of the school,** on phone and laptop, in the spirit of the school's Moodle. Replaces the small card of the first mockup.
+- **The photo is the courtyard, from the « Le campus » page of the CPF's website.** The school agreed to its use (told by Nadim). Nobody is visible on it. It is an exception for these screens only.
+
+**Answers** (Nadim):
+- **`@supabase/supabase-js` 2.121.0 can be installed** for sign-in.
+- **50-minute appointments are in the pilot.**
+- **« Liste définitive » on screen matches the e-mail exactly.**
+- **Claude adds the closed days and the server's clock for the counselor's screens,** in a small pull request with its own Codex checkpoint.
+- **« Annuler la journée » sent again after a lost connection cancels the whole day,** an appointment made in between included (Codex's question on PR #73).
+- **The timed job starts switched off.** The runbook has a line to switch it on, and the alarm treats « off » as a fault in production.
+- **The e-mails** (`docs/emails.md`, questions 1 to 4): students can't reply; they are told that an unanswered request is accepted automatically; the counselor's « demandes en attente » leaves at 8:00 every day, only if something waits; no e-mail when only the extra 25 minutes are refused.
+
 ## 2026-12-25: the server remembers each timetable tap
 - **Each tap on « Enregistrer » or « Supprimer » (the student's timetable) leaves a random id, which button, and when** (Nadim, on PR #60; found by Codex, B2), so a tap sent again never undoes a newer one. Added to the list of stored data (`docs/rules.md`, rule 2), with its limits.
 
