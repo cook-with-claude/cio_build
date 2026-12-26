@@ -6,7 +6,7 @@ _Written 2026-12-25, checked again the same day against `main` with PR #60 and #
 
 **In one sentence:** step 3 lays the pipes between the screens and the database, step 4 puts the front door on.
 
-**Where it stands:** step 3 is built in PR #73 (pull requests 1 to 3 of section 6, in one): `api.js`, the French sentences, the two stores, the clock, the build guard. Where this plan and that code differ, the code is right. **Next:** step 4. **Waits for Nadim:** the version of `@supabase/supabase-js` (section 8), before step 4, and the look of the sign-in screens. `cio-dev` doesn't have PR #60's migration yet: it is sent there when Nadim asks.
+**Where it stands:** step 3 is built in PR #73 (pull requests 1 to 3 of section 6, in one): `api.js`, the French sentences, the two stores, the clock, the build guard. Where this plan and that code differ, the code is right. **Next:** step 4. Nadim approved the version of `@supabase/supabase-js` and the look of the sign-in screens on 2026-12-26. `cio-dev` doesn't have PR #60's migration yet: it is sent there when Nadim asks.
 
 ## 1. `src/lib/api.js`: the only file that talks to Supabase
 
@@ -265,20 +265,22 @@ Supabase allows **150 sign-ins and renewals per 5 minutes per internet address, 
 - `global.fetch` adapter: turn a 429 on `/auth/v1/token` into a network failure, which the library waits out and tries again. With a test.
 - Raise the limit in the dashboard ([how](https://supabase.com/docs/guides/auth/rate-limits/change)): a line for the runbook. M5's « whole class at once » test must come from one address.
 
-### Screens (Nadim approves the look first)
-Same card, colours and header as the app, without the demo badge.
+### Screens (look approved by Nadim, 2026-12-26: `docs/mockups/connexion.html`)
+**Signed out:** one large white panel over the photo of the school, on phone and laptop, with the four-colour band, the app's logo and no header. Same colours and font as the app. **Signed in** (the class picker included): the app's usual header and card, without the demo badge.
+
+The photo in the mockup is the 870 × 653 copy from the CPF's website: ask the school for the original, sharper on a laptop. It is served from our own site, compressed, and the panel stays readable while it loads or if it fails.
 
 | Screen | When |
 |---|---|
 | Sign-in | no session. Logo, one sentence, one button, help link |
-| Loading | a session exists, first load. The header and grey shapes; appears after 300 ms so it doesn't flash |
+| Loading | a session exists, first load. As in the mockup; appears after 300 ms so it doesn't flash |
 | Error, nothing loaded | « Impossible de charger vos informations. » + « Réessayer » |
 | Reload failed | the page stays, with a discreet line: « Informations peut-être plus à jour ». No toast every 60 s |
 | Signed out during use | sign-in screen with its sentence |
 | « Se déconnecter » | hers in Réglages; the student's in the header [PROPOSAL] |
 
 ### The package
-`@supabase/supabase-js` is **already approved in principle** (Nadim, 2026-12-04, ARCH:912); only the exact version must be shown to him before installing.
+`@supabase/supabase-js` 2.121.0 is approved (Nadim, 2026-12-26).
 - **Why:** renewing keys, several tabs and the PKCE exchange are easy to get wrong by hand.
 - **Version:** 2.121.0, the latest on npm on 2026-12-25, MIT licence, Node 22 or later (we use 24). Pin it **without `^`**: several points above come from reading this version.
 - **Size:** its ready-made file is 223 KB, **57 KB once compressed** (measured). Measure our own build before and after in the pull request.
@@ -337,10 +339,10 @@ Same card, colours and header as the app, without the demo badge.
 - How a hook's refusal really comes back in the address; whether the pilot's plan lets us raise the limit; whether our functions may delete a row of `auth.sessions`; how reliable the built-in browser detection is; whether the school really has one internet address.
 
 ## 8. Questions for Nadim
-1. `@supabase/supabase-js` 2.121.0, 57 KB: OK to install?
+1. ~~`@supabase/supabase-js` 2.121.0, 57 KB: OK to install?~~ **Yes** (2026-12-26).
 2. The 30 days: our own check in the database (recommended, free), or wait for Supabase Pro? And is it fine that iPhones may ask after 7 days?
 3. The class picker: in `[A]` step 1? Its look?
-4. The looks: sign-in, loading, errors, and where « Se déconnecter » goes.
+4. ~~The looks: sign-in, loading, errors, and where « Se déconnecter » goes.~~ **Approved as in the mockup** (2026-12-26).
 5. The French sentences of sections 1 and 4.
 6. Codex on the sign-in screens: yes (recommended)?
 7. To IT: do all the students leave the school through one internet address?

@@ -11,7 +11,7 @@ _Last updated: 2026-12-25. **Every text below is a [PROPOSAL]** until Nadim appr
 | 3 | Request accepted by her | student | at once | Votre rendez-vous d’orientation est confirmé | yes |
 | 4 | Request refused | student | at once | Votre demande de rendez-vous d’orientation | yes |
 | 5 | Now 50 minutes | student | at once (appointment already confirmed) | Votre rendez-vous passe à 50 minutes | yes |
-| 6 | Stays at 25 minutes | student | at once (appointment already confirmed) | Votre rendez-vous reste à 25 minutes | no, unless Nadim wants it (question 4) |
+| 6 | Stays at 25 minutes | student | at once (appointment already confirmed) | Votre rendez-vous reste à 25 minutes | no (Nadim, 2026-12-26) |
 | 7 | Cancelled: one appointment, her whole day, or the school closed | student | at once | Votre rendez-vous d’orientation est annulé | yes |
 | 8 | Reminder | student | 7:00 on the day | Rappel : rendez-vous aujourd’hui à {heure} | if ready |
 | 9 | « Liste définitive » | counselor | 2 days before, cutoff + 5 min (13:40) | Liste définitive : {date} | yes |
@@ -182,7 +182,7 @@ Message automatique : merci de ne pas y répondre.
 **Variant:** « day already closed », with the same line as e-mail 2.
 
 ## 6. Stays at 25 minutes
-**Leaves** when she herself declines the longer time on an appointment already confirmed. **Doesn't leave** when the next time was taken or the cutoff passed. **Not sent unless Nadim wants it:** question 4.
+**Leaves** when she herself declines the longer time on an appointment already confirmed. **Doesn't leave** when the next time was taken or the cutoff passed. **Not sent** (Nadim, 2026-12-26).
 
 **Subject:** Votre rendez-vous reste à 25 minutes
 
@@ -423,6 +423,8 @@ A new holiday never cancels a meeting in person: the calendar import refuses it,
 | none | `autoDeclinedMessage` | no longer sent (2026-12-18) |
 
 # Questions for Nadim
+
+**Answered on 2026-12-26: the recommended answer to all four.** The texts themselves still wait for his approval.
 
 1. **Can students reply?** The texts say no: « merci de ne pas y répondre ». Otherwise somebody must read that mailbox, which is extra work. **Recommended: keep the line.**
 2. **Do we tell students that an unanswered request is accepted automatically** (e-mail 1)? It is true and tells them when they will know. The downside: some may see her answer as a formality. **Recommended: yes.**

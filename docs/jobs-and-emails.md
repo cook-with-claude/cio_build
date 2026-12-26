@@ -48,7 +48,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **Every new table:** in `private`, row-level security on, all rights removed, in the same migration. Every new function: execution revoked, `21_access_rules` updated.
 
-**The off switch [PROPOSAL].** `private.config.tick_enabled`, **false by default**; the tick leaves at once when it is off or when there is no config row. Why: the schedule comes with a migration, so it would also run on the local and CI databases, where a live tick would act on the race tests' fake days (`41_booking_races` commits its rows and a test clock). It is also the emergency stop. The catch: forgotten, it means no list at all, in silence. So the runbook gets a line to switch it on and one to check it, and the alarm of M5 must treat « off » as unhealthy in production. The tests call the steps directly.
+**The off switch (decided by Nadim, 2026-12-26).** `private.config.tick_enabled`, **false by default**; the tick leaves at once when it is off or when there is no config row. Why: the schedule comes with a migration, so it would also run on the local and CI databases, where a live tick would act on the race tests' fake days (`41_booking_races` commits its rows and a test clock). It is also the emergency stop. The catch: forgotten, it means no list at all, in silence. So the runbook gets a line to switch it on and one to check it, and the alarm of M5 must treat « off » as unhealthy in production. The tests call the steps directly.
 
 ## Step 1: the outbox, the timed job, her list
 
@@ -241,7 +241,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 ## Questions for Nadim
 
-Q1, Q2 and Q3 are also in `docs/emails.md` (questions 4 and 3, and its last contradiction), with the same recommendations: one answer is enough.
+Q1, Q2 and Q3 are also in `docs/emails.md` (questions 4 and 3, and its last contradiction), with the same recommendations: one answer is enough. **Answered on 2026-12-26, as recommended:** Q1, Q2, and the switch of Q4. The rest is open.
 
 **Before step 1 or 2**
 - **Q1. She declines only the extra 25 minutes, or another student takes them: does the student get an e-mail?** Decided for the cutoff: no (`architecture.md` 9). Not clear when she declines herself (`architecture.md:460`). Recommended: no e-mail in all three cases; the app shows 25 minutes.
