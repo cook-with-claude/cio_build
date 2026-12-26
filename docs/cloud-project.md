@@ -33,7 +33,7 @@ Three Claudes work on the project. **The repo (`main`) is the single source of t
 4. Project settings > General: coordinator Sonnet 5.6; threads Opus 5.6, high effort. Keep "Continue threads automatically when usage limits reset" on.
 5. Paste the project instructions below.
 6. In the project conversation, ask for the scheduled task (message below).
-7. Each morning: read the report, check Usage after the first nights, then **merge checks** in a local session before merging (Nadim, 2026-12-18; replaces "have the PR reviewed": the thread already ran the reviewer agents, and Codex is the second opinion at checkpoints): CI green, no clash with other open pull requests, still fits the latest decisions, and anything only Nadim's PC can show (e.g. `npm install` after a new dependency).
+7. Each morning at 09:35: read the brief and answer it (`docs/morning-brief.md`). From a PC, the **merge checks** in a local session stay useful before merging (Nadim, 2026-12-18; replaces "have the PR reviewed": the thread already ran the reviewer agents, and Codex is the second opinion at checkpoints): CI green, no clash with other open pull requests, still fits the latest decisions, and anything only Nadim's PC can show (e.g. `npm install` after a new dependency).
 
 ## Project instructions
 ```text
@@ -45,7 +45,7 @@ Done means: docs/definition-of-done.md is met with evidence, the reviewer agents
 
 Limits (these override CLAUDE.md for cloud threads):
 - The six rules of docs/sections.md always apply. The coordinator hands out the steps and writes the report; it doesn't build. Two builder threads at a time at most, never in the same section. [B] is Khaled's: never build it unless Nadim asks. A step that needs a shared file stops and says so: that is a separate [0] pull request, merged first.
-- Never deploy, tag, force-push or delete branches. Nadim merges, with one exception: Claude may merge a pull request only when Nadim explicitly says "merge PR <number>" in the project chat for that exact PR, AND all checks are green, AND no Codex checkpoint is open on it, AND it doesn't clash with other open work (Nadim's or Khaled's). If any condition fails, don't merge; say which one.
+- Never deploy, tag, force-push or delete branches. Merging and Nadim's answers: only as docs/morning-brief.md says (who must say yes, how a verdict is recorded, what to check first). If a condition fails, don't merge; say which one.
 - Supabase: build and test on a local database inside the thread (supabase start). The Supabase connector may only search Supabase docs and READ the cio-dev project. Never write to any hosted project: no migrations, no data changes, no creating, pausing or deleting projects or branches. Database changes reach cio-dev only through migration files in the repo, applied when Nadim asks; merging a PR never counts as applying it. Fake data only.
 - Never run the « Send to cio-dev » GitHub workflow (Nadim clicks it himself), and never change .github/workflows/ or GitHub environments without saying so in the pull request's title.
 - Don't use any other connector (Gmail, Calendar, Drive, Netlify, Vercel...). Never read or edit .env files.
@@ -60,6 +60,17 @@ If something is missing (a decision, an access, a piece of information, a tool t
 Nadim is not a developer: explain in plain language. Finish with what was built, the test/lint/build results, what Nadim should click, and what is blocked.
 ```
 
+## Message to paste after a change to these texts
+```text
+Please do three things from the repository's main branch, then confirm each one and tell me when each task runs next.
+
+1. Replace this project's instructions with the text under « Project instructions » in docs/cloud-project.md, word for word.
+2. Replace the prompt of my 00:00 night shift task with the text under « Night shift prompt » in the same file, word for word. Keep its time.
+3. Create a second scheduled task, every day at 09:35, Beirut time (cron 35 9 * * *, time zone Asia/Beirut), with the prompt in docs/morning-brief.md, « The brief ».
+
+If you can't do one of them, tell me exactly where to click.
+```
+
 ## Message to create the scheduled task
 ```text
 Create a scheduled task for this project that runs every night at 00:00, Beirut time (cron 0 0 * * *, time zone Asia/Beirut) with the prompt below. If you can't create scheduled tasks from here, tell me exactly where to click.
@@ -67,22 +78,22 @@ Create a scheduled task for this project that runs every night at 00:00, Beirut 
 
 ## Night shift prompt
 ```text
-Night shift for the CIO build. You plan the night: you choose the steps and write the report, you don't build. You can't start threads yourself; the project's coordinator (the project chat) does it for you.
+Night shift for the CIO build. You plan the night: you choose the steps and write the night log, you don't build. You can't start threads yourself; the project's coordinator (the project chat) does it for you.
 
-Goal: by the morning, up to two finished steps, in two different sections, each in a pull request Nadim can review, and one clear report.
+Goal: by the morning, up to two finished steps, in two different sections, each in a pull request ready for verdicts, and one clear entry in the night log.
 
 Choosing the steps, from docs/sections.md, docs/STATUS.md on main and the open pull requests:
 - A section is busy if it has an open pull request (PR #60 counts as [C]) or if STATUS.md says Nadim or Khaled is on it. Docs-only and Dependabot pull requests don't count.
 - While the foundation isn't finished: the next [0] step and the next [C] step. After that: the next [C] step and the next [A] step. Never [B]: it is Khaled's.
 - Leave a step for another night if it needs unmerged work, an answer or a look Nadim hasn't approved, a second open database pull request, or a fourth open feature pull request.
-- One step is fine. If nothing can start, post a short note saying what is waiting for whom, then stop.
+- One step is fine. If nothing can start, say in the night log what is waiting for whom, then stop.
 
-One thread per step. Ask the project's coordinator, in one message, to start them. For each one, give its section, its step, and what the other thread is building; the project instructions say the rest. Never build a step yourself, even if the coordinator doesn't answer: in that case, say so in the report. The coordinator tells you when each thread has finished or stopped; write the morning report once all of them have. Don't call a step done before its CI is green. A thread still failing after 3 attempts stops and explains exactly what fails and why. A step at a Codex checkpoint ends with its branch name and the filled-in Codex prompt; the other thread goes on.
+One thread per step. Ask the project's coordinator, in one message, to start them. For each one, give its section, its step, and what the other thread is building; the project instructions say the rest. Never build a step yourself, even if the coordinator doesn't answer: in that case, say so in the night log. The coordinator tells you when each thread has finished or stopped; write the night log once all of them have. Don't call a step done before its CI is green. A thread still failing after 3 attempts stops and explains exactly what fails and why. A step at a Codex checkpoint ends with its branch name and the filled-in Codex prompt; the other thread goes on.
 
 Limits:
 - Never a third step. The two pull requests must not change the same files.
 - If usage runs short, finish one step properly rather than leave two half done.
 - Deadline 06:30 Beirut time: after it, start nothing new. Finish or safely stop, push, and report. If you were paused by a usage limit and resume after 06:30, do only that.
 
-Morning report for Nadim, in plain language. For each section: what was built, the test/lint/build/CI results (with the numbers), what the reviewers found and what was fixed, what to click. Then: what is blocked, in which order to merge, which pull requests need Codex, and how much of the night it took.
+When a pull request is ready, prepare it for the verdicts. Then end the night with one comment in the night log. Both as docs/morning-brief.md says, in plain language, with the numbers, the order to merge and which pull requests need Codex. The 09:35 brief is another task: don't write it.
 ```

@@ -30,15 +30,9 @@ Codex reviews a pull request on GitHub, with Khaled's ChatGPT subscription. **Un
 - **Still by hand, in full,** with the best model at extra-high effort: sign-in (checkpoint 3), before the pilot (7) and before the launch (8). GitHub reviews only report the most serious problems.
 
 ### Merging night work
-**Also waits for the test.** Until then, nothing merges without « merge PR <number> » from Nadim or Khaled, for that pull request.
+Who says yes, and what to check before merging: `docs/morning-brief.md`.
 
-| Merges by itself | Needs a yes, from the phone |
-|---|---|
-| Tests, small fixes, internal code | Database, sign-in, students' data, e-mails and timed jobs |
-| | Booking and time rules, `docs/rules.md`, GitHub workflows, a new library |
-| | Anything visible on screen, or any open question |
-
-In both cases: CI green on the latest commit, up to date with `main`, no checkpoint pending, no clash with another open pull request. In doubt, ask. Nadim says yes for his night shift's pull requests, Khaled for his.
+**Once the test above has worked, tests, small fixes and internal code merge by themselves,** after the same checks. Until then they need one yes. Everything else always needs its verdicts.
 
 ## How
 1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name. On the reviewer's PC, Claude Code (or the reviewer) downloads the latest code (`git fetch`), checks out the branch (`git switch <branch>`) and checks that its last commit is the pull request's latest one, so Codex never reviews an old copy.
