@@ -99,6 +99,13 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **What it does.** Fills the places of the table above. No new table.
 
+**Built** (`supabase/migrations/20261227000000_action_emails.sql`; tests: `49_action_emails`, and races in `41_booking_races` and `48_tick_races`). Nothing is sent yet. Choices to know before changing it:
+- **One kind of outbox row per text** of `docs/emails.md`. The migration lists them.
+- **Only the latest news waits.** `private.queue_booking_email`, the one way in, first takes back what is still `queued` about that booking: no « demande envoyée » after the answer, no « confirmé » after « annulé ». So every text must say all the student needs. A `claimed` row is left alone: the sender reads the booking again.
+- **Queue only after a real change,** never before the early returns (« already cancelled », « already so »): a second tap would otherwise take back the « annulé » that waits.
+- **`private.clear_day` queues everything for an emptied day,** her line included, so `close_days` and `add_holiday` were not replaced and gap 1 is closed. The « M4 » comment still inside `close_days` is out of date.
+- **Her line about a closure:** one row per day that lost something, a meeting in person included (only she can tell that student). If the day is closed again, a line still waiting covers both closures; otherwise a new one follows, with a new id.
+
 | Event | E-mail | To | Queued by | Never twice because |
 |---|---|---|---|---|
 | Student books, approval on | request sent | student | `book_slot`, after the insert | a retry or second tap returns earlier (`book_slot:365`, `:419`, `:426`) |
@@ -111,7 +118,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 | She cancels one booking | « annulé » | student | `cancel_booking` | already cancelled → returns before (`day_settings:602`) |
 | She cancels the day | « annulé », each | students | `clear_day` | only active bookings change; the click's id |
 | Closure or new holiday | « annulé », by the school | students | `clear_day` | same |
-| Closure or new holiday | one line | her | `close_days`, `add_holiday` | one row per day; sent together (gap 3) |
+| Closure or new holiday | one line | her | `clear_day` | one row per day; sent together (gap 3) |
 | Student cancels in time | **none**: they did it themselves | – | – | – |
 | Student cancels late | who, when, why | her | `cancel_my_booking` | already cancelled → returns before (`book_slot:648`) |
 | Cutoff + 5 minutes | « Liste définitive » | her | tick | `lists_sent` |
@@ -120,7 +127,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 | Meeting in person: recorded, cancelled, its day closed | **none** (no address) | – | – | refused by the helper |
 | Closure called off, or cutoff hour changed | **none** (gaps 5 and 6) | – | – | – |
 
-**Replaced:** `book_slot`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `close_days`, `add_holiday`. With `book_slot`, **two fixes already promised** (`architecture.md` 8.1): on a retry, read the settings and the clock before the booking (`book_slot:365-368`), and call `private.drop_long_requests` instead of its own copy (`book_slot:551-557`).
+**Replaced:** `book_slot`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `clear_day`, `queue_booking_email`. With `book_slot`, **two fixes already promised** (`architecture.md` 8.1): on a retry, read the settings and the clock before the booking (`book_slot:365-368`), and call `private.drop_long_requests` instead of its own copy (`book_slot:551-557`).
 
 **Crash:** the action and its row are one transaction, so never one without the other.
 
@@ -151,6 +158,10 @@ Always `create or replace` with the same arguments: the generated calendar files
 | late cancellation | session time not passed |
 | « Liste définitive », closure line | day not over (15:00) |
 | requests waiting | something still waits, same day |
+
+**To build with step 2's rows:**
+- **One e-mail per closure:** the `closure_notice` rows of one closure, or of one calendar import, have the same `created_at`: group them by it. A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`.
+- **A closure called off before its e-mails left:** the appointments stay cancelled, so never drop `closure_cancelled` or `closure_notice` for that reason. If the day is no longer off, the student gets text 7b (« Le CPF est fermé » would be false). Her line needs its own sentence: to add to `docs/emails.md`.
 
 **A crash halfway:** taken but not sent → free again after 5 minutes. Sent but not ticked off → sent **twice**, a choice already made (choice 20).
 
@@ -205,7 +216,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **To settle or fix before step 1 or 2**
 
-1. **A new holiday tells her nothing.** `private.add_holiday` cancels appointments (`closure:503`) but has no « M4 » comment; only `close_days` has (`closure:360`). `architecture.md:613` wants one line for both.
+1. _(Closed by step 2.)_ **A new holiday tells her nothing.** `private.add_holiday` cancels appointments (`closure:503`) but has no « M4 » comment; only `close_days` has (`closure:360`). `architecture.md:613` wants one line for both.
 2. **E-mails about something already over.** Two holes.
    - `settle_day` (`day_settings:143-149`) accepts whatever waits on the day, sessions of this morning included, and `update_settings` calls it for today (`day_settings:493-496`). The design excludes past **days** (`architecture.md:604`), not past **sessions**. The helper of step 1 checks the start time.
    - The sender drops an e-mail when the booking **changed** (`architecture.md:671`), not when its time has **passed**. A mailbox blocked for 3 days would then send old reminders. Hence the table of step 3.

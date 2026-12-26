@@ -32,7 +32,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(378);
+select plan(395);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -61,6 +61,7 @@ begin
   -- empties these days, and the end removes the closures (Codex #4 S1).
   if exists (select 1 from public.bookings where date between '2027-05-03' and '2027-05-28')
      or exists (select 1 from private.closures where day between '2027-05-03' and '2027-05-28')
+     or exists (select 1 from private.outbox where day between '2027-05-03' and '2027-05-28')
      or exists (select 1 from private.days_off where day between '2027-05-03' and '2027-05-28' and source = 'closure') then
     raise exception '41_booking_races needs no appointment and no closure from 3 to 28 May 2027, and won''t remove what it didn''t create: clear them, or run npm run db:reset';
   end if;
@@ -199,6 +200,14 @@ begin
 end
 $f$;
 
+-- The e-mails that wait about that student's appointments (docs/jobs-and-emails.md,
+-- step 2): one for each real change, whoever came first.
+create function pg_temp.mails(student int) returns text language sql as $f$
+  select coalesce(string_agg(o.kind, ', ' order by b.date, b.start_time, o.kind), 'none')
+    from private.outbox o join public.bookings b on b.id = o.booking_id
+   where b.student_id = format('00000000-0000-4000-9000-0000000000%s', lpad(student::text, 2, '0'))::uuid
+$f$;
+
 create function pg_temp.exec(name text, query text) returns text language sql as $f$
   select extensions.dblink_exec(name, query)
 $f$;
@@ -229,6 +238,7 @@ create function pg_temp.cleanup_sql() returns text language sql as $f$
         or date between '2027-05-03' and '2027-05-28';
     delete from private.days_off where day between '2027-05-03' and '2027-05-28' and source = 'closure' and holiday is null;  -- races 47 and 49 (checked above: none before)
     delete from private.closures where day between '2027-05-03' and '2027-05-28';
+    delete from private.outbox where day between '2027-05-03' and '2027-05-28';  -- her lines about them (a student's e-mail goes with its booking)
     delete from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28';
     delete from private.grid_requests
      where request_id in (select ('c9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 250) n);
@@ -375,6 +385,7 @@ select pg_temp.exec('s01', 'commit');
 select is(pg_temp.result('s02'), 'slot_not_available', 'race 1: once student 1 commits, student 2 is told the slot is taken');
 select is((select count(*)::int from public.slot_holds where slot_id = 'a9000000-0000-4000-8000-000000000001'), 1,
   'race 1: one appointment on the slot');
+select is(pg_temp.mails(1) || ' / ' || pg_temp.mails(2), 'request_sent / none', 'race 1: one e-mail, to the student who got it');
 
 -- --- 2. Twenty students, one slot, at the same instant -------------------------------------
 
@@ -415,6 +426,7 @@ select is((select count(*)::int from race3 where answer = 'ok:pending'), 1, 'rac
 select is((select count(*)::int from race3 where answer = 'one_booking_limit'), 4, 'race 3: the four others get one_booking_limit');
 select is((select count(*)::int from public.bookings where student_id = '00000000-0000-4000-9000-000000000023'), 1,
   'race 3: the student holds one booking');
+select is(pg_temp.mails(23), 'request_sent', 'race 3: and gets one e-mail');
 
 -- --- 4. The same tap sent twice at once (a retry while the first still runs) -------------------
 
@@ -430,6 +442,7 @@ select pg_temp.exec('r1', 'commit');
 select is(pg_temp.result('r2'), 'ok:pending', 'race 4: the second copy gets the same booking back, as a success');
 select is((select count(*)::int from public.bookings where student_id = '00000000-0000-4000-9000-000000000024'), 1,
   'race 4: one booking');
+select is(pg_temp.mails(24), 'request_sent', 'race 4: one e-mail');
 
 -- --- 5. The clock is read after the wait (Codex #1, #4 S7) ------------------------------------
 
@@ -881,6 +894,7 @@ select ok(pg_temp.is_waiting('c2', 'c1'), 'race 22: the same on the other device
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('c2'), 'ok:confirmed', 'race 22: then succeeds, nothing more to do');
 select is(pg_temp.state(52), 'confirmed granted holds=2', 'race 22: one appointment on two slots');
+select is(pg_temp.mails(52), 'request_accepted', 'race 22: one e-mail');
 
 select pg_temp.pend(53, 38, null);
 select pg_temp.exec('c1', 'begin');
@@ -891,6 +905,7 @@ select ok(pg_temp.is_waiting('c2', 'c1'), 'race 22: « Refuser » on the other w
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('c2'), 'already_answered', 'race 22: then is told it was already answered');
 select is(pg_temp.state(53), 'confirmed holds=1', 'race 22: the first answer stands');
+select is(pg_temp.mails(53), 'request_accepted', 'race 22: and is the only e-mail');
 
 -- --- 23. She and the student cancel the same booking --------------------------------------------------
 
@@ -904,6 +919,7 @@ select ok(pg_temp.is_waiting('c1', 's54'), 'race 23: she cancels it too, and wai
 select pg_temp.exec('s54', 'commit');
 select is(pg_temp.result('c1'), 'ok:cancelled', 'race 23: then gets it back already cancelled');
 select is(pg_temp.state(54), 'cancelled by=student holds=0', 'race 23: one cancellation, the student''s');
+select is(pg_temp.mails(54), 'none', 'race 23: so no e-mail says she cancelled');
 select is((select count(*)::int from public.slots where id = 'a9000000-0000-4000-8000-000000000039'), 1,
   'race 23: the slot the student freed stays open');
 
@@ -1025,6 +1041,7 @@ select ok(pg_temp.is_waiting('s62', 'c1'), 'race 29: student 62, cancelling, wai
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('s62'), 'ok:cancelled', 'race 29: then cancels the whole appointment');
 select is(pg_temp.state(62), 'cancelled granted by=student holds=0', 'race 29: nothing is held any more');
+select is(pg_temp.mails(62), 'none', 'race 29: « acceptée » is taken back');
 select is((select count(*)::int from public.slots s where s.id in ('a9000000-0000-4000-8000-000000000043', 'a9000000-0000-4000-8000-000000000044') and s.kind = 'open' and not exists (select 1 from public.slot_holds h where h.slot_id = s.id)), 2, 'race 29: both slots are free again');
 
 select pg_temp.open('s63', '00000000-0000-4000-9000-000000000063', '2027-01-11 10:00');
@@ -1037,6 +1054,7 @@ select ok(pg_temp.is_waiting('c1', 's63'), 'race 29: she gives them 50 minutes, 
 select pg_temp.exec('s63', 'commit');
 select is(pg_temp.result('c1'), 'already_answered', 'race 29: then learns there is nothing left to answer');
 select is(pg_temp.state(63), 'cancelled dropped by=student holds=0', 'race 29: the cancellation stands');
+select is(pg_temp.mails(63), 'none', 'race 29: no e-mail');
 select is((select count(*)::int from public.slots s where s.id in ('a9000000-0000-4000-8000-000000000045', 'a9000000-0000-4000-8000-000000000046') and s.kind = 'open' and not exists (select 1 from public.slot_holds h where h.slot_id = s.id)), 2, 'race 29: neither slot is held');
 
 select pg_temp.open('s64', '00000000-0000-4000-9000-000000000064', '2027-01-11 10:00');
@@ -1049,6 +1067,7 @@ select ok(pg_temp.is_waiting('s64', 'c1'), 'race 29: student 64, cancelling, wai
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('s64'), 'ok:refused', 'race 29: then is told it was refused, nothing cancelled');
 select is(pg_temp.state(64), 'refused holds=0', 'race 29: one outcome: refused');
+select is(pg_temp.mails(64), 'request_refused', 'race 29: one e-mail');
 
 select pg_temp.open('s65', '00000000-0000-4000-9000-000000000065', '2027-01-11 10:00');
 select pg_temp.pend(65, 48, null);
@@ -1060,6 +1079,7 @@ select ok(pg_temp.is_waiting('c1', 's65'), 'race 29: she refuses, and waits');
 select pg_temp.exec('s65', 'commit');
 select is(pg_temp.result('c1'), 'already_answered', 'race 29: then learns it is already over');
 select is(pg_temp.state(65), 'cancelled by=student holds=0', 'race 29: one outcome: cancelled by the student');
+select is(pg_temp.mails(65), 'none', 'race 29: no e-mail');
 
 -- --- 30. She cancels on two devices, with two choices for the slot: the first one counts -------------------
 
@@ -1081,6 +1101,7 @@ select ok(pg_temp.is_waiting('c2', 'c1'), 'race 30: the other device, leaving it
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('c2'), 'ok:cancelled', 'race 30: then gets it back already cancelled');
 select is((select count(*)::int from public.slots s where s.id in ('a9000000-0000-4000-8000-000000000050') and s.kind = 'open' and not exists (select 1 from public.slot_holds h where h.slot_id = s.id)), 0, 'race 30: the time stays closed');
+select is(pg_temp.mails(66) || ' / ' || pg_temp.mails(67), 'booking_cancelled / booking_cancelled', 'race 30: one e-mail each');
 
 -- --- 31. Waits that cross a limit, one lock at a time (Codex #4 B3, S6) --------------------------------------
 
@@ -1360,6 +1381,7 @@ select pg_temp.exec('s77', 'commit');
 select is(pg_temp.result('d1'), 'ok', 'race 37: then it is done');
 select is(pg_temp.of('2027-03-23', '08:40') || ' / ' || pg_temp.day('2027-03-23'), 'online cancelled by=counselor holds=0 / empty',
   'race 37: the booking made meanwhile is cancelled too');
+select is(pg_temp.mails(77), 'day_cancelled', 'race 37: its « demande envoyée » is replaced by « annulé »');
 
 select pg_temp.exec('d1', 'begin');
 select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-24', #)$$, 131));
@@ -1391,6 +1413,7 @@ select pg_temp.exec('s72', 'commit');
 select is(pg_temp.result('d1'), 'ok', 'race 37: then it is done');
 select is(pg_temp.of('2027-03-22', '10:05') || ' / ' || pg_temp.of('2027-03-22', '14:30'),
   'online cancelled by=student holds=0 / in_person cancelled by=counselor holds=0', 'race 37: one cancellation each');
+select is(pg_temp.mails(72), 'none', 'race 37: no e-mail to the student who cancelled first');
 select pg_temp.exec('d1', 'begin');
 select pg_temp.send('d1', pg_temp.her($$cancel_day('2027-03-18', #)$$, 134));
 select is(pg_temp.result('d1'), 'ok', 'race 37: she cancels Thursday 18 (not committed yet)');
@@ -1400,6 +1423,7 @@ select ok(pg_temp.is_waiting('s73', 'd1'), 'race 37: student 73, cancelling, wai
 select pg_temp.exec('d1', 'commit');
 select is(pg_temp.result('s73'), 'ok:cancelled', 'race 37: then gets it back already cancelled');
 select is(pg_temp.of('2027-03-18', '10:05'), 'online cancelled by=counselor holds=0', 'race 37: by her');
+select is(pg_temp.mails(73), 'day_cancelled', 'race 37: one e-mail');
 
 -- A session that starts while she waits (Friday 19, 14:30).
 select pg_temp.open('d5', '00000000-0000-4000-9000-000000000030', '2027-03-19 14:29:59.5');
@@ -1586,6 +1610,7 @@ select is(pg_temp.result('s67'), 'ok:pending', 'race 44: student 67 asks for Wed
 select is(pg_temp.meet_up('d2', pg_temp.answers('2027-05-19', '08:40', 'accept'), 'd1', pg_temp.her($$cancel_day('2027-05-19', #)$$, 173)),
   'ok:confirmed, waits, ok', 'race 44: accepted first: the cancellation waits');
 select is(pg_temp.of('2027-05-19', '08:40'), 'online cancelled by=counselor holds=0', 'race 44: then cancels it');
+select is(pg_temp.mails(67), 'booking_cancelled, day_cancelled', 'race 44: « annulé » alone is left (the first is race 30s)');
 select is(pg_temp.meet_up('d2', pg_temp.her($$copy_previous_week('2027-05-17', #)$$, 174), 'd1', pg_temp.her($$cancel_day('2027-05-19', #)$$, 175)),
   'ok:6, waits, ok', 'race 44: a copy into that week first: the cancellation waits');
 select is(pg_temp.day('2027-05-19') || ' / ' || pg_temp.day('2027-05-20'), 'empty / 08:40 open', 'race 44: then empties its day, and only that one');
@@ -1684,6 +1709,8 @@ select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-20'), 'w3', pg_temp.clos
   'ok, waits, preview_changed', 'race 49: the same closure twice at once: the second waits, then is refused: the day is already closed');
 select is(pg_temp.of('2027-05-20', '08:40') || ' / ' || (select count(*) from private.days_off where day = '2027-05-20'),
   'online cancelled by=school holds=0 / 1', 'race 49: one cancellation, one day off');
+select is(pg_temp.mails(61) || ' / ' || (select count(*) from private.outbox where kind = 'closure_notice' and day = '2027-05-20'),
+  'closure_cancelled / 1', 'race 49: one e-mail to the student, one line to her');
 
 -- She acts on the day meanwhile.
 select pg_temp.send('s62', pg_temp.book('2027-05-21', '08:40'));
@@ -1691,6 +1718,7 @@ select is(pg_temp.result('s62'), 'ok:pending', 'race 49: student 62 asks for Fri
 select is(pg_temp.meet_up('d1', pg_temp.her($$cancel_day('2027-05-21', #)$$, 200), 'w2', pg_temp.closes('2027-05-21'), 'rollback'),
   'ok, waits, ok', 'race 49: she cancels the day, but her call fails: the closure waited');
 select is(pg_temp.of('2027-05-21', '08:40'), 'online cancelled by=school holds=0', 'race 49: and does it');
+select is(pg_temp.mails(62), 'closure_cancelled', 'race 49: and only the school''s e-mail is left');
 select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-24'), 'd1', pg_temp.her($$set_cell('2027-05-24', '11:00', 'open', #)$$, 201), 'rollback'),
   'ok, waits, ok', 'race 49: a closure given up: opening a time, which waited, goes on');
 select is(pg_temp.meet_up('w2', pg_temp.closes('2027-05-24'), 'd1', pg_temp.her($$set_cell('2027-05-24', '11:25', 'open', #)$$, 202)),
@@ -1785,7 +1813,8 @@ select is_empty($$ select 1 from public.slots where id::text like 'a9000000-%'
                        or date in ('2027-01-28', '2027-02-02', '2027-02-03', '2027-03-02', '2027-03-03')
                        or date between '2027-03-08' and '2027-04-02' or date between '2027-05-03' and '2027-05-28' $$, 'the fake slots are gone, those she opened included');
 select is_empty($$ select 1 from private.days_closed where day between '2027-03-08' and '2027-04-02' or day between '2027-05-03' and '2027-05-28' $$, 'and the days she closed');
-select is_empty($$ select 1 from private.days_off where day between '2027-05-03' and '2027-05-28' and source = 'closure' union all select 1 from private.closures where day between '2027-05-03' and '2027-05-28' $$, 'and the school closures');
+select is_empty($$ select 1 from private.days_off where day between '2027-05-03' and '2027-05-28' and source = 'closure' union all select 1 from private.closures where day between '2027-05-03' and '2027-05-28'
+                   union all select 1 from private.outbox where day between '2027-05-03' and '2027-05-28' $$, 'and the school closures, with her lines about them');
 select is_empty($$ select 1 from private.grid_requests where request_id::text in (select 'c9000000-0000-4000-8000-' || lpad(n::text, 12, '0') from generate_series(1, 250) n) $$, 'and her clicks');
 select is_empty($$ select 1 from public.bookings where student_id is null
                       and request_id::text in (select 'c9000000-0000-4000-8000-' || lpad(n::text, 12, '0') from generate_series(1, 250) n) $$, 'and the meetings she recorded');
