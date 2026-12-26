@@ -1,0 +1,106 @@
+// The only file that talks to Supabase (docs/foundation.md, section 1).
+// The client is made elsewhere and passed in; screens and stores never import
+// Supabase. Nothing here logs: parameters and answers are about students.
+
+import { KNOWN_CODES } from './errorMessages.js'
+
+// kind: 'refused' (the server said no, nothing was written), 'signedOut', or
+// 'noAnswer' (we don't know if it was written). Never carries the server's
+// message, details or hint.
+export class ApiError extends Error {
+  constructor(kind, code) {
+    super(`${kind}:${code}`)
+    this.kind = kind
+    this.code = code
+  }
+}
+
+const call = (fn, ...params) => ({ fn, params })
+
+// Each method's database function and its parameters, in the SQL's order
+// (api.test.js compares them with supabase/migrations).
+export const CALLS = {
+  myRole: call('my_role'),
+  daysOff: call('list_days_off', 'p_from', 'p_to'),
+  listClasses: call('list_classes'),
+  chooseClass: call('choose_my_class', 'p_class'),
+  bookableSlots: call('list_bookable_slots'),
+  myBookings: call('my_bookings'),
+  saveTimetable: call('save_my_timetable', 'p_weeks', 'p_request_id'),
+  deleteTimetable: call('delete_my_timetable', 'p_request_id'),
+  book: call('book_slot', 'p_slot_id', 'p_topic', 'p_topic_other', 'p_long_reason', 'p_long_reason_other', 'p_request_id'),
+  cancelMine: call('cancel_my_booking', 'p_booking_id', 'p_reason'),
+  counselorSlots: call('counselor_slots', 'p_from'),
+  counselorBookings: call('counselor_bookings', 'p_from'),
+  setCell: call('set_cell', 'p_date', 'p_start', 'p_kind', 'p_request_id'),
+  openDay: call('open_day', 'p_date', 'p_request_id'),
+  closeDay: call('close_day', 'p_date', 'p_request_id'),
+  copyWeek: call('copy_previous_week', 'p_week_start', 'p_batch_id'),
+  undoCopy: call('undo_copy', 'p_batch_id'),
+  answer: call('answer_request', 'p_booking_id', 'p_answer'),
+  cancel: call('cancel_booking', 'p_booking_id', 'p_close_slot'),
+  addMeeting: call('add_in_person_booking', 'p_date', 'p_start', 'p_name', 'p_topic', 'p_request_id'),
+  cancelDay: call('cancel_day', 'p_date', 'p_request_id'),
+  updateSettings: call('update_settings', 'p_request_id', 'p_slot_minutes', 'p_cutoff_time', 'p_approval_mode'),
+}
+
+// These take one object, with the parameters' names in camelCase
+// (p_slot_id -> slotId). The others take them in order.
+const TAKES_OBJECT = ['book', 'setCell', 'addMeeting', 'updateSettings']
+const argumentName = (param) => param.slice(2).replace(/_(\w)/g, (_, c) => c.toUpperCase())
+
+// Table reads: the database's row-level security picks the row, so no filter
+// (and nothing about anyone) goes in the address.
+const READS = {
+  settings: ['settings', 'slot_minutes, cutoff_time, approval_mode, booking_horizon_weeks'],
+  myProfile: ['profiles', 'id, full_name, class_name, level, class_year'],
+  myTimetable: ['timetables', 'school_year, weeks'],
+}
+
+function failure({ error, status }) {
+  if (status === 401 || error.message === 'not_signed_in') return new ApiError('signedOut', 'not_signed_in')
+  // Below 400 with an error: a body we can't read (captive portal, proxy), so
+  // the write may have been done. Likewise 408.
+  if (!status || status < 400 || status === 408 || status >= 500) return new ApiError('noAnswer', 'no_answer')
+  const known = status === 400 && error.code === 'P0001' && KNOWN_CODES.has(error.message)
+  return new ApiError('refused', known ? error.message : 'unknown')
+}
+
+export function createApi(client, { timeoutMs = 15000 } = {}) {
+  // Sends one request, waiting timeoutMs at most.
+  async function send(request) {
+    const controller = new AbortController()
+    let timer
+    const tooLong = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('timeout'))
+        controller.abort()
+      }, timeoutMs)
+    })
+    let result
+    try {
+      result = await Promise.race([request(controller.signal), tooLong])
+    } catch {
+      throw new ApiError('noAnswer', 'no_answer')
+    } finally {
+      clearTimeout(timer)
+    }
+    if (result.error) throw failure(result)
+    return result.data
+  }
+
+  const api = {}
+  for (const [method, { fn, params }] of Object.entries(CALLS)) {
+    api[method] = (...args) => {
+      const values = TAKES_OBJECT.includes(method) ? params.map((p) => args[0]?.[argumentName(p)]) : args
+      const body = Object.fromEntries(params.map((p, i) => [p, values[i] ?? null]))
+      return send((signal) => client.rpc(fn, body).abortSignal(signal))
+    }
+  }
+  for (const [method, [table, columns]] of Object.entries(READS)) {
+    // No automatic retry: the screen's own reload does that.
+    api[method] = () =>
+      send((signal) => client.from(table).select(columns).retry(false).abortSignal(signal).maybeSingle())
+  }
+  return api
+}

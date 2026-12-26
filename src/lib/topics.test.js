@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { LEVELS } from '@/data/mockData'
-import { TOPICS, TOPICS_BY_LEVEL, bookingTopic, topicError, topicsFor } from './topics.js'
+import { LONG_REASONS, TOPICS, TOPICS_BY_LEVEL, bookingTopic, topicError, topicsFor } from './topics.js'
 
 const ids = (level) => topicsFor(level).map((t) => t.id)
 const APPLICATIONS = ['parcoursup', 'ucas', 'common-app', 'aub', 'aub-early']
@@ -55,4 +56,13 @@ test('« Autre » needs a few words, 25 characters at most, at every level', () 
 test('how a topic reads for the counselor', () => {
   assert.equal(bookingTopic({ topic: 'orientation-univ' }), 'Orientation universitaire')
   assert.equal(bookingTopic({ topic: 'autre', topicOther: 'Année de césure' }), 'Année de césure (autre)')
+})
+
+test('the reasons for a longer time are those the database accepts', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261220000000_main_tables.sql', import.meta.url), 'utf8')
+  const list = /long_reason\s+text check \(long_reason in \(([^)]*)\)/.exec(sql)[1]
+  assert.deepEqual(LONG_REASONS.map((r) => r.id), [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]))
+  assert.deepEqual(LONG_REASONS.map((r) => r.label), [
+    'Plusieurs sujets à aborder', 'Dossier de candidature à préparer', 'Décision d’orientation importante', 'Autre',
+  ])
 })

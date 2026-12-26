@@ -36,8 +36,19 @@ export const TOPICS_BY_LEVEL = {
 export const topicsFor = (level) =>
   (TOPICS_BY_LEVEL[level] ?? []).map((id) => TOPICS.find((t) => t.id === id))
 
+// Why a student asks for a longer appointment: a fixed list (docs/rules.md,
+// rule 2). The ids are those of bookings.long_reason in the database.
+export const LONG_REASONS = [
+  { id: 'plusieurs_sujets', label: 'Plusieurs sujets à aborder' },
+  { id: 'dossier', label: 'Dossier de candidature à préparer' },
+  { id: 'decision', label: 'Décision d’orientation importante' },
+  { id: 'autre', label: 'Autre' },
+]
+
 export const OTHER_TOPIC = 'autre'
 export const OTHER_TOPIC_MAX_LENGTH = 25
+
+export const BAD_TEXT_MESSAGE = 'Ce texte contient un caractère non accepté.'
 
 // Why this choice can't be booked by a student of `level`, as a French
 // message for the student, or null.
@@ -48,7 +59,7 @@ export function topicError(topic, otherText, level) {
   const text = trimText(otherText)
   if (!text) return 'Précisez le sujet en quelques mots.'
   if (charCount(text) > OTHER_TOPIC_MAX_LENGTH) return `${OTHER_TOPIC_MAX_LENGTH} caractères maximum.`
-  if (!isCleanText(text, OTHER_TOPIC_MAX_LENGTH)) return 'Ce texte contient un caractère non accepté.'
+  if (!isCleanText(text, OTHER_TOPIC_MAX_LENGTH)) return BAD_TEXT_MESSAGE
   return null
 }
 

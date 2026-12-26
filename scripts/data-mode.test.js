@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { resolveConfig } from 'vite'
+
+import { checkDataMode, checkLiveValues } from './data-mode.mjs'
+
+// Made-up values: only their shape matters.
+const URL_OK = 'https://example.supabase.co'
+const KEY_OK = 'sb_publishable_test'
+const live = { VITE_DATA: 'live', VITE_SUPABASE_URL: URL_OK, VITE_SUPABASE_PUBLISHABLE_KEY: KEY_OK }
+
+test('npm run dev without VITE_DATA is the demo', () => {
+  assert.equal(checkDataMode({ command: 'serve', env: {} }), 'demo')
+  assert.equal(checkDataMode({ command: 'serve', env: { VITE_DATA: '' } }), 'demo')
+})
+
+test('demo is accepted in a build and in dev', () => {
+  for (const command of ['build', 'serve']) {
+    assert.equal(checkDataMode({ command, env: { VITE_DATA: 'demo' } }), 'demo')
+  }
+})
+
+test('a build without VITE_DATA stops, and says what to do', () => {
+  for (const env of [{}, { VITE_DATA: '' }]) {
+    assert.throws(() => checkDataMode({ command: 'build', env }), /VITE_DATA is missing.*VITE_DATA=demo/s)
+  }
+})
+
+test('on GitHub Actions, a build without VITE_DATA is a demo check run', () => {
+  for (const env of [{ GITHUB_ACTIONS: 'true' }, { GITHUB_ACTIONS: 'true', VITE_DATA: '' }]) {
+    assert.equal(checkDataMode({ command: 'build', env }), 'demo')
+  }
+  for (const value of ['', 'false', '1']) {
+    assert.throws(() => checkDataMode({ command: 'build', env: { GITHUB_ACTIONS: value } }), /VITE_DATA is missing/)
+  }
+})
+
+test('on GitHub Actions, VITE_DATA still wins and every other check applies', () => {
+  const build = (env) => () => checkDataMode({ command: 'build', env: { GITHUB_ACTIONS: 'true', ...env } })
+  assert.throws(build(live), /sign-in/)
+  assert.throws(build({ VITE_DATA: 'live' }), /VITE_SUPABASE_URL/)
+  assert.throws(build({ VITE_DATA: 'prod' }), /"demo" or "live"/)
+  assert.throws(build({ NETLIFY: 'true' }), /Netlify/)
+  assert.throws(build({ NETLIFY: 'true', VITE_DATA: 'demo' }), /Netlify/)
+  assert.throws(build({ VITE_ANYTHING: 'sb_secret_abc123' }), /VITE_ANYTHING/)
+})
+
+test('any other value of VITE_DATA stops', () => {
+  for (const command of ['build', 'serve']) {
+    for (const value of ['Demo', 'prod', 'live ', 'true']) {
+      assert.throws(() => checkDataMode({ command, env: { VITE_DATA: value } }), /"demo" or "live"/)
+    }
+  }
+})
+
+test('the demo is never built or served on Netlify', () => {
+  for (const command of ['build', 'serve']) {
+    assert.throws(() => checkDataMode({ command, env: { VITE_DATA: 'demo', NETLIFY: 'true' } }), /Netlify/)
+  }
+  // Also when the demo is only the default.
+  assert.throws(() => checkDataMode({ command: 'serve', env: { NETLIFY: 'true' } }), /Netlify/)
+})
+
+test('a secret or old-style key in any VITE_ value stops everything', () => {
+  for (const command of ['build', 'serve']) {
+    for (const data of ['demo', 'live', undefined]) {
+      for (const value of ['sb_secret_abc123', 'xx sb_secret_abc123', 'eyJhbGciOi.abc123']) {
+        for (const name of ['VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_ANYTHING']) {
+          assert.throws(
+            () => checkDataMode({ command, env: { ...live, VITE_DATA: data, [name]: value } }),
+            (error) => error.message.includes(name) && !error.message.includes('abc123'),
+          )
+        }
+      }
+    }
+  }
+})
+
+test('spaces or a quote in front of an old-style key do not hide it', () => {
+  for (const value of [' eyJabc123', '\t\neyJabc123', '"eyJabc123"', "'eyJabc123", ' " eyJabc123']) {
+    assert.throws(
+      () => checkDataMode({ command: 'build', env: { VITE_DATA: 'demo', VITE_ANYTHING: value } }),
+      (error) => error.message.includes('VITE_ANYTHING') && !error.message.includes('abc123'),
+    )
+  }
+})
+
+test('live values: an https address and a publishable key are accepted', () => {
+  assert.doesNotThrow(() => checkLiveValues(live))
+})
+
+test('live values: a missing or wrong address stops', () => {
+  for (const url of [undefined, '', 'http://example.supabase.co', 'example.supabase.co']) {
+    assert.throws(() => checkLiveValues({ ...live, VITE_SUPABASE_URL: url }), /VITE_SUPABASE_URL/)
+  }
+})
+
+test('live values: a missing or wrong key stops, without printing it', () => {
+  for (const key of [undefined, '', 'abc123', 'xsb_publishable_abc123']) {
+    assert.throws(
+      () => checkLiveValues({ ...live, VITE_SUPABASE_PUBLISHABLE_KEY: key }),
+      (error) => error.message.includes('VITE_SUPABASE_PUBLISHABLE_KEY') && !error.message.includes('abc123'),
+    )
+  }
+})
+
+test('live is checked first, then refused until sign-in exists', () => {
+  for (const command of ['build', 'serve']) {
+    assert.throws(() => checkDataMode({ command, env: { VITE_DATA: 'live' } }), /VITE_SUPABASE_URL/)
+    assert.throws(() => checkDataMode({ command, env: live }), /sign-in \(foundation step 4\)/)
+  }
+})
+
+test('a wrong VITE_DATA is not printed back', () => {
+  assert.throws(
+    () => checkDataMode({ command: 'build', env: { VITE_DATA: 'abc123' } }),
+    (error) => !error.message.includes('abc123'),
+  )
+})
+
+// The real vite.config.js, so a variable it forgets to pass on is noticed.
+// An empty VITE_DATA counts as missing and beats a developer's .env.local.
+async function resolveWith(command, values) {
+  const names = ['VITE_DATA', 'NETLIFY', 'GITHUB_ACTIONS', 'NODE_ENV'] // Vite sets NODE_ENV
+  const before = names.map((name) => [name, process.env[name]])
+  try {
+    for (const name of names) delete process.env[name]
+    Object.assign(process.env, values)
+    const root = fileURLToPath(new URL('..', import.meta.url))
+    const config = await resolveConfig({ root, configFile: `${root}vite.config.js`, logLevel: 'silent' }, command)
+    return config.define['import.meta.env.VITE_DATA']
+  } finally {
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
+}
+
+test('vite.config.js passes the variables on and defines VITE_DATA', async () => {
+  assert.equal(await resolveWith('serve', { VITE_DATA: '' }), '"demo"')
+  assert.equal(await resolveWith('build', { VITE_DATA: '', GITHUB_ACTIONS: 'true' }), '"demo"')
+  await assert.rejects(resolveWith('serve', { VITE_DATA: 'demo', NETLIFY: 'true' }), /Netlify/)
+})
