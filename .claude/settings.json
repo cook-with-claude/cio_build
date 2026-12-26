@@ -40,6 +40,20 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/private-names.mjs",
+              "--hook"
+            ],
+            "timeout": 30
+          }
+        ]
       }
     ]
   }

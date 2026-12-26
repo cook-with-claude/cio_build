@@ -1,5 +1,5 @@
 # V1 scope: the live app
-_Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
+_Last updated: 2026-12-25. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
 
 **Labels**
 - **DECIDED**: agreed by Nadim. Build it.
@@ -7,8 +7,8 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 - **OPEN**: not decided. Ask Nadim before building. If it's needed for the demo, make it a setting.
 
 ## Phase
-- **DECIDED (2026-11-20):** phase 2 = turning the demo into the real, live V1 (real sign-in, database, e-mails). The administration agreed in principle on 2026-12-02.
-- **DECIDED (2026-12-02):** a **pilot** with the counselor in **January 2027**, then the launch (date set by the school). Milestones: `docs/roadmap.md`.
+- **DECIDED (2026-11-20):** phase 2 = turning the demo into the real, live V1 (real sign-in, database, e-mails). The administration agreed in principle on 2026-12-02; the proviseur gave his formal agreement on 2026-12-18.
+- **DECIDED (2026-12-02):** a **pilot** with the counselor in **January 2027** (target: the second half of the month; Nadim, 2026-12-17), then the launch (date set by the school). Milestones: `docs/roadmap.md`.
 - **DECIDED (2026-11-15):** the live app keeps the demo's UI/UX on phone and laptop exactly (tag `demo-final`), minus the demo-only controls (`rules.md`, rule 8).
 - Everything below marked VISION or DECIDED was built in the demo and is now built for real. Where an item says "in the demo, show it on screen", the live app sends it by e-mail (see Messages).
 
@@ -77,7 +77,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
     - **Where:** any free time on her grid, closed, open or protected, on a school day, from now on. The student rules (cutoff, same-week, horizon, Terminale only, one booking per student, approval mode) don't apply: she decides in person. The bell grid and lunch still do.
     - **What it changes:** the meeting appears in « Prochains rendez-vous », on her grid and in her « Liste définitive » (and, from M4b, in her Google Calendar). No e-mail and no reminder (there is no address). She can cancel it like any booking.
     - Rule 1: it costs her about as much as closing the slot (the briefing's old advice), and she gets the meeting in her list in return. Its look is approved by Nadim before it is built.
-13. **DECIDED (2026-12-18, the counselor): the 7:45 slot is closed by default, like protected time,** to give her time to arrive, settle in and launch the day's urgent work. « Ouvrir la journée » makes it « Temps protégé » instead of open; she can still open it with one click. « Copier la semaine précédente » copies whatever she had.
+13. **DECIDED (2026-12-18, the counselor): the 7:45 slot is closed by default, like protected time,** to give her time to arrive, settle in and launch the day's urgent work. « Ouvrir toute la journée » makes it « Temps protégé » instead of open; she can still open it with one click. « Copier la semaine précédente » copies whatever she had.
 
 ## Student side
 1. **VISION:** week view. Each day lists only the slots the student can book (« Disponible ») and their own booking; times that can't be booked are simply not listed. A short note explains empty days (« Réservations closes » / « Aucun créneau disponible ») and empty weeks, with a button to the next available slot. Never show her activities or other students' names. _(Changed 2026-10-26, approved by Nadim: previously every slot showed « Disponible » or « Indisponible ».)_ **DECIDED (2026-10-28):** on phones, a small dot under a day in the day picker marks days with a slot the student can book. Holidays show their name instead of slots.
@@ -99,7 +99,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
    - **The next slot stays bookable by other students** while she hasn't granted the longer time (Nadim). If another student books it first, the request simply becomes a normal 25-min one.
    - **Only in weeks whose slots are 25 minutes** (Nadim, 2026-12-18), so « 50 min » is always true. In other weeks the link doesn't show.
    - **She decides:** « Accepter (50 min) » (only while the next slot is still free; it then closes), « Accepter (25 min) » or « Refuser ». With approval mode off, the booking is confirmed at 25 min at once and only the longer time waits for her answer; there, « Refuser » declines **only the extra time** and the 25-min appointment stays (Nadim, 2026-12-18).
-   - **Once the longer time can't be given** (another student booked the next slot, or she closed, protected or gave it in person), the request becomes a normal 25-min one for good, even if that slot frees up later.
+   - **Once the longer time can't be given** (another student booked the next slot, or she closed, protected or gave it in person), the request becomes a normal 25-min one for good, even if that slot frees up later. She then no longer sees the reason the student gave (Nadim, 2026-12-22).
    - **The student is told the length:** every e-mail states it; when a booking already confirmed at 25 min becomes 50, a short « Votre rendez-vous passe à 50 minutes »; and the 7:00 reminder says « 50 minutes » (Nadim, 2026-12-18).
    - It stays **one** appointment: one booking, one reminder, one line in her list, one calendar event, cancelled whole.
    - **Unanswered at the cutoff → accepted at the normal length** (Nadim, option a): she gives 50 minutes only to students she chose, with zero work if she doesn't.

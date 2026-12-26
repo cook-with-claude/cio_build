@@ -8,7 +8,7 @@ _Decided by Nadim on 2026-12-24 (`docs/decisions.md`). Until M1 every step was b
 |---|---|---|---|---|
 | `[0]` | **Foundation**: the shared part of the screens | start of M2 | night shift | now for steps 1 and 2; step 3 needs PR #60 merged |
 | `[A]` | **Student screens** | M2 | Nadim (day), night shift | `[0]` finished |
-| `[B]` | **Counselor screens** | M3 | Khaled (to confirm with him) | `[0]` finished |
+| `[B]` | **Counselor screens** | M3 | Khaled (day), his night shift at 05:00 | `[0]` finished |
 | `[C]` | **Jobs and e-mails** (database and server) | M4 | night shift | PR #60 merged |
 
 After the pilot sections: hardening (M5) needs the finished app, so it comes last. Google Calendar (M4b) comes after the pilot and touches the booking functions, so it is not a parallel section today.
@@ -37,15 +37,16 @@ After the pilot sections: hardening (M5) needs the finished app, so it comes las
 1. The week and booking a time. 2. Their booking and cancelling. 3. The timetable (« Compatible » waits for the Q1/Q2 answer). 4. The « open in Safari or Chrome » screen, look approved by Nadim. 5. The first browser tests in CI.
 
 **`[B]` Counselor screens**
-1. Her grid: open, protect, close, copy the previous week and undo. 2. Bookings, requests and cancelling. 3. « Liste définitive », notifications and settings. 4. « Ajouter un rendez-vous » and « Annuler les rendez-vous de la journée », look approved by Nadim before building.
+1. Her grid: open, protect, close, copy the previous week and undo. 2. Bookings, requests (50 minutes included) and cancelling. 3. « Liste définitive », notifications and settings. 4. « Ajouter un rendez-vous » and « Annuler les rendez-vous de la journée », look approved by Nadim before building.
 
 **`[C]` Jobs and e-mails** (`docs/architecture.md` 9 and 10). Codex checkpoint #5 on each step, and #4 too when a booking function changes.
 1. The waiting list of e-mails (outbox) and the timed job: closing days, accepting requests, her list. 2. Each action puts its e-mail in the outbox. 3. Sending: built and tested with a fake sender; the real one waits for the school's mailbox. Nadim sees the French texts first. 4. The 7:00 reminder and housekeeping. 5. The year-end deletion.
 
 `[A]` and `[B]` need a Codex checkpoint only when they change a booking rule, sign-in or who can read what. Checkpoint #7 reviews the whole app before the pilot.
 
-## Reviewing and merging each other's work (Nadim, 2026-12-24)
-- Khaled reviews Nadim's pull requests and Nadim reviews Khaled's. **The reviewer merges**, so nobody merges their own work alone.
-- Reviewing = Claude Code runs the `code-reviewer` agent on the branch, the reviewer opens the app and clicks through the change, CI is green, and no Codex checkpoint is pending.
+## Reviewing and merging each other's work (Nadim, 2026-12-24, loosened 2026-12-26)
+- Khaled reviews Nadim's pull requests and Nadim reviews Khaled's. **The reviewer merges.**
+- **Simple work doesn't wait for the other one:** its owner merges it after `code-reviewer` (not needed for documentation) and green CI, and tells the other if it changes something on his PC. Simple = documentation, tests, small fixes and internal code or tools. **Never simple:** anything in the « Both give a verdict » column of `docs/morning-brief.md`. In doubt, ask the other one. Night work follows that page.
+- For the rest, reviewing = Claude Code runs the `code-reviewer` agent on the branch, the reviewer opens the app and clicks through the change, CI is green, and no Codex checkpoint is pending.
 - One merge at a time. The next pull request is then updated with `main`, and CI runs again (GitHub already requires it).
 - If the other is away, Nadim merges after the same checks. Sending to `cio-dev` stays Nadim's click.

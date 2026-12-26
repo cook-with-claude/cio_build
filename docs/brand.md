@@ -25,4 +25,4 @@ BRAND — Rendez-vous d’orientation (CPF). Follow strictly.
 - **E-mails the app sends:** light background, Geist with Inter/system fallback, the band once at the top, « vous », signed « La conseillère d'orientation », no emoji, no images of people.
 - **Logo:** the app mark only (`src/components/Logo.jsx`, `public/favicon.svg`); a redesign is planned before launch. **No CPF crest** until the administration approves.
 - **App name:** « Rendez-vous d’orientation » for now. Nadim proposes « RDV-CIO » (2026-12-25); the CPF has not validated a name or a logo yet.
-- **Imagery:** real app screenshots on fake data. No students' faces, voices or names.
+- **Imagery:** real app screenshots on fake data. No students' faces, voices or names. One exception: the signed-out screens show a photo of the school's courtyard, with nobody on it (Nadim, 2026-12-26; the school agreed).

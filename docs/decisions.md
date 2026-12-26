@@ -2,6 +2,33 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-26: one brief for both, and two verdicts on big things
+- **Nadim and Khaled get the same brief at 09:35 (the morning recess), on the whole project,** instead of one each on his own agents (Nadim). Khaled's night shift starts nothing new after 09:00 (was 10:00).
+- **Big things need a verdict from both; small ones need one yes, from either,** whoever's agents did the work (Nadim). Both agree: Claude merges. They differ: they talk first. Verdicts are kept on GitHub.
+- **After 24 hours without the other's answer, one yes is enough,** except for the database, sign-in, students' data and the hard rules. All of it: `docs/morning-brief.md`. Replaces « each says yes for his own night shift ».
+
+## 2026-12-26: simple work doesn't wait for a review
+- **Nadim and Khaled still review each other's work, but whoever made a simple change can merge it himself** (Nadim), after the usual checks. What counts as simple: `docs/sections.md`, « Reviewing and merging ». Loosens « the reviewer merges » (2026-12-24).
+
+## 2026-12-26: two night shifts, and Codex on GitHub
+- **Khaled gets his own night shift, at 05:00 Beirut,** for the counselor screens: one step a night, coordinator and threads on Opus 5.6, threads at high effort (Nadim). Nadim's stays at 00:00, with the two other sections.
+- **Codex reviews on GitHub, with Khaled's subscription, once a test has worked** (`docs/codex-review.md`). One review; a second only for important or uncertain corrections. Claude makes the corrections, not Codex. Best model at extra-high effort if it can be chosen.
+- **Once that works, simple night work merges by itself; the rest waits for a yes from the phone** (list in `docs/codex-review.md`). Each says yes for his own night shift. Replaces, for night work, « the reviewer merges » (2026-12-24).
+
+## 2026-12-26: the look of sign-in, and answers for the next steps
+**The look** (`docs/mockups/connexion.html`, approved by Nadim):
+- **The signed-out screens are one large white panel over a photo of the school,** on phone and laptop, in the spirit of the school's Moodle. Replaces the small card of the first mockup.
+- **The photo is the courtyard, from the « Le campus » page of the CPF's website.** The school agreed to its use (told by Nadim). Nobody is visible on it. It is an exception for these screens only.
+
+**Answers** (Nadim):
+- **`@supabase/supabase-js` 2.121.0 can be installed** for sign-in.
+- **50-minute appointments are in the pilot.**
+- **« Liste définitive » on screen matches the e-mail exactly.**
+- **Claude adds the closed days and the server's clock for the counselor's screens,** in a small pull request with its own Codex checkpoint.
+- **« Annuler la journée » sent again after a lost connection cancels the whole day,** an appointment made in between included (Codex's question on PR #73).
+- **The timed job starts switched off.** The runbook has a line to switch it on, and the alarm treats « off » as a fault in production.
+- **The e-mails** (`docs/emails.md`, questions 1 to 4): students can't reply; they are told that an unanswered request is accepted automatically; the counselor's « demandes en attente » leaves at 8:00 every day, only if something waits; no e-mail when only the extra 25 minutes are refused.
+
 ## 2026-12-25: the server remembers each timetable tap
 - **Each tap on « Enregistrer » or « Supprimer » (the student's timetable) leaves a random id, which button, and when** (Nadim, on PR #60; found by Codex, B2), so a tap sent again never undoes a newer one. Added to the list of stored data (`docs/rules.md`, rule 2), with its limits.
 

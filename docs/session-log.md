@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-26 · Session 46: PR #67, #74, #70 and #68 merged, Codex on #73 and #74
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** clear the open pull requests, so that the next steps can start.
+
+**Done**
+- **PR #67 merged** (double-click; Nadim tried it on an iPhone), **PR #74** (the outbox and the timed job), **PR #70** (plans, e-mail texts, sign-in look), **PR #68** (counselor plan, guide, outage plan, mockups).
+- **Codex #5 and #4 on #74:** nothing blocking; one race test added. **Codex #4 on #73:** six blocking findings, all replayed and true (one is small). Khaled corrects them. Both answers are in `docs/reviews/`.
+- **Review of #68, corrected before merging:** the outage plan now cuts all access when names leak (a pause on bookings leaves them visible) and has a second message for the counselor; the plan follows the decisions of 26 December; the « Ajouter un rendez-vous » mockup locks its fields after a lost connection.
+
+**Decisions:** `docs/decisions.md`, 2026-12-26.
+
+**Known issues / notes**
+- Nobody has tested yet that pausing the Supabase project closes the app, and it only exists on the free plan.
+- Nothing was sent to `cio-dev`.
+
+---
+
 ## 2026-12-25 · Session 45: PR #60 and PR #69 merged
 
 **Who:** Nadim + Claude Code (local)
