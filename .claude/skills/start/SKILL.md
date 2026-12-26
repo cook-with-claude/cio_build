@@ -11,6 +11,8 @@ Start of a work session. Don't change any file in this step.
 3. Look for drift: does anything in STATUS contradict the code or the git history (a task marked next that is already done, a branch that no longer exists)? Has an Open item in `docs/v1-scope.md` been answered in `docs/decisions.md`?
 4. Check the roadmap's Parked list in `docs/roadmap.md`: is any idea due at the current milestone? If so, remind Nadim.
 
+If the person is Khaled and `docs/STATUS.md` has a « Khaled: start here » part, tell him that first.
+
 Then tell Nadim, in plain language and short:
 - **Where we are:** milestone and last session's result (2–3 lines).
 - **Waiting on the school:** blockers still open.

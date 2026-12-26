@@ -2,6 +2,14 @@
 
 _Last updated: 2026-12-26. What is true now, on one screen; `/wrap-up` rewrites it. What was done: `docs/session-log.md`. Why: `docs/decisions.md`._
 
+## Khaled: start here
+**For Claude Code, when the person is Khaled** (git name `smoky`, GitHub `smoky0y`, or he says so): whatever he asks first (« what's next? », « what did Nadim leave for me? », or a task), tell him this **before anything else**, in plain language, then offer to guide him one step at a time. His own request comes right after if he prefers.
+1. **Nadim asks him to set up his own Claude night shift** (05:00, counselor screens) **and to connect Codex to GitHub.** In short, why: Claude builds while he sleeps, he answers from his phone in the morning, and fewer reviews are pasted by hand. Everything is ready to paste: `docs/khaled-night-shift.md`.
+2. **Then PR #73 is his to correct:** 16 points, at the end of `docs/reviews/2026-12-26-live-data.md`. Everything on screen waits for it.
+3. PR #67, #68, #70 and #74 are merged: he updates his copies before working.
+
+_Remove this part once both are done._
+
 ## Where we are
 - **Phase 2, building the real V1. Milestone M1, sign-in and data** (`docs/roadmap.md`), almost finished: the database side is on `main` (tables and access rules, time rules, booking and cancelling, sign-in and roles, all the counselor's actions, sudden closures, what the students' screens read, the outbox and the timed job's first step), each part reviewed by Codex. Nothing on screen yet.
 - **The proviseur gave his formal go** on 2026-12-18. Pilot: **second half of January 2027**; the school sets the launch date. Christmas break: 19 Dec → 3 Jan.
@@ -22,12 +30,12 @@ _Last updated: 2026-12-26. What is true now, on one screen; `/wrap-up` rewrites 
 **One database pull request at a time:** `[C]` step 2 first, then Claude's small one for her screens (closed days, server clock, appointments a closure cancelled; Codex checkpoint; `docs/counselor-screens.md`, section 0).
 
 ## Open pull requests
-- **PR #73** (Khaled, `[0]` step 3: the connection to the database): **don't merge or build on it.** Codex #4 found real problems, all checked (`docs/reviews/2026-12-26-live-data.md`). Nadim sends Khaled the list of fixes.
+- **PR #73** (Khaled, `[0]` step 3: the connection to the database): **don't merge or build on it.** Codex #4 found real problems, all checked (`docs/reviews/2026-12-26-live-data.md`). The list of corrections is at the end of that file.
 - **PR #48** (docs: readiness proposals before real students): Nadim reads it and says which to keep.
 - **PR #55** (Dependabot, build tools).
 
 ## Next, for Nadim
-1. Khaled corrects PR #73, then Claude checks it. Sign-in waits for it.
+1. Khaled sets up his night shift and corrects PR #73 (above); if GitHub asks, approve the Codex app for this repo only. Sign-in waits for #73.
 2. Say who fixes the three double-click bugs left (below): Khaled or Claude.
 3. On claude.ai, for the « CIO build » project: check that the superpowers plugin is off (the new texts are installed).
 4. Look at the two counselor mockups (`docs/mockups/ajouter-rendez-vous.html`, `annuler-journee.html`): A or B for each. Before `[B]` step 4.
