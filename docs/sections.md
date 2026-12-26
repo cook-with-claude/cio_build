@@ -37,7 +37,7 @@ After the pilot sections: hardening (M5) needs the finished app, so it comes las
 1. The week and booking a time. 2. Their booking and cancelling. 3. The timetable (« Compatible » waits for the Q1/Q2 answer). 4. The « open in Safari or Chrome » screen, look approved by Nadim. 5. The first browser tests in CI.
 
 **`[B]` Counselor screens**
-1. Her grid: open, protect, close, copy the previous week and undo. 2. Bookings, requests and cancelling. 3. « Liste définitive », notifications and settings. 4. « Ajouter un rendez-vous » and « Annuler les rendez-vous de la journée », look approved by Nadim before building.
+1. Her grid: open, protect, close, copy the previous week and undo. 2. Bookings, requests (50 minutes included) and cancelling. 3. « Liste définitive », notifications and settings. 4. « Ajouter un rendez-vous » and « Annuler les rendez-vous de la journée », look approved by Nadim before building.
 
 **`[C]` Jobs and e-mails** (`docs/architecture.md` 9 and 10). Codex checkpoint #5 on each step, and #4 too when a booking function changes.
 1. The waiting list of e-mails (outbox) and the timed job: closing days, accepting requests, her list. 2. Each action puts its e-mail in the outbox. 3. Sending: built and tested with a fake sender; the real one waits for the school's mailbox. Nadim sees the French texts first. 4. The 7:00 reminder and housekeeping. 5. The year-end deletion.

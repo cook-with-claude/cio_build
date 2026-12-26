@@ -17,7 +17,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(128);
+select plan(132);
 
 -- Each statement's commit-time checks run at its end, so a broken hold shows
 -- where it happens.
@@ -289,10 +289,21 @@ select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-00000000000
   'P0001', 'long_reason_invalid', '« autre » longer-time reason with no words: long_reason_invalid');
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000005', 'sat', null, 'autre', repeat('b', 31), gen_random_uuid()) $$,
   'P0001', 'long_reason_invalid', '« autre » longer-time reason with 31 characters: long_reason_invalid');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000005', 'sat', null, 'autre', '   ', gen_random_uuid()) $$,
+  'P0001', 'long_reason_invalid', '« autre » longer-time reason with spaces only: long_reason_invalid');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000005', 'sat', null, 'autre', E'Trois\ndossiers', gen_random_uuid()) $$,
+  'P0001', 'long_reason_invalid', '« autre » longer-time reason with a line break: long_reason_invalid');
+select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000005', 'sat', null, 'autre', E'Trois dos\u200Bsiers', gen_random_uuid()) $$,
+  'P0001', 'long_reason_invalid', '« autre » longer-time reason with an invisible character: long_reason_invalid');
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000005', 'sat', null, 'dossier', 'Trois dossiers', gen_random_uuid()) $$,
   'P0001', 'long_reason_invalid', 'words with a fixed longer-time reason: long_reason_invalid');
 select throws_ok($$ select public.book_slot('a1000000-0000-4000-8000-000000000005', 'sat', null, null, 'Trois dossiers', gen_random_uuid()) $$,
   'P0001', 'long_reason_invalid', 'longer-time words without asking for a longer time: long_reason_invalid');
+reset role;
+select is_empty($$ select 1 from public.bookings where student_id = '00000000-0000-4000-8000-000000000009'
+                   union all select 1 from public.slot_holds where slot_id = 'a1000000-0000-4000-8000-000000000005' $$,
+  'after these refusals nothing is stored: no booking, and Wednesday 10:05 is still free');
+set local role authenticated;
 select is(
   (select public.book_slot('a1000000-0000-4000-8000-000000000005', 'sat', null, 'autre', 'Trois dossiers',
                            'c9000000-0000-4000-8000-000000000001')->>'long_status'),

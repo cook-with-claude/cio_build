@@ -15,7 +15,7 @@ The database side of the CIO booking app (Phase 2). Design: `docs/architecture.m
 ## Rules
 - **An account in `auth.users` is checked and gets its profile by triggers.** A test that needs plain accounts writes them with `set local session_replication_role = replica;` around that one statement (see `20_tables`); `50_sign_in` tests the real path.
 - **Every database change is a migration file here.** Never by hand in a dashboard.
-- **Migrations reach the hosted projects (`cio-dev`, later production) only when Nadim asks**, with `supabase db push --remote`. Without `--remote`, `db push` only touches the local database.
+- **Migrations reach the hosted projects (`cio-dev`, later production) only when Nadim asks**. For `cio-dev`: the « Send to cio-dev » button on GitHub (`docs/runbook.md`), which runs only from `main`. On your PC, `supabase db push` without `--remote` only touches the local database.
 - **Never run `supabase config push` yet.** It would copy this local file's settings to the hosted project, including sign-in return addresses that point at `localhost` (sign-in there would break). The hosted settings are made by hand: `docs/runbook.md`, « Sign-in ».
 - **Fake data only.** The repo is public.
 - **No secrets in `config.jsonc`.** It reads them from environment variables written as `env(NAME)`; their names are in `.env.example` at the root, except the two for a real Google sign-in on a local stack, `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` (nothing else needs them; never with a `VITE_` prefix).
