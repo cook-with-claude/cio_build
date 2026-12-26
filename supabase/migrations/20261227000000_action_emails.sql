@@ -77,13 +77,14 @@ as $$
   on conflict (booking_id, kind) do nothing
 $$;
 
--- Her line about a day the school closed. One row per day; the rows of one closure
--- (or one calendar import) have the same created_at, so that the sender can make
--- one e-mail of them. What to count in it: the bookings of that day with
+-- Her line about a day the school closed. One row per day; the sender makes one
+-- e-mail of the lines that wait. What to count for a day: its bookings with
 -- cancelled_by = 'school' and updated_at >= created_at.
 -- A day closed again after its closure was called off: a line still waiting covers
--- both; one that has left, or that a sender is on, is followed by a new one, with
--- a new id (it is another e-mail).
+-- both. Otherwise a new one follows, with a new id (it is another e-mail). It
+-- starts from the new closure only if the first line has left; if a sender is on
+-- it, or gave it up, it covers both: she may read the first closure twice, never
+-- not at all (she alone can tell a student whose meeting was given in person).
 create function private.queue_closure_notice(d date, at_moment timestamptz)
 returns void
 language sql
@@ -98,7 +99,7 @@ as $$
         claimed_until = null,
         attempts = 0,
         next_try_at = excluded.next_try_at,
-        created_at = excluded.created_at
+        created_at = case when o.state = 'sent' then excluded.created_at else o.created_at end
     where o.state <> 'queued'
 $$;
 

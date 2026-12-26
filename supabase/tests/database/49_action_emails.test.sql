@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(71);
+select plan(70);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -252,7 +252,6 @@ select is(pg_temp.book('10', '2027-01-13', '08:40') || pg_temp.book('11', '2027-
 select is(pg_temp.close('2027-01-13', 3), 'cancelled: 1, cancelled: 0, cancelled: 2', 'three days closed, Thursday empty');
 select is(pg_temp.outbox(), '10 closure_cancelled, 11 closure_cancelled, closure_notice Fri 15, closure_notice Wed 13',
   '« annulé » by the school to each student; a line to her for the days that lost something, none for Thursday');
-select is((select count(distinct created_at)::int from private.outbox), 1, 'the rows of one closure share their moment, so she can get one e-mail');
 -- What the sender will count (the rule written in the migration).
 create function pg_temp.lost(d date) returns text language sql as $f$
   select count(b.student_id) || ' online, ' || count(*) filter (where b.student_id is null) || ' in person'
@@ -303,8 +302,8 @@ begin
 end
 $f$;
 select is(pg_temp.again('12', 10, 'sent'), 'pending / cancelled: 1 / queued 0 t t 10:10 / 1 online, 0 in person', 'closed again once her line has left: a new one, about the new closure only');
-select is(pg_temp.again('13', 20, 'claimed'), 'pending / cancelled: 1 / queued 0 t t 10:20 / 1 online, 0 in person', 'or while a sender is on it');
-select is(pg_temp.again('14', 30, 'failed'), 'pending / cancelled: 1 / queued 0 t t 10:30 / 1 online, 0 in person', 'or once it was given up');
+select is(pg_temp.again('13', 20, 'claimed'), 'pending / cancelled: 1 / queued 0 t t 10:20 / 2 online, 0 in person', 'while a sender is on it: a new one about both, in case the first never leaves');
+select is(pg_temp.again('14', 30, 'failed'), 'pending / cancelled: 1 / queued 0 t t 10:30 / 3 online, 0 in person', 'once it was given up: a new one, about everything she hasn''t been told');
 
 -- --- A new holiday, through the calendar's own import -------------------------------------------------------------------------
 

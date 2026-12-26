@@ -104,7 +104,8 @@ Always `create or replace` with the same arguments: the generated calendar files
 - **Only the latest news waits.** `private.queue_booking_email`, the one way in, first takes back what is still `queued` about that booking: no « demande envoyée » after the answer, no « confirmé » after « annulé ». So every text must say all the student needs. A `claimed` row is left alone: the sender reads the booking again.
 - **Queue only after a real change,** never before the early returns (« already cancelled », « already so »): a second tap would otherwise take back the « annulé » that waits.
 - **`private.clear_day` queues everything for an emptied day,** her line included, so `close_days` and `add_holiday` were not replaced and gap 1 is closed. The « M4 » comment still inside `close_days` is out of date.
-- **Her line about a closure:** one row per day that lost something, a meeting in person included (only she can tell that student). If the day is closed again, a line still waiting covers both closures; otherwise a new one follows, with a new id.
+- **Her line about a closure:** one row per day that lost something, a meeting in person included (only she can tell that student). If the day is closed again, a new line covers whatever the first one hasn't told her yet.
+- **The live copies** of `book_slot`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `private.clear_day` and `private.queue_booking_email` are now in that file: start from them, not from the table at the top. (`private.queue_day_email`, proposed in step 1, wasn't needed: her list is queued by the tick, her closure line by `private.queue_closure_notice`.)
 
 | Event | E-mail | To | Queued by | Never twice because |
 |---|---|---|---|---|
@@ -160,8 +161,10 @@ Always `create or replace` with the same arguments: the generated calendar files
 | requests waiting | something still waits, same day |
 
 **To build with step 2's rows:**
-- **One e-mail per closure:** the `closure_notice` rows of one closure, or of one calendar import, have the same `created_at`: group them by it. A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`.
+- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names. A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`.
 - **A closure called off before its e-mails left:** the appointments stay cancelled, so never drop `closure_cancelled` or `closure_notice` for that reason. If the day is no longer off, the student gets text 7b (« Le CPF est fermé » would be false). Her line needs its own sentence: to add to `docs/emails.md`.
+- **To test:** a sender that crashed leaves its row `claimed`, so later news doesn't take it back. « Confirmé » and « passe à 50 minutes » could then leave in the wrong order.
+- **The first day it is switched on,** rows can be weeks old (every action has filled the outbox since step 2): Q9.
 
 **A crash halfway:** taken but not sent → free again after 5 minutes. Sent but not ticked off → sent **twice**, a choice already made (choice 20).
 
@@ -263,6 +266,7 @@ Q1, Q2 and Q3 are also in `docs/emails.md` (questions 4 and 3, and its last cont
 **Before step 3**
 - **Q5. If Google now gives another address than the one stored: write to the new one?** Recommended: yes, if it is on the school's domain. IT still has to tell us before giving an old address to someone else.
 - **Q6. Sent rows kept 48 hours (a kind and an id, no name), to count and to spot a flood?** Recommended: yes.
+- **Q9. What becomes of the e-mails that waited before the sender was first switched on?** Recommended: emptied just before, as a runbook line. No real student books before the sender works (`cancel_day` and closures already require it), so nobody loses anything.
 
 **Before step 5**
 - **Q7. The two rules of gaps 8 and 9:** an account created after the last day of school is kept; the 13-month limit spares an account in use. Recommended: yes to both.
