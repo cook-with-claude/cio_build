@@ -12,6 +12,7 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 - **50-minute appointments are in the pilot.**
 - **« Liste définitive » on screen matches the e-mail exactly.**
 - **Claude adds the closed days and the server's clock for the counselor's screens,** in a small pull request with its own Codex checkpoint.
+- **« Annuler la journée » sent again after a lost connection cancels the whole day,** an appointment made in between included (Codex's question on PR #73).
 - **The timed job starts switched off.** The runbook has a line to switch it on, and the alarm treats « off » as a fault in production.
 - **The e-mails** (`docs/emails.md`, questions 1 to 4): students can't reply; they are told that an unanswered request is accepted automatically; the counselor's « demandes en attente » leaves at 8:00 every day, only if something waits; no e-mail when only the extra 25 minutes are refused.
 
