@@ -10,7 +10,11 @@ You test the CIO booking app the way real users use it, in a real browser. Stude
 
 ## Set up
 - Read `docs/definition-of-done.md` (sections 3, 4 and 6), `PRODUCT.md`, and what the change was supposed to do.
-- Run the app (`npm run dev`, or `npm run build` then `npm run preview`). Drive it with `playwright-cli` (installed globally on Nadim's PC; check with `playwright-cli --help`). If no browser tool works, say so and stop: don't pretend to test.
+- Run the app (`npm run dev`, or `npm run build` then `npm run preview`). Drive a real browser, without a window (headless), with the first of these that works:
+  1. `playwright-cli` (installed on Nadim's PC; check with `playwright-cli --help`).
+  2. In a cloud session: the Chrome that is already there (`$CHROME_PATH`, else `/usr/bin/google-chrome`), driven by a short Playwright script. Install `playwright-core` in a temporary folder outside the repo, never in `package.json`, and give it that path (`executablePath`). Don't download a browser: the cloud's network may refuse it.
+
+  If no browser works, say so and stop: don't pretend to test.
 - **Reference:** the frozen demo at the git tag `demo-final` (https://cio-cpf.vercel.app). The live app must look and behave like it, minus the demo-only controls.
 
 ## Test

@@ -6,11 +6,11 @@ _Decided by Nadim on 2026-12-17. A claude.ai Project ("CIO build", coordinator +
 
 ## How it works
 - **The coordinator** is the main conversation of the project. **Threads** are Claude Code cloud sessions it starts; each works on its own branch and opens a pull request. They keep running with the laptop closed.
-- **Night shift:** a scheduled task at 00:00 Beirut (cron `0 22 * * *` UTC in winter; `0 21 * * *` after Lebanon moves to summer time at the end of March) takes up to two steps, in two different sections (`docs/sections.md`), each in its own thread, builds them, reviews them, gets CI green and reports. _(Two a night since 2026-12-24, Nadim; was one.)_ Deadline 06:30 Beirut so Nadim's morning usage stays free.
+- **Night shift:** a scheduled task at 00:00 Beirut (it follows summer time by itself) takes up to two steps, in two different sections (`docs/sections.md`), each in its own thread, builds them, reviews them, gets CI green and reports. _(Two a night since 2026-12-24, Nadim; was one.)_ Deadline 06:30 Beirut so Nadim's morning usage stays free.
 - **Usage:** the night uses 5-hour windows nobody touches, but the weekly limit is shared with all other Claude use. Check Project settings > Usage.
 - **One section, one open pull request** (`docs/sections.md`): local sessions (Nadim, Khaled) never build what a night PR is working on, and the night never takes a step claimed in an open PR or in `docs/STATUS.md`.
 - **Separate from the chat project:** the private planning/e-mail project (with real names) never writes to this repo; it reads it only (see "One source of truth" below). This project gets no uploaded files.
-- **What threads have:** the repo's `CLAUDE.md`, skills (`.claude/skills`) and agents (`.claude/agents`); plugins turned on at claude.ai/customize/plugins (security-guidance, context7). Not: `CLAUDE.local.md`, the repo's hooks and permission rules, `.mcp.json`, LSP plugins.
+- **What threads have:** the repo's `CLAUDE.md`, skills (`.claude/skills`) and agents (`.claude/agents`); plugins turned on at claude.ai/customize/plugins (security-guidance, context7, playwright). Not: `CLAUDE.local.md`, the repo's hooks and permission rules, `.mcp.json`, LSP plugins.
 
 ## One source of truth (Nadim, 2026-12-17)
 Three Claudes work on the project. **The repo (`main`) is the single source of truth**; nobody syncs them by hand.
@@ -27,7 +27,7 @@ Three Claudes work on the project. **The repo (`main`) is the single source of t
 - **The chat's copy doesn't update by itself:** after a merge that matters (and before asking the chat about recent news), press **Sync now** in the chat project's knowledge. The night shift needs nothing: it reads GitHub directly.
 
 ## Setup (Nadim, once)
-1. claude.ai/customize/plugins: turn on security-guidance and context7. Keep superpowers off (Nadim, 2026-12-24): it wants a design approved before building, and nobody is there at night to approve one.
+1. claude.ai/customize/plugins: turn on security-guidance, context7 and playwright (Nadim, 2026-12-26: the threads click through the app in a browser). Keep superpowers off (Nadim, 2026-12-24): it wants a design approved before building, and nobody is there at night to approve one.
 2. claude.ai/customize/connectors: turn off Gmail, Google Calendar, Google Drive and the other personal connectors. Keep Supabase.
 3. claude.ai/code > Projects > New project: name "CIO build", add the repo `cook-with-claude/cio_build`, Project coordinator on. Install the Claude GitHub App on this repo only if asked. Upload no files.
 4. Project settings > General: coordinator Sonnet 5.6; threads Opus 5.6, high effort. Keep "Continue threads automatically when usage limits reset" on.
@@ -62,12 +62,12 @@ Nadim is not a developer: explain in plain language. Finish with what was built,
 
 ## Message to create the scheduled task
 ```text
-Create a scheduled task for this project that runs every night at 00:00 Beirut time (cron 0 22 * * *, UTC) with the prompt below. If you can't create scheduled tasks from here, tell me exactly where to click.
+Create a scheduled task for this project that runs every night at 00:00, Beirut time (cron 0 0 * * *, time zone Asia/Beirut) with the prompt below. If you can't create scheduled tasks from here, tell me exactly where to click.
 ```
 
 ## Night shift prompt
 ```text
-Night shift for the CIO build. You are the coordinator: you hand out steps to threads, you don't build.
+Night shift for the CIO build. You plan the night: you choose the steps and write the report, you don't build. You can't start threads yourself; the project's coordinator (the project chat) does it for you.
 
 Goal: by the morning, up to two finished steps, in two different sections, each in a pull request Nadim can review, and one clear report.
 
@@ -77,7 +77,7 @@ Choosing the steps, from docs/sections.md, docs/STATUS.md on main and the open p
 - Leave a step for another night if it needs unmerged work, an answer or a look Nadim hasn't approved, a second open database pull request, or a fourth open feature pull request.
 - One step is fine. If nothing can start, post a short note saying what is waiting for whom, then stop.
 
-One thread per step. Give it its section, its step, and what the other thread is building; the project instructions say the rest. Don't call a step done before its CI is green. A thread still failing after 3 attempts stops and explains exactly what fails and why. A step at a Codex checkpoint ends with its branch name and the filled-in Codex prompt; the other thread goes on.
+One thread per step. Ask the project's coordinator, in one message, to start them. For each one, give its section, its step, and what the other thread is building; the project instructions say the rest. Never build a step yourself, even if the coordinator doesn't answer: in that case, say so in the report. The coordinator tells you when each thread has finished or stopped; write the morning report once all of them have. Don't call a step done before its CI is green. A thread still failing after 3 attempts stops and explains exactly what fails and why. A step at a Codex checkpoint ends with its branch name and the filled-in Codex prompt; the other thread goes on.
 
 Limits:
 - Never a third step. The two pull requests must not change the same files.
