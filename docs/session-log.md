@@ -4,6 +4,92 @@
 
 ---
 
+## 2026-12-25 · Session 45: PR #60 and PR #69 merged
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** unblock sections `[0]` and `[C]`.
+
+**Done**
+- **PR #60 merged** (what the students' screens read, and their timetable), Codex #4's findings handled. A follow-up `code-reviewer` on the fixes: nothing blocking; its two small points are in `docs/STATUS.md` and `docs/architecture.md` 8.4. Not sent to `cio-dev`.
+- **PR #69 merged** (Khaled: the student and counselor sides are split). Checked: tests, lint, build, CI, and each button of the opening screens pressed in the old and new app, both roles, phone and laptop: 148 comparisons, no difference.
+
+**Decisions** (also in `docs/decisions.md`)
+- The timetable tap ids join the list of stored data (`docs/rules.md`, rule 2).
+
+**Known issues / notes**
+- PR #69 was compared in Chrome only, in the light theme (Khaled compared the dark one too). `code-reviewer` had not answered yet when it was merged.
+
+---
+
+## 2026-12-25 · Session 44: the school's Supabase and Netlify accounts
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** answer IT's e-mail of 21 December, which gave access to the CPF owner account.
+
+**Done**
+- **Production Supabase project created** with the owner account: `cio-prod`, its own organization, Frankfurt, free plan. Empty.
+- **Netlify site created** with the owner account, free plan, no Git link, nothing published (checked: no deploy, the address answers 404).
+- **Two e-mails sent to IT:** the consent screen's name and logo, the project ID and redirect address, the permissions and the sender; then the Netlify address for the subdomain, and that the name and logo are provisional.
+- Files: docs only. The addresses are in `CLAUDE.local.md`.
+
+**Decisions** (also in `docs/decisions.md`)
+- The app's name and logo stay open until the CPF validates them; Nadim proposes « RDV-CIO ».
+
+**Known issues / notes**
+- The CPF Google Workspace blocks « Continue with Google » on Netlify: sign in there by e-mail and password.
+- Netlify's website no longer creates an empty site; its command-line tool does (`netlify sites:create`). On Nadim's PC that tool is signed in to his personal account.
+- IT was not told that a password reset on the owner account stops the app's e-mails.
+- `cio-dev` needs its own Google key: not asked yet.
+
+---
+
+## 2026-12-25 · Session 43: Khaled's review of PR #63 handled
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** answer Khaled's reviews of the night, and get PR #67 and PR #60 ready.
+
+**Done**
+- **PR #66 merged** (session 42's notes).
+- **PR #63:** the lock on merged migrations has one exception, a short list of wrong calendar files never sent anywhere (`TAKEN_OUT`). The runbook, the database rule and `AGENTS.md` say the same thing. The hook also recognises a path typed with other capitals on Windows. `docs/STATUS.md` brought up to date with `main`. `code-reviewer`: nothing blocking, its two "should fix" handled. Khaled is asked to review again, then merges.
+- **PR #67 reviewed** (`code-reviewer`): nothing blocking, the fix works in Chromium. Three similar bugs, already on `main`, are listed in `docs/STATUS.md`. Not tested: Safari, a real iPhone.
+- **PR #60:** Codex prompt given to Nadim; no review yet.
+
+**Decisions** (also in `docs/decisions.md`)
+- The exception above, and « Liste définitive » keeps a request declined at the cutoff after its slot is closed (PR #65).
+
+**Known issues / notes**
+- Khaled now has Codex: either of them can run a checkpoint.
+- **Open, before production exists:** a wrong calendar file can't be taken out once `cio-dev` has received it, even if production hasn't. What to do then isn't decided.
+- On Nadim's PC, `npm run build` fails today: Smart App Control blocks its program (rolldown). Lint and the tests run. CI builds. Not worked around.
+
+---
+
+## 2026-12-25 · Session 42: Khaled reviews the open pull requests
+
+**Who:** Khaled + Claude Code (local)
+
+**Goal:** review Nadim's open pull requests and merge what is ready (`docs/sections.md`, the reviewer merges).
+
+**Done**
+- **PR #65 merged** (`[0]` step 1): the shared helpers now live in `src/state/selectors.js`, read students from the app's state, and each booking keeps its own copy of its time. One visible change, ordered by the design (architecture 13.1): a request declined at the cutoff stays in « Liste définitive » if she then closes that slot.
+- **PR #64 merged:** `docs/architecture.md` is shorter and says what is built.
+- **PR #63 held:** its lock on merged migrations would also forbid taking out a wrong calendar file that was never sent, which `docs/runbook.md` asks for. Two options in the review.
+- **PR #60 read, not merged:** nothing found in its SQL, but Codex checkpoint #4 comes first.
+- How: the `code-reviewer` agent on #63, #64 and #65; for #65 also a click-through on a local run at 1280 px, and random actions replayed on the old and the new store (the visible change above is the only difference). `npm test` on #65: 471 pass, 1 skipped (the private Pronote PDF); lint 0 errors; build OK. The database tests ran in CI only (no Docker on Khaled's PC).
+
+**Decisions**
+- None.
+
+**Known issues / notes**
+- **For `[B]` step 2:** `BookingDetailsDialog.jsx` throws if a booking's slot is gone, and « Prochains rendez-vous » can now list one (not reachable in the demo). Fall back to `timeOf(booking)`, and handle the empty student of a meeting given in person at the same time.
+- **For the next edit of `docs/architecture.md`:** the four small follow-ups in PR #64's review, first the lost test on the longer-appointment « autre » (only spaces, a line break, an invisible character).
+- Khaled runs pull requests on his PC (`npm run dev`), since the Vercel previews ask for an access he doesn't have.
+
+---
+
 ## 2026-12-23 · Session 41: Codex checkpoint #4 on the closure line
 
 **Who:** Nadim + Claude Code (local), branch `claude/project-thread-4gupqt` (PR #57)

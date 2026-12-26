@@ -32,7 +32,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(368);
+select plan(378);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -1731,6 +1731,42 @@ select is(pg_temp.result('w5'), 'ok', 'race 50: then goes on, after the cutoff')
 select is((select t.r from extensions.dblink('w5', $q$ select to_char(closed_at at time zone 'Asia/Beirut', 'DD HH24:MI') from private.days_closed where day = '2027-05-28' $q$) as t(r text)),
   '26 13:35', 'race 50: the day is recorded as closed, so it can''t reopen and its list goes out');
 select pg_temp.exec('w5', 'rollback');
+
+-- --- 51. A student saves a timetable while the account changes, or twice at once ------------------------------------
+
+create function pg_temp.saves(value text) returns text language sql as $f$
+  select format('select public.save_my_timetable(%L, gen_random_uuid())', jsonb_build_object('Q1', w, 'Q2', w))
+    from (select jsonb_object_agg(d::text, jsonb_build_object('08:40', value::jsonb)) w from generate_series(1, 5) d) x
+$f$;
+select is(pg_temp.meet_up('s62', pg_temp.saves('true'), 's62b', pg_temp.saves('false')), 'ok, waits, ok',
+  'race 51: two taps at once: one after the other')
+  from (select pg_temp.open('s62b', '00000000-0000-4000-9000-000000000062', '2027-05-10 10:00')) x;
+select is((select t.r from extensions.dblink('setup', $q$ select count(*) || ' ' || min(weeks #>> '{Q1,1,08:40}') from public.timetables where student_id = '00000000-0000-4000-9000-000000000062' $q$) as t(r text)),
+  '1 false', 'race 51: one timetable, the last one sent');
+-- Saving and deleting at the same moment, on two devices: the last one counts,
+-- and a deletion never misses a save still under way (Codex #4 B2).
+create function pg_temp.timetable_62() returns text language sql as $f$
+  select t.r from extensions.dblink('setup', $q$ select coalesce(min(weeks #>> '{Q1,1,08:40}'), 'none') from public.timetables where student_id = '00000000-0000-4000-9000-000000000062' $q$) as t(r text)
+$f$;
+select is(pg_temp.meet_up('s62', 'select public.delete_my_timetable(gen_random_uuid())', 's62b', pg_temp.saves('true')), 'ok, waits, ok',
+  'race 51: deleting first: the save waits');
+select is(pg_temp.timetable_62(), 'true', 'race 51: then is kept');
+select pg_temp.exec('setup', $q$ delete from public.timetables where student_id = '00000000-0000-4000-9000-000000000062' $q$);
+select is(pg_temp.meet_up('s62', pg_temp.saves('true'), 's62b', 'select public.delete_my_timetable(gen_random_uuid())'), 'ok, waits, ok',
+  'race 51: a very first save, not finished: deleting waits for it');
+select is(pg_temp.timetable_62(), 'none', 'race 51: and deletes it');
+-- The same tap twice at once (the first reply is slow).
+select is(pg_temp.meet_up('s62', replace(pg_temp.saves('true'), 'gen_random_uuid()', $$'c5000000-0000-4000-8000-000000000001'$$),
+    's62b', replace(pg_temp.saves('true'), 'gen_random_uuid()', $$'c5000000-0000-4000-8000-000000000001'$$)), 'ok, waits, ok',
+  'race 51: the same tap sent twice at once: the second waits, and is a success');
+select pg_temp.exec('h1', 'begin');
+select pg_temp.exec('h1', $q$ delete from public.profiles where id = '00000000-0000-4000-9000-000000000063' $q$);
+select pg_temp.send('s63', pg_temp.saves('true'));
+select ok(pg_temp.is_waiting('s63', 'h1'), 'race 51: the account is being removed: saving a timetable waits');
+select pg_temp.exec('h1', 'commit');
+select is(pg_temp.result('s63'), 'no_profile', 'race 51: then a plain refusal, not a database error that names the account');
+select is(pg_temp.meet_up('h1', $q$ delete from public.profiles where id = '00000000-0000-4000-9000-000000000062' $q$, 's62', 'select public.delete_my_timetable(gen_random_uuid())'),
+  'ok, waits, ok', 'race 51: deleting one''s timetable while the account is being removed: nothing left to delete, no error');
 
 -- --- Clean up -------------------------------------------------------------------------------------
 

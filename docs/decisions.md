@@ -2,6 +2,23 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-25: the server remembers each timetable tap
+- **Each tap on « Enregistrer » or « Supprimer » (the student's timetable) leaves a random id, which button, and when** (Nadim, on PR #60; found by Codex, B2), so a tap sent again never undoes a newer one. Added to the list of stored data (`docs/rules.md`, rule 2), with its limits.
+
+## 2026-12-25: the app's name and logo are provisional
+- **The CPF has not validated a name or a logo; both can change to suit the school** (Nadim, told to IT). He proposes **« RDV-CIO »** in place of « Rendez-vous d'orientation ». The app's screens keep the current name until the CPF answers.
+- **The production Supabase project and the Netlify site are created now, on the free plans, with the CPF owner account** (Nadim), without waiting for the school's answer on Supabase Pro.
+
+## 2026-12-25: one exception to the lock on merged migrations
+- **A calendar file with a wrong day, already on `main` but never sent to any project, may be deleted,** on Nadim's word only (Nadim; found by Khaled's review of PR #63). Its name goes on a short list in `scripts/merged-migrations.mjs`, in the same pull request. Everything else stays locked.
+- **« Liste définitive » keeps a request declined at the cutoff, even if the counselor then closes that slot** (Nadim, on PR #65): she still sees that the student had asked.
+
+## 2026-12-24: goals and limits rather than steps
+After reading Anthropic's guides for Claude Opus 5.6 (Nadim):
+- **Instructions for Claude give the goal, the limits and the proof expected,** and list steps only where the order matters. The night shift's texts are rewritten that way (`docs/cloud-project.md`).
+- **The superpowers plugin is off for this project,** on Nadim's PC and in the cloud (there, Nadim turns it off himself: `docs/STATUS.md`). It forbids building before a design is approved; here, Claude writes the plan in the pull request, then goes.
+- **A migration already on `main` is locked by a program,** no longer only by a written rule (`scripts/merged-migrations.mjs`, before Claude's edits and in CI).
+
 ## 2026-12-24: shorter instructions for Claude
 - **`CLAUDE.md` and the routines keep only what protects something or can't be found in the repo** (Nadim). Numbers and lists live in `docs/rules.md` only: copies had gone stale.
 
