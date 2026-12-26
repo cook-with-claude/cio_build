@@ -2,6 +2,11 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-26: two night shifts, and Codex on GitHub
+- **Khaled gets his own night shift, at 05:00 Beirut,** for the counselor screens: one step a night, coordinator and threads on Opus 5.6, threads at high effort (Nadim). Nadim's stays at 00:00, with the two other sections.
+- **Codex reviews on GitHub, with Khaled's subscription, once a test has worked** (`docs/codex-review.md`). One review; a second only for important or uncertain corrections. Claude makes the corrections, not Codex. Best model at extra-high effort if it can be chosen.
+- **Once that works, simple night work merges by itself; the rest waits for a yes from the phone** (list in `docs/codex-review.md`). Each says yes for his own night shift. Replaces, for night work, « the reviewer merges » (2026-12-24).
+
 ## 2026-12-26: the look of sign-in, and answers for the next steps
 **The look** (`docs/mockups/connexion.html`, approved by Nadim):
 - **The signed-out screens are one large white panel over a photo of the school,** on phone and laptop, in the spirit of the school's Moodle. Replaces the small card of the first mockup.

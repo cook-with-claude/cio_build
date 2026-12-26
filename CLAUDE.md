@@ -4,7 +4,7 @@ A web app that lets students at Collège Protestant Français (CPF, Beirut) book
 
 We are building the real V1; the pilot with the counselor is in January 2027. The demo is frozen at the git tag `demo-final` (https://cio-cpf.vercel.app) and is the reference for how the app looks and behaves.
 
-**Start with `docs/STATUS.md`** (where we are, what's next, what blocks). **Before building, read `docs/sections.md`** (who builds what, the six rules) **and `docs/rules.md`** (the hard rules in full).
+**Start with `docs/STATUS.md`** (where we are, what's next, what blocks; if you work with Khaled, « Khaled: start here » comes first). **Before building, read `docs/sections.md`** (who builds what, the six rules) **and `docs/rules.md`** (the hard rules in full).
 
 ## What must never break
 The exact numbers and lists are in `docs/rules.md` only, so they can't drift. Never bend these without Nadim.

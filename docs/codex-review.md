@@ -19,7 +19,26 @@ Claude Code stops at each one, says "Codex checkpoint", and waits. **Only that s
 - Install Supabase's two official skills for Codex, at user level (nothing is added to the repo): `npx skills add supabase/agent-skills -g -a codex -s '*' -y`. They land in `~/.agents/skills`. Nadim installed them on 2026-12-20; Khaled, run it once.
 - **Run Codex in Local mode, on the project folder** (the Codex app's « Local », or `codex` in a terminal opened in the folder), not Cloud mode. Cloud mode needs a GitHub sign-in; Local mode reads the code already on the PC, so it works with any Codex account. If Codex still asks to sign in to GitHub, say no. _(Nadim, 2026-12-21)_
 - For a checkpoint, choose the strongest model and the highest reasoning level Codex offers, and paste the full prompt below (not just `/review`).
-- Not used on purpose: Codex's automatic review of every pull request (it uses the ChatGPT plan's limits on night-shift and Dependabot PRs), OpenAI's Codex plugin inside Claude Code (Claude would then choose what Codex looks at), and database or mail connectors (a reviewer only needs the code).
+- Not used on purpose: Codex's **automatic** review of every pull request (it uses the ChatGPT plan's limits on night-shift and Dependabot PRs; we ask for one when needed, see below), OpenAI's Codex plugin inside Claude Code (it needs a computer signed in to Codex, and the night shifts run in the cloud), and database or mail connectors (a reviewer only needs the code).
+
+## Codex on GitHub (trial, **NOT TESTED YET**, Nadim, 2026-12-26)
+Codex reviews a pull request on GitHub, with Khaled's ChatGPT subscription. **Until the mark above is removed, checkpoints work as described under « How ».** Setup and test: `docs/khaled-night-shift.md`, parts 2 and 3.
+- **When:** at a checkpoint only, once CI is green and the reviewer agents have nothing blocking. One comment on the pull request: `@codex review for <what matters in this one>`.
+- **One review.** Claude checks each finding in the code or with a test, corrects the real ones, says why it leaves the others, and saves the review and its answers in `docs/reviews/`. Codex never changes the code: the one that writes isn't the one that checks.
+- **A second, only on the corrections,** if a blocking finding made Claude rewrite an important part, if a correction touches the database rules, sign-in or students' data, or if Claude isn't sure of it. Never a third: ask Nadim or Khaled.
+- **No answer, or no usage left:** say so in the morning brief and wait. Never count it as a review.
+- **Still by hand, in full,** with the best model at extra-high effort: sign-in (checkpoint 3), before the pilot (7) and before the launch (8). GitHub reviews only report the most serious problems.
+
+### Merging night work
+**Also waits for the test.** Until then, nothing merges without « merge PR <number> » from Nadim or Khaled, for that pull request.
+
+| Merges by itself | Needs a yes, from the phone |
+|---|---|
+| Tests, small fixes, internal code | Database, sign-in, students' data, e-mails and timed jobs |
+| | Booking and time rules, `docs/rules.md`, GitHub workflows, a new library |
+| | Anything visible on screen, or any open question |
+
+In both cases: CI green on the latest commit, up to date with `main`, no checkpoint pending, no clash with another open pull request. In doubt, ask. Nadim says yes for his night shift's pull requests, Khaled for his.
 
 ## How
 1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name. On the reviewer's PC, Claude Code (or the reviewer) downloads the latest code (`git fetch`), checks out the branch (`git switch <branch>`) and checks that its last commit is the pull request's latest one, so Codex never reviews an old copy.

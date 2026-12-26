@@ -2,6 +2,8 @@
 
 _Decided by Nadim on 2026-12-17. A claude.ai Project ("CIO build", coordinator + cloud threads) builds V1 at night. This file holds the exact texts pasted into it, so they stay versioned. If you change them in claude.ai, change them here too._
 
+**Khaled has his own night shift** (Nadim, 2026-12-26): 05:00 Beirut, one step of section `[B]` a night, in his own Claude project. His texts: `docs/khaled-night-shift.md`. The texts below are Nadim's.
+
 ## How it works
 - **The coordinator** is the main conversation of the project. **Threads** are Claude Code cloud sessions it starts; each works on its own branch and opens a pull request. They keep running with the laptop closed.
 - **Night shift:** a scheduled task at 00:00 Beirut (cron `0 22 * * *` UTC in winter; `0 21 * * *` after Lebanon moves to summer time at the end of March) takes up to two steps, in two different sections (`docs/sections.md`), each in its own thread, builds them, reviews them, gets CI green and reports. _(Two a night since 2026-12-24, Nadim; was one.)_ Deadline 06:30 Beirut so Nadim's morning usage stays free.

@@ -8,7 +8,7 @@ _Decided by Nadim on 2026-12-24 (`docs/decisions.md`). Until M1 every step was b
 |---|---|---|---|---|
 | `[0]` | **Foundation**: the shared part of the screens | start of M2 | night shift | now for steps 1 and 2; step 3 needs PR #60 merged |
 | `[A]` | **Student screens** | M2 | Nadim (day), night shift | `[0]` finished |
-| `[B]` | **Counselor screens** | M3 | Khaled (to confirm with him) | `[0]` finished |
+| `[B]` | **Counselor screens** | M3 | Khaled (day), his night shift at 05:00 | `[0]` finished |
 | `[C]` | **Jobs and e-mails** (database and server) | M4 | night shift | PR #60 merged |
 
 After the pilot sections: hardening (M5) needs the finished app, so it comes last. Google Calendar (M4b) comes after the pilot and touches the booking functions, so it is not a parallel section today.
