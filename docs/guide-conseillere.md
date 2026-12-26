@@ -35,7 +35,7 @@ Les élèves choisissent en ligne un horaire que vous avez ouvert, sans interrom
 |---|---|
 | **« Liste définitive »** : les rendez-vous d'une journée | À **13h40, deux jours avant**, même s'il n'y a aucun rendez-vous |
 | **Annulation tardive**, avec le motif | Tout de suite |
-| **Demandes en attente** | Un e-mail par jour au maximum, seulement s'il y en a |
+| **Demandes en attente** | À 8h00, seulement s'il y en a |
 
 Ces e-mails arrivent à **[adresse à compléter]**. La liste et les annulations tardives sont aussi sur votre page.
 
@@ -63,7 +63,7 @@ Sans réponse de votre part, le rendez-vous est accepté pour 25 minutes.
 
 - **Ils voient :** les horaires qu'ils peuvent réserver, et leur propre rendez-vous.
 - **Ils ne voient jamais :** vos activités, votre temps protégé, ni qui d'autre a réservé.
-- Vous seule voyez le nom, la classe et le sujet. Le site ne garde aucune note d'entretien.
+- Le nom, la classe et le sujet s'affichent sur votre page, jamais chez les autres élèves. Le site ne garde aucune note d'entretien.
 
 ## Si quelque chose ne marche pas
 
@@ -99,7 +99,8 @@ _Fin du guide._
 | Annuler un rendez-vous donné de vive voix | Le bouton « Annuler et prévenir l'élève » serait faux, puisqu'aucun e-mail ne part. Libellé à décider | `architecture.md` 8 et 10, `BookingDetailsDialog.jsx` |
 | Tous les e-mails, à elle et aux élèves | Pas construits (M4) ; Nadim voit d'abord les textes | `architecture.md` 10, `sections.md` ([C]) |
 | « Liste définitive » à 13h40, même vide | Envoi à construire ; texte de la liste vide à montrer à Nadim | `rules.md:21`, `v1-scope.md:72`, `architecture.md` 9 |
-| « Un e-mail par jour au maximum » pour les demandes | Décidé ; l'heure et le texte se décident à M4 | `decisions.md:141` |
+| « À 8h00 » pour les demandes | Décidé : à 8h00, seulement s'il y en a (Nadim, 26/12/2026). À construire (M4) | `decisions.md` (2026-12-26) |
+| « jamais chez les autres élèves » | Vrai. Mais ses e-mails portent aussi des noms : qui d'autre ouvre cette boîte ? À demander à l'informatique | `STATUS.md`, « Waiting on the school » |
 | Demande sans réponse **acceptée** | Clôture automatique à construire (M4). La démo **refuse** encore ces demandes, et son mode validation est éteint au départ | `v1-scope.md:65`, `src/state/useDemoStore.js`, `src/data/mockData.js:47` |
 | « Vous pouvez encore dire non ensuite » | Avec « Annuler », pas « Refuser » (refusé après l'heure limite), et tant que le rendez-vous n'a pas commencé | `v1-scope.md:65`, `architecture.md` 8 |
 | Tout « Le rendez-vous plus long » | Réponses prêtes côté serveur ; aucun écran. Textes exacts et aspect à montrer à Nadim | `v1-scope.md:96-106`, `architecture.md` 8 |

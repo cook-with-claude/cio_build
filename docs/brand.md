@@ -1,6 +1,6 @@
 # Brand: Rendez-vous d’orientation (CPF)
 
-_Last updated: 2026-12-25. Text copy of the project's brand guidelines (13-brand-guidelines in the Claude project; visual reference: the design system « Rendez-vous d’orientation — CPF »). **The app's code (`src/index.css`) is the source of truth for colours and fonts:** if you change a token there, tell Nadim so the guidelines and the design system get updated too._
+_Last updated: 2026-12-02. Text copy of the project's brand guidelines (13-brand-guidelines in the Claude project; visual reference: the design system « Rendez-vous d’orientation — CPF »). **The app's code (`src/index.css`) is the source of truth for colours and fonts:** if you change a token there, tell Nadim so the guidelines and the design system get updated too._
 
 ## When to use this file
 - **App UI:** rule 8 still wins: match `demo-final` exactly. This file explains the system behind it; never add a colour or font that isn't in `src/index.css` without Nadim's OK.

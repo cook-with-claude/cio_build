@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Maquette · Ajouter un rendez-vous</title>
 <link rel="icon" href="data:,">
-<!-- Mockup only: fake data, no server, no external request. See README.md. -->
+<!-- Mockup only: fake data, no server, no external request. -->
 <style>
 /* Colours, sizes and motion copied from src/index.css and src/components/ui. */
 :root{
@@ -16,7 +16,7 @@
   --secondary:oklch(.955 .02 240);--secondary-foreground:oklch(.36 .1 250);
   --muted:oklch(.965 .006 240);--muted-foreground:oklch(.47 .025 250);--accent:oklch(.95 .025 240);--accent-foreground:oklch(.36 .1 250);
   --destructive:oklch(.577 .245 27.325);
-  /* The app's red on its pale red button is under 4.5:1: slightly darker text here (see README). */
+  /* The app's red on its pale red button is under 4.5:1: slightly darker text here. */
   --destructive-text:color-mix(in oklch,var(--destructive),black 16%);
   --border:oklch(.915 .01 240);--input:oklch(.915 .01 240);--ring:var(--cpf-blue);
   --today:var(--cpf-orange);--today-foreground:var(--cpf-orange-text);--success:var(--cpf-green);--success-foreground:var(--cpf-green-text);--highlight:var(--cpf-yellow);
@@ -495,7 +495,9 @@ const nameError = (v) => ([...v.trim()].length > 40 ? '40 caractères maximum.' 
 const free = (d) => TIMES.filter((t) => !started(d, t) && !cell(d, t).b)
 
 // A: day and time come from the cell she clicked. B: she picks them here.
-function openAdd(d, t, error) {
+// `retry`: the connection was lost. The same meeting is sent again, so nothing can
+// be changed: with another name or time, the server would refuse it or add a second one.
+function openAdd(d, t, error, retry) {
   const pick = place === 'B'
   // A name typed then given up must not end up on another student's meeting.
   if (!error && !keep) draft = { name: '', topic: '' }
@@ -511,7 +513,7 @@ function openAdd(d, t, error) {
       <div class="field"><label for="name">Nom de l’élève <i>(facultatif)</i></label><input class="inp" id="name" maxlength="40" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="nh nc ne"><p class="help xs"><span id="nh">Le nom suffit : n’écrivez rien de personnel.</span><span id="nc" class="num" style="white-space:nowrap"></span></p><p class="err" id="ne" role="alert" hidden></p></div>
       <div class="field"><span class="lab" id="sl">Sujet <i>(facultatif)</i></span>${pickBtn('ptopic', 'Sujet', 'Aucun', 'sl')}</div>
       <p class="note">${icon('info')}<span>Les élèves ne pourront plus réserver cette heure. Aucun e-mail n’est envoyé.</span></p>`,
-    foot: `<button type="button" class="btn outline" data-close>Retour</button><button class="btn primary" id="go">Ajouter</button>`,
+    foot: `<button type="button" class="btn outline" data-close>Retour</button><button class="btn primary" id="go">${retry ? 'Réessayer' : 'Ajouter'}</button>`,
   })
   const name = $('#name'), go = $('#go')
   const count = () => { draft.name = name.value; $('#nc').textContent = `${[...name.value].length}/40 caractères` }
@@ -523,6 +525,7 @@ function openAdd(d, t, error) {
     picker($('#pday'), DAYS.filter((x) => x >= TODAY).map((x) => [x, cap(dayName(x))]), d, (v) => { d = v; t = free(d)[0]; time.set(hours(), t); go.disabled = false })
     go.disabled = !t
   }
+  if (retry) { $$('.inp', $('#dlg')).forEach((x) => (x.disabled = true)); go.focus() }
   $('#dlg form').onsubmit = (e) => { e.preventDefault()
     // Enter pressed twice on a time of the grid must not add an empty meeting.
     if (busy || go.disabled || performance.now() - openedAt < 600) return
@@ -544,7 +547,7 @@ async function send(d, t, btn) {
   }
   if (scenario === 'time') return refused(d, 'Cette heure est déjà passée. Rien n’a été ajouté.', true)
   if (scenario === 'day') return refused(d, 'Cette journée est passée. Rien n’a été ajouté.', true)
-  if (scenario === 'net') { scenario = 'ok'; $('#scenario').value = 'ok'; return openAdd(d, t, 'Connexion interrompue : le rendez-vous n’a peut-être pas été enregistré. Vous pouvez réessayer sans risque, il ne sera pas ajouté deux fois.') }
+  if (scenario === 'net') { scenario = 'ok'; $('#scenario').value = 'ok'; return openAdd(d, t, 'Connexion interrompue : le rendez-vous n’a peut-être pas été enregistré. Vous pouvez réessayer sans risque, il ne sera pas ajouté deux fois.', true) }
   const b = inPerson(draft.name.trim(), draft.topic || undefined)
   if (c.kind !== 'open') c.before = c.kind
   c.kind = 'open'; c.b = b

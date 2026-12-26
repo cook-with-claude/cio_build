@@ -262,15 +262,24 @@ Go down the table and stop at the first line that fits.
 
 | Look at | If you see | It is | Go to |
 |---|---|---|---|
+| The app, or what someone tells you | **Someone sees another person's name or appointment** | A privacy leak | **« Cut all access », just below, now** |
 | Supabase › the project's home page | « Paused », or a **Resume project** button | The database is asleep: nothing works | Step 4, « Paused database » |
 | [status.supabase.com](https://status.supabase.com) | An incident in progress | Supabase itself is down: nothing to repair, only wait | Step 3 |
 | The site's address, on your phone, **without** the school's Wi-Fi **(from M5)** | « Site not available » | Netlify's monthly credits are used up. It lasts until next month, unless the school decides otherwise | Step 3, then tell Nadim |
 | The same | A blank page or an error | The website. [netlifystatus.com](https://www.netlifystatus.com) says if it's Netlify. If not, it may be our last version | Step 2, then step 4, « Bad new version » |
 | The sign-in button **(from M2)** | Nobody can sign in | Sign-in | Step 4, « Sign-in » |
 | The alarm, or a student who booked and got no e-mail **(from M4)** | The app works, e-mails don't leave | The e-mails, or the timed job that sends them | Step 4, « E-mails » |
-| The app | Wrong times, wrong names, double bookings | A bug | **Step 2 now**, then step 4, « Bad new version » |
+| The app | Wrong times, double bookings | A bug | **Step 2 now**, then step 4, « Bad new version » |
 
 **Only one person has the problem?** It isn't an outage. If they opened the link inside Instagram or another app: open it in Safari or Chrome. Otherwise: « Corrections », in the sign-in section above.
+
+**Cut all access (a privacy leak only).** Pausing bookings is not enough: everyone can still read. This stops the whole app, for everyone.
+
+1. Supabase › **the right project** (check its name at the top) › **Settings** › **General** › **Pause project** › confirm. The data is kept. Success: the project says it is paused, and the app shows nothing more after a reload. A page already open keeps what it shows until then.
+2. Tell Nadim at once: he decides with the school who must be told. Write down when it started and who saw what, **outside this repo**.
+3. Step 3, message B. Don't resume the project before the bug is found, corrected and checked: resuming opens the app again.
+
+> **To test on `cio-dev` before the pilot:** that a pause really closes the app, and how long it takes. This button exists only on the free plan ([Supabase's page](https://supabase.com/docs/guides/platform/free-project-pausing)). If the school moves to a paid plan, another way must be written here first.
 
 ### 2. Pause new bookings (the maintenance switch)
 
@@ -305,11 +314,21 @@ Use it when the app answers but can't be trusted. **If the database is paused or
 
 ### 3. Tell the counselor (one message, nothing for her to do)
 
-One e-mail, from Nadim or Khaled. **Never a student's name in it.** Copy:
+One e-mail, from Nadim or Khaled. **Never a student's name in it.**
+
+**Message A: the app is stopped, but the appointments are right.** Copy:
 
 > Bonjour,
 >
 > L'application de rendez-vous est momentanément en pause. Vous n'avez rien à faire : les rendez-vous déjà pris restent valables, et les élèves peuvent passer à votre bureau comme avant. Nous vous écrirons dès qu'elle fonctionne de nouveau.
+>
+> Bien cordialement,
+
+**Message B: the appointments may be wrong** (wrong times, double bookings, a privacy leak), or you aren't sure. Message A would promise something false. Copy:
+
+> Bonjour,
+>
+> L'application de rendez-vous est momentanément en pause, car nous vérifions une erreur. Certains rendez-vous affichés peuvent être inexacts : merci de ne pas vous y fier pour le moment. Les élèves peuvent passer à votre bureau comme avant. Nous vous écrirons dès que tout est vérifié.
 >
 > Bien cordialement,
 
@@ -324,7 +343,7 @@ One e-mail, from Nadim or Khaled. **Never a student's name in it.** Copy:
 1. Supabase › the project › **Resume project** › confirm. Wait until the home page no longer says it is paused.
 2. Check the database's own locks: sign-in section above, step 3, point 5 (resuming can install a small Postgres update). Success: 9 lines, all `true`.
 3. On `cio-dev`: GitHub › **Actions** › **Keep cio-dev awake** › **Run workflow**. Success: green. This robot is what should have kept it awake: if it is red, its message says why.
-4. **(From M4)** The timed job catches up by itself: lists and e-mails for the days to come leave, those of past days don't. Nothing to run by hand.
+4. **(From M4)** The timed job catches up by itself **if it is switched on** (« E-mails » below, point 1): lists and e-mails for the days to come leave, those of past days don't.
 
 **Sign-in (from M2).** Nobody can sign in:
 
@@ -340,9 +359,10 @@ One e-mail, from Nadim or Khaled. **Never a student's name in it.** Copy:
 
 **E-mails (from M4).** The app tries each e-mail 5 times, then marks it `failed` and the alarm rings. Bookings aren't affected.
 
-1. **Find the cause first.** The most likely: the password of the mailbox that sends them was changed, which cuts the app's access. The mailbox has to be connected again.
-2. Then each failed e-mail is sent again, or dropped if it's too late to be useful. **The alarm rings until none is left.** _The exact lines will be written here at M4, with the table they use. Don't invent one._
-3. The counselor's list didn't leave? It's also in the app, on her screen.
+1. **Is the timed job switched on?** It starts switched off (Nadim, 2026-12-26), and then nothing leaves: no list, no request accepted at the deadline is written down. In production, off is a fault. _The lines to look and to switch it on will be written here at M4, with the switch._
+2. **Then find the cause.** The most likely: the password of the mailbox that sends them was changed, which cuts the app's access. The mailbox has to be connected again.
+3. Then each failed e-mail is sent again, or dropped if it's too late to be useful. **The alarm rings until none is left.** _The exact lines will be written here at M4, with the table they use. Don't invent one._
+4. The counselor's list didn't leave? It's also in the app, on her screen.
 
 **Bad new version (from M5).** Keep bookings paused (step 2). How to go back to the version before isn't decided yet: it is a proposal, « R3 », in [pull request #48](https://github.com/cook-with-claude/cio_build/pull/48). **Never correct the database by hand:** a correction is a new migration.
 

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Maquette · Annuler les rendez-vous de la journée</title>
 <link rel="icon" href="data:,">
-<!-- Mockup only: fake data, no server, no external request. See README.md. -->
+<!-- Mockup only: fake data, no server, no external request. -->
 <style>
 /* Colours, sizes and motion copied from src/index.css and src/components/ui. */
 :root{
@@ -16,7 +16,7 @@
   --secondary:oklch(.955 .02 240);--secondary-foreground:oklch(.36 .1 250);
   --muted:oklch(.965 .006 240);--muted-foreground:oklch(.47 .025 250);--accent:oklch(.95 .025 240);--accent-foreground:oklch(.36 .1 250);
   --destructive:oklch(.577 .245 27.325);
-  /* The app's red on its pale red button is under 4.5:1: slightly darker text here (see README). */
+  /* The app's red on its pale red button is under 4.5:1: slightly darker text here. */
   --destructive-text:color-mix(in oklch,var(--destructive),black 16%);
   --border:oklch(.915 .01 240);--input:oklch(.915 .01 240);--ring:var(--cpf-blue);
   --today:var(--cpf-orange);--today-foreground:var(--cpf-orange-text);--success:var(--cpf-green);--success-foreground:var(--cpf-green-text);--highlight:var(--cpf-yellow);
@@ -475,7 +475,7 @@ const startData = () => ({
 })
 const cancelLink = (d, label) => (cancellable(d).length ? link(`data-cancel="${d}" data-k="cancel${d}"`, 'calX', label, d) : '')
 const dayLinks = (d) => { const n = cancellable(d).length; return openLink(d) + (place === 'A' ? cancelLink(d, n > 1 ? `Annuler les rendez-vous (${n})` : 'Annuler le rendez-vous') : '') }
-const upcomingExtra = (d) => (place === 'B' ? cancelLink(d, 'Annuler la journée') : '')
+const upcomingExtra = (d) => (place === 'B' ? cancelLink(d, 'Annuler les rendez-vous de la journée') : '')
 const cellOff = (d) => d < TODAY
 const cellHint = (c) => (c.kind === tool ? 'Cliquer pour fermer.' : tool === 'open' ? 'Cliquer pour ouvrir aux élèves.' : 'Cliquer pour marquer en temps protégé.')
 function onCell(d, t) { const c = cell(d, t); c.kind = c.kind === tool ? 'closed' : tool; render(`${d}|${t}`) }

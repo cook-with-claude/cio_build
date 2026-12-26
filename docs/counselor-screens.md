@@ -12,7 +12,7 @@ _Written 2026-12-25 from the code on `main`. For whoever builds `docs/sections.m
 
 These are not `[B]`'s own files, so they come first, in their own pull requests.
 
-**A. One small database addition [PROPOSAL].** Two things she needs come from no function (gaps 1 and 2, section 7): the recorded closed days, and the server's clock. One read could give both: `counselor_days(p_from)` → `{ now, closed: [{ day, closed_at, list_due_at }] }`. It is a new read for her, so a Codex checkpoint (who can read what), and it takes the single database place (`docs/sections.md`, rule 2). Step 1 can start without it; step 3 can't finish without it.
+**A. One small database addition: Claude builds it** (Nadim, 2026-12-26). Three things she needs come from no function (gaps 1 to 3, section 7): the recorded closed days, the server's clock, and the online appointments a closure cancelled, which her e-mail lists and her screen must too. For the first two, one read: `counselor_days(p_from)` → `{ now, closed: [{ day, closed_at, list_due_at }] }`. For the third, `counselor_bookings` or this read must send them: decided in that pull request, and her other screens must not start showing them by accident. It is a new read for her, so a Codex checkpoint (who can read what), and it takes the single database place (`docs/sections.md`, rule 2). Step 1 can start without it; step 3 can't finish without it.
 
 **B. `list_days_off(p_from, p_to)`: done.** Holidays and closures, by name. On `main` since PR #60 (2026-12-25), but not on `cio-dev` yet: it is sent there when Nadim asks.
 
@@ -35,7 +35,7 @@ These are not `[B]`'s own files, so they come first, in their own pull requests.
 2. Disable the button until the answer comes. Nothing shows as done before the server says yes (ARCH:815).
 3. **Yes:** reload slots and bookings, then the toast.
 4. **An error code:** show its sentence (section 6), reload, never send again by itself (ARCH:440).
-5. **No answer (network):** for a click on the grid, a day, or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:436). For an answer, a cancellation, a copy, its undo or a meeting in person: send the same call again.
+5. **No answer (network):** for a time of the grid, « Ouvrir / Fermer toute la journée », or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:436). For an answer, a cancellation, **« Annuler les rendez-vous de la journée »**, a copy, its undo or a meeting in person: always send the same call again, same id. The whole day is then cancelled, an appointment made in between included (Nadim, 2026-12-26).
 
 Send **every** parameter, `null` when empty: only `update_settings` and the two reads have default values.
 
@@ -57,7 +57,7 @@ Send **every** parameter, `null` when empty: only `update_settings` and the two 
 
 **Tests, every step:** unit tests of the conversion on real server answers (exact fields: `42_counselor.test.sql`), with fake names only (« Élève Test 1 »); `docs/definition-of-done.md`; compare with `demo-final` at 375, 390 and 1280 px, light and dark. Nobody can sign in on `cio-dev` yet (`docs/STATUS.md`), so trying it for real waits for the Google key.
 
-**PR #67** (open) stops the second click of a double-click for half a second (`doubleClick.js`). Keep it, and still disable buttons. Three double-clicks remain (`docs/STATUS.md`): a request in the calendar (its second click can land on « Accepter »), « Fermer toute la journée » (the link becomes « Ouvrir »), and Enter twice on « Annuler ».
+**PR #67** (merged on 2026-12-26) stops the second click of a double-click for half a second (`doubleClick.js`). Keep it, and still disable buttons. Three double-clicks remain (`docs/STATUS.md`): a request in the calendar (its second click can land on « Accepter »), « Fermer toute la journée » (the link becomes « Ouvrir »), and Enter twice on « Annuler ».
 
 ## 2. Step 1: her grid
 
@@ -159,7 +159,7 @@ Both are new on screen: **Nadim approves the look before anything is built** (`v
 - Any time without an appointment, closed, open or protected, from now on; no student rule applies (ARCH:465-466).
 - Name: 40 characters at most, live counter, checked with `trimText` and `isCleanText(text, 40)` (`src/lib/text.js`). Empty is fine: « Rendez-vous en personne ».
 - Topic: the whole list of `topics.js` without « Autre ».
-- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:528). So keep the form as sent until the answer.
+- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:528). So keep the form as sent until the answer. **After a lost connection the fields stay locked and « Réessayer » sends the same id** (`docs/mockups/ajouter-rendez-vous.html`): a new id would say « vient d’être réservé » about her own meeting, or add a second one. If she gives up instead, reload the grid: the meeting may be there.
 - [PROPOSAL] A third choice next to « Ouvrir aux élèves » and « Temps protégé »: she picks it, clicks a time, and a small window opens. Few clicks, and the time is never typed.
 
 **« Annuler les rendez-vous de la journée »**
@@ -168,7 +168,7 @@ Both are new on screen: **Nadim approves the look before anything is built** (`v
 - Nothing can undo it: always a confirmation, and its last button must not sit where the first one was (double-click).
 - **Never with real students before the e-mails exist (M4):** they would come for nothing (ARCH:534).
 
-**Test:** a meeting on a closed, open and protected time; on the second half of a 50-minute appointment; on a time a student books at that moment; at a time gone by today; 40 and 41 characters; the same click sent twice; a day cancelled at 8:55 while an 8:40 session goes on; the same day cancelled twice, with a new booking in between.
+**Test:** a meeting on a closed, open and protected time; on the second half of a 50-minute appointment; on a time a student books at that moment; at a time gone by today; 40 and 41 characters; the same click sent twice; a day cancelled at 8:55 while an 8:40 session goes on; the same click sent twice, with a new booking in between (the new one is cancelled too, if the first try was lost; if it had worked, the second does nothing).
 
 **Codex:** no, if nothing changes on the server.
 
@@ -257,17 +257,17 @@ None of these is in `messages.js`; three reuse words from elsewhere (noted). All
 
 ## 7. What is missing or contradictory
 
-Checked in the SQL and the screens on 2026-12-25. **1 and 2 must be built. 3 to 6 need a decision. 7 to 10 are for the builder to know.**
+Checked in the SQL and the screens on 2026-12-25. **1 to 3 are Claude's pull request (section 0, A). 4 and 5 need a decision; 6 is decided. 7 to 10 are for the builder to know.**
 
 **Missing on the server**
-1. **The closed days.** `private.days_closed` (`20261220000000_main_tables.sql:602`) is read by no public function. After she moves the hour, her locks, the closing time in her tooltips and the time of her list can be wrong. ARCH:532 knows it; nobody has the task. → section 0, A.
+1. **The closed days.** `private.days_closed` (`20261220000000_main_tables.sql:602`) is read by no public function. After she moves the hour, her locks, the closing time in her tooltips and the time of her list can be wrong. → section 0, A.
 2. **The server's clock, for her.** ARCH:792 corrects the phone's clock with the server's. Only `list_bookable_slots` sends it (8.4), and only students may call it. → same function.
-3. **The list on screen can't show what the school cancelled.** ARCH:604 wants her list to show appointments cancelled by a closure. `counselor_bookings` sends only the meetings in person among them (SQL-3:541-542), not the online ones. The e-mail (M4) will be able to, the screen won't. Also missing on screen: a request accepted at the cutoff that she then cancels, though Nadim wanted requests kept on the list (`docs/decisions.md`, 2026-12-25; that decision still speaks of the old « declined »). → Question for Nadim: must the screen match the e-mail?
+3. **The list on screen can't show what the school cancelled.** ARCH:604 wants her list to show appointments cancelled by a closure. `counselor_bookings` sends only the meetings in person among them (SQL-3:541-542), not the online ones. The e-mail (M4) will be able to, the screen won't. **Answered (Nadim, 2026-12-26): the screen matches the e-mail exactly.** → section 0, A. Also missing on screen: a request accepted at the cutoff that she then cancels, though Nadim wanted requests kept on the list (`docs/decisions.md`, 2026-12-25; that decision still speaks of the old « declined »). → Settle it with the e-mail's text, since both must say the same.
 
 **Contradictions**
 4. **« Before she saves » against « immédiatement ».** ARCH:531 wants a warning before an earlier hour is saved, but Réglages has no save button on purpose (`SettingsSheet.jsx:33, 49`). → a question only when a day would really close (step 3).
 5. **A closed day would hardly ever show its name.** « Ouvrir toute la journée » protects 7:45 (SQL-1:420), a closure keeps protected time (SQL-3:50-57), and the grid hides the name as soon as one slot is left (`CounselorView.jsx:171`, `WeekView.jsx:141-148`). So a day she had opened that way shows a normal-looking grid during a strike, not « Grève ». → always show the name; the grid under it if something is left. Look: Nadim.
-6. **The longer appointment has no step.** Decided (`v1-scope.md:96-106`), built on the server, promised in `docs/guide-conseillere.md`, but absent from `docs/sections.md:40` and from M3 and the minimum pilot in `docs/roadmap.md`. Here it is in step 2. → Nadim: is it in the pilot? If not, it leaves step 2 and the guide.
+6. **The longer appointment has no step.** **Answered (Nadim, 2026-12-26): it is in the pilot,** so in step 2 (`docs/sections.md` and `docs/roadmap.md` now say so).
 7. **« Fermer aussi ce créneau ».** ARCH:530 says `cancel_booking` leaves the time open unless asked. It has no default: empty is `bad_request` (SQL-2:594). The demo already ticks the box. Nothing to build, only to keep.
 8. **One sentence per code** (ARCH:420) doesn't work for three codes (section 6).
 9. **The loaded window has an end in ARCH:789** (« that week's end »), but the reads only take a first day. Harmless: more is loaded, nothing is missing.
@@ -280,8 +280,6 @@ Checked in the SQL and the screens on 2026-12-25. **1 and 2 must be built. 3 to 
 **Not checked:** a real call from a browser (nobody can sign in yet), and the look of anything new.
 
 ## 8. Questions for Nadim
-1. Is the longer appointment in the pilot (6)?
-2. Must the list on screen show exactly what the e-mail shows (3)?
-3. The database addition of section 0: yes, and who builds it?
-4. The looks: step 2 (50 minutes, in person, cancelled by the school), step 3 (question before an earlier hour), step 4 (both buttons), the name of a closed day (5).
-5. The French sentences of section 6.
+_Answered on 2026-12-26: 50 minutes is in the pilot, the list matches the e-mail exactly, Claude builds the database addition._
+1. The looks: step 2 (50 minutes, in person, cancelled by the school), step 3 (question before an earlier hour), step 4 (both buttons), the name of a closed day (5).
+2. The French sentences of section 6.

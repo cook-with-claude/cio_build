@@ -886,7 +886,7 @@ Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read 
 13. **Sign-in failing inside apps' built-in browsers** (Instagram, possibly Pronote and Moodle) → the « open in your browser » screen (4.1), tested from each app at the pilot.
 14. **Node.js 22 reaches end of life on 30 April 2027** → the build is pinned to Node 24 everywhere (`.nvmrc` for CI and Netlify, `engines` in `package.json` for Vercel; 2026-12-05).
 15. **The Gmail option's sending link breaks when the mailbox's password changes** (Khaled's review, 2026-12-08; per Google's OAuth docs, to verify at M4): a refresh token with Gmail permissions is revoked on a password change, so if IT resets the sending mailbox's password, every e-mail stops until someone reconnects it. → The alarm catches it (`failed` outbox rows); the runbook says how to reconnect; IT is told that resetting that password stops the app's e-mails.
-16. **The development project sits in Nadim's personal Supabase org** → on the M8 handover list (`docs/roadmap.md`); Khaled is invited to it (done, 2026-12-20).
+16. **The development project sits in Nadim's personal Supabase org** → on the M8 handover list (`docs/roadmap.md`); Khaled gets an invite.
 
 ---
 
