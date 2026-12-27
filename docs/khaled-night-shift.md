@@ -106,7 +106,7 @@ It uses your ChatGPT subscription (Plus or higher), no API key. Never copy your 
 1. Signed in to ChatGPT, open [Codex's code review settings](https://chatgpt.com/settings/code-review) and connect GitHub with your account (`smoky0y`) if it asks. Give it **only** `cook-with-claude/cio_build`.
 2. **GitHub may say that the owner must approve or install it:** the repo belongs to Nadim's account. Send him the link GitHub shows; he approves for this repo only.
 3. Choose the repo and leave **Automatic review off.** We ask for a review only when a pull request needs one, to save your usage.
-4. **Model:** look for a model or effort choice. If there is one: **GPT-6.3 Astra, extra-high effort, not fast** (or the best model offered). If there is none, tell Nadim: OpenAI's pages don't say which one it uses.
+4. **Model:** look for a model or effort choice. If there is one: **GPT-6.3 Astra, Extra High effort, not fast**. If there is none, tell Nadim: OpenAI's pages show no such setting and don't say which model it uses (`docs/codex-review.md`, « The model »).
 
 ## Part 3: the Codex test
 1. Once PR #73 is corrected and pushed, write this comment on it, from your own account:
