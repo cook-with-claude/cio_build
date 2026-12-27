@@ -21,9 +21,13 @@ Claude Code stops at each one, says "Codex checkpoint", and waits. **Only that s
 - For a checkpoint, choose the strongest model and the highest reasoning level Codex offers, and paste the full prompt below (not just `/review`).
 - Not used on purpose: Codex's **automatic** review of every pull request (it uses the ChatGPT plan's limits on night-shift and Dependabot PRs; we ask for one when needed, see below), OpenAI's Codex plugin inside Claude Code (it needs a computer signed in to Codex, and the night shifts run in the cloud), and database or mail connectors (a reviewer only needs the code).
 
-## Codex on GitHub (trial, **NOT TESTED YET**, Nadim, 2026-12-26)
-Codex reviews a pull request on GitHub, with Khaled's ChatGPT subscription. **Until the mark above is removed, checkpoints work as described under « How ».** Setup and test: `docs/khaled-night-shift.md`, parts 2 and 3.
-- **When:** at a checkpoint only, once CI is green and the reviewer agents have nothing blocking. One comment on the pull request: `@codex review for <what matters in this one>`.
+## Codex on GitHub (**TRIAL**, Nadim, 2026-12-26)
+Codex reviews a pull request on GitHub. It answered for the first time on 2026-12-27 (PR #79), asked from Nadim's account. **While this section is marked TRIAL, its review comes on top of the one by hand (« How »), and doesn't replace it:** we are still comparing the two. Setup: `docs/khaled-night-shift.md`, part 2.
+
+**Options Khaled found** for these reviews (his proposal, waiting for Nadim's answer): `docs/options-khaled-found.md`.
+
+- **When:** at a checkpoint only, once CI is green and the reviewer agents have nothing blocking. The Claude that built the step asks, night shifts included.
+- **Always with the full prompt** (Nadim, 2026-12-27): one comment on the pull request, made from « The prompt » below, GitHub version, every bracket filled in. Never a bare `@codex review` or a single sentence. The same prompt also goes in the pull request's description, by-hand version, while this is a trial.
 - **One review.** Claude checks each finding in the code or with a test, corrects the real ones, says why it leaves the others, and saves the review and its answers in `docs/reviews/`. Codex never changes the code: the one that writes isn't the one that checks.
 - **A second, only on the corrections,** if a blocking finding made Claude rewrite an important part, if a correction touches the database rules, sign-in or students' data, or if Claude isn't sure of it. Never a third: ask Nadim or Khaled.
 - **No answer, or no usage left:** say so in the morning brief and wait. Never count it as a review.
@@ -32,24 +36,43 @@ Codex reviews a pull request on GitHub, with Khaled's ChatGPT subscription. **Un
 ### Merging night work
 Who says yes, and what to check before merging: `docs/morning-brief.md`.
 
-**Once the test above has worked, tests, small fixes and internal code merge by themselves,** after the same checks. Until then they need one yes. Everything else always needs its verdicts.
+**Once the trial is over, tests, small fixes and internal code merge by themselves,** after the same checks. Until then they need one yes. Everything else always needs its verdicts.
 
 ## How
 1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name. On the reviewer's PC, Claude Code (or the reviewer) downloads the latest code (`git fetch`), checks out the branch (`git switch <branch>`) and checks that its last commit is the pull request's latest one, so Codex never reviews an old copy.
-2. Nadim or Khaled opens Codex in Local mode on the project folder and pastes the prompt below, filling in the brackets.
+2. Nadim or Khaled opens Codex in Local mode on the project folder and pastes the prompt below (by-hand version), filling in the brackets.
 3. Save Codex's answer as `docs/reviews/YYYY-MM-DD-<topic>.md` (copy-paste is fine).
 4. Back in Claude Code: "Codex review is in `docs/reviews/…`, go through it". Claude checks each finding in the code or with a test, fixes the real ones, and explains any it disagrees with. Nadim decides the disagreements.
 5. Merge only after that.
 
-## Prompt to paste in Codex
+## The prompt
+One prompt for both ways, so that the answers can be compared. Only the « where » paragraph changes. Whoever fills it in replaces every [BRACKET]; the more precise « Look hardest at » is, the better the review. The repo is public: no real names in it.
+
+**On GitHub,** the comment starts with this line, then an empty line, then the prompt:
+```
+@codex review for what the author missed, with the full instructions below.
+```
+Its « where » paragraph:
+```
+Review this pull request compared with main. Judge the code afresh: ignore earlier reviews of this same pull request, on this page or in docs/reviews/. Running local commands and tests (npm test) is fine and welcome.
+```
+**By hand,** its « where » paragraph:
+```
+Work offline, from this local folder only. The branch [BRANCH] is already checked out here. Do not use gh, do not fetch or push, do not switch branches, and do not sign in to GitHub. To see the change, run: git diff origin/main...HEAD (and git log origin/main..HEAD for the commits). Judge the code afresh: ignore earlier reviews of this same change in docs/reviews/. Running local commands and tests (npm test) is fine and welcome; only the network and GitHub are off-limits.
+```
+**The prompt:**
 ```
 You are reviewing a school project: a web app where students (minors) of a school in Beirut book sessions with the school counselor. It was written mostly by another AI (Claude). Your job is to find what it missed. Don't praise. Don't change files or make branches; under a finding you may add a short suggested fix (a diff of the lines you would change).
 
-Work offline, from this local folder only. The branch [BRANCH] is already checked out here. Do not use gh, do not fetch or push, and do not sign in to GitHub. To see the change, run: git diff origin/main...HEAD (and git log origin/main..HEAD for the commits). Running local commands and tests (npm test) is fine and welcome; only the network and GitHub are off-limits.
+[WHERE: the paragraph above, GitHub or by hand]
 
 Read first: CLAUDE.md, docs/rules.md, docs/v1-scope.md, docs/definition-of-done.md (and docs/architecture.md if it exists).
 
-Review: [WHAT: e.g. "the database schema and its access rules"] on branch [BRANCH], compared with main.
+Review: [WHAT: one sentence on what the change does, then its main files, the functions it replaces and its tests; the checkpoint numbers].
+
+Left out on purpose: [what this step doesn't do yet, and any doc known to be out of date; or "nothing"].
+
+Look hardest at: [the 3 to 5 risks of this change, as concrete situations: "an e-mail left for an appointment cancelled since", "two people acting on the same appointment"].
 
 Look for:
 - logic errors and edge cases (dates and times in Asia/Beirut, the 2-day cutoff, the same-week rule, holidays, two students booking the same slot, double taps, retries);
@@ -58,7 +81,7 @@ Look for:
 - structure: unnecessary complexity, duplicated logic, things that will be hard to maintain after the builders leave;
 - missing tests for the risky parts.
 
-Answer in this format:
+Report every finding, not only the most serious ones, in this format:
 1. Blocking issues: file:line, what goes wrong, a concrete scenario, suggested fix.
 2. Should fix.
 3. Questions about intent (where the docs are unclear).
