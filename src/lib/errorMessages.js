@@ -86,19 +86,34 @@ const NO_ANSWER = {
   acting: 'Pas de connexion. Votre action n’a peut-être pas été enregistrée : merci de vérifier le planning une fois la connexion rétablie.',
 }
 
+// After a lost reply, the reload shows something else than what was asked.
+// [PROPOSAL] The wording waits for Nadim.
+const CHANGED_MEANWHILE =
+  'Les informations ont changé entre-temps, et votre action n’a peut-être pas été enregistrée. Voici la version à jour.'
+
+// The same button again, with something else, while the first is on its way.
+// [PROPOSAL] too.
+const BUSY = 'Une action est déjà en cours. Merci de patienter un instant.'
+
 // The api.js methods that only read.
 const READS = [
   'myRole', 'settings', 'daysOff', 'myProfile', 'listClasses', 'bookableSlots', 'myBookings',
   'myTimetable', 'counselorSlots', 'counselorBookings',
 ]
 
-// moment: 'reading', 'checking' (after a lost reply) or 'acting' (still lost).
+// moment: 'reading', 'checking' (after a lost reply, while the store looks) or
+// 'acting' (still lost: what an action throws in the end).
 export const noAnswerSentence = (moment) => NO_ANSWER[moment]
 
 export function errorSentence(code, action, { now } = {}) {
   // Never « Rien n’a été modifié » after a lost reply.
-  if (code === 'no_answer') return NO_ANSWER[READS.includes(action) ? 'reading' : 'checking']
+  if (code === 'no_answer') return NO_ANSWER[READS.includes(action) ? 'reading' : 'acting']
+  if (code === 'changed_meanwhile') return CHANGED_MEANWHILE
+  if (code === 'busy') return BUSY
   const key = [`${action}:${code}`, code].find((k) => Object.hasOwn(SENTENCES, k))
   const sentence = key === undefined ? GENERAL : SENTENCES[key]
   return typeof sentence === 'function' ? sentence(now) : sentence
 }
+
+// Would this code's sentence say « Rien n’a été modifié »?
+export const saysNothingChanged = (code) => errorSentence(code) === GENERAL

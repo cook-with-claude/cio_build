@@ -3,7 +3,7 @@
 // In the demo they are shown on screen; no e-mail is sent.
 // Tone: polite, "vous", and never blames anyone (docs/rules.md).
 
-import { formatLongDate, formatTime } from './dates.js'
+import { formatLongDate, formatTime, timeToMinutes } from './dates.js'
 import { firstVisibleDate, lockMoment, openToAllLevelsFrom } from './rules.js'
 import { bookingTopic } from './topics.js'
 
@@ -163,8 +163,9 @@ const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 // days: [{ date, confirmed, declined, lateCancellations }] (see cutoffSummary
 // in state/selectors.js); confirmed/declined: [{ slot, student, booking }],
 // lateCancellations: [{ slot, student, reason }], each sorted by time.
-// No `declined` in the live app: a request left unanswered is accepted.
-export function summaryMessage({ days }) {
+// `live`: the live app's text, which is the e-mail's (liveSummaryMessage).
+export function summaryMessage({ days, live }) {
+  if (live) return liveSummaryMessage(days[0])
   // `none` agrees with the title: « aucun » / « aucune ».
   const section = (title, none, items, line) =>
     items.length ? [`${title} (${items.length}) :`, ...items.map(line)] : [`${title} : ${none}.`]
@@ -175,8 +176,6 @@ export function summaryMessage({ days }) {
       student.name,
       student.className,
       topic,
-      booking.autoAccepted && 'acceptée automatiquement',
-      booking.source === 'in_person' && 'en personne',
     )
   }
   return {
@@ -185,11 +184,51 @@ export function summaryMessage({ days }) {
       // A heading per day, only when the summary covers several days.
       ...(days.length > 1 ? [capitalize(formatLongDate(date))] : []),
       ...section('Rendez-vous confirmés', 'aucun', confirmed, bookingLine),
-      ...(declined ? section('Demandes refusées automatiquement', 'aucune', declined, bookingLine) : []),
+      ...section('Demandes refusées automatiquement', 'aucune', declined, bookingLine),
       ...section('Annulations tardives', 'aucune', lateCancellations, ({ slot, student, reason }) =>
         listLine(slot, student.name, student.className, reasonLabel(reason)),
       ),
     ]),
+  }
+}
+
+// A meeting in person whose name she left empty (state/counselorState.js).
+const NO_NAME = 'Rendez-vous en personne'
+
+// The live list, word for word the e-mail of docs/emails.md 9 (Nadim,
+// 2026-12-26): always one day, and an empty section isn't shown. The site's
+// address, the e-mail's last line, isn't repeated on the site itself.
+function liveSummaryMessage({ date, confirmed, lateCancellations }) {
+  const day = formatLongDate(date)
+  const bookingLine = ({ slot, student, booking }) =>
+    listLine(
+      slot,
+      `${timeToMinutes(slot.end) - timeToMinutes(slot.start)} min`,
+      student.name,
+      booking.source === 'in_person' ? student.name !== NO_NAME && 'en personne' : student.className,
+      bookingTopic(booking),
+      booking.autoAccepted && 'accepté automatiquement',
+    )
+  const lateLine = ({ slot, student, reason }) =>
+    listLine(slot, student.name, student.className, reasonLabel(reason))
+  const late = lateCancellations.length
+    ? [`Annulations tardives (${lateCancellations.length}) :`, ...lateCancellations.map(lateLine)]
+    : []
+  return {
+    subject: `Liste définitive : ${day}`,
+    body: confirmed.length
+      ? [
+          'Bonjour,',
+          `${confirmed.length} rendez-vous le ${day} :`,
+          ...confirmed.map(bookingLine),
+          ...late,
+          'Les réservations pour ce jour sont closes. Vous pouvez encore annuler un rendez-vous sur le site ; l’élève qui a réservé en ligne reçoit un e-mail.',
+        ]
+      : [
+          'Bonjour,',
+          `Aucun rendez-vous le ${day}. Les réservations pour ce jour sont closes : vous n’avez rien à faire.`,
+          ...late,
+        ],
   }
 }
 

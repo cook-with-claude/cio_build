@@ -11,6 +11,7 @@ function fakeClient(reply = { data: null, error: null, status: 200 }) {
     let signal
     const b = {
       select: (cols) => ((entry.select = cols), b),
+      setHeader: (name, value) => (((entry.headers ??= {})[name] = value), b),
       retry: (on) => ((entry.retry = on), b),
       maybeSingle: () => ((entry.single = true), b),
       abortSignal: (s) => ((signal = entry.signal = s), b),
@@ -233,4 +234,28 @@ test('CALLS matches the migrations: same names, same parameters, same order', ()
   for (const [method, { fn, params }] of Object.entries(CALLS)) {
     assert.deepEqual(params, functions[fn], `${method} -> ${fn}`)
   }
+})
+
+test('each request carries its own account’s token; none is sent once there is none', async () => {
+  let token = 'token-A'
+  const { client, log } = fakeClient()
+  const api = createApi(client, { accessToken: async () => token })
+  await api.deleteTimetable('r1')
+  await api.myProfile()
+  assert.deepEqual(log.map((entry) => entry.headers), Array(2).fill({ Authorization: 'Bearer token-A' }))
+  token = null // signed out, or someone else signed in
+  for (const send of [() => api.deleteTimetable('r2'), () => api.myProfile()]) {
+    await assert.rejects(send(), { kind: 'signedOut', code: 'not_signed_in' })
+  }
+  assert.equal(log.length, 2)
+})
+
+test('a token that never comes, or comes too late: given up, and never sent', async () => {
+  const { client, log } = fakeClient()
+  let give
+  const api = createApi(client, { timeoutMs: 5, accessToken: () => new Promise((resolve) => (give = resolve)) })
+  await assert.rejects(api.deleteTimetable('r1'), { kind: 'noAnswer' })
+  give('late')
+  await new Promise(setImmediate)
+  assert.equal(log.length, 0)
 })

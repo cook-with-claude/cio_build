@@ -63,7 +63,7 @@ function lateNotice(booking, student) {
 }
 
 // `raw` = { settings, slots, bookings, daysOff: { from, to, list } }, each as
-// the server sends it. `daysOff` may be missing: the bundled calendar decides.
+// the server sends it.
 export function counselorState({ settings, slots: sentSlots, bookings: sentBookings, daysOff }) {
   const slots = sentSlots.map(counselorSlot)
   const students = sentBookings.map(counselorStudent)
@@ -89,7 +89,7 @@ export function counselorState({ settings, slots: sentSlots, bookings: sentBooki
     // Empty until the server says which days have closed (counselor_days,
     // docs/counselor-screens.md 0-A).
     closedDays: {},
-    daysOff: daysOff && {
+    daysOff: {
       from: daysOff.from,
       to: daysOff.to,
       labels: Object.fromEntries(daysOff.list.map((d) => [d.date, d.label])),

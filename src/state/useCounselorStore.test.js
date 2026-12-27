@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createElement } from 'react'
+import { createElement, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ApiError } from '../lib/api.js'
+import { addMinutes } from '../lib/dates.js'
+import { daySlotTimes } from '../lib/rules.js'
 import { upcomingAppointments } from './selectors.js'
-import { createCounselorStore, useCounselorStore } from './useCounselorStore.js'
+import { createCounselorStore, screenState, useCounselorStore } from './useCounselorStore.js'
 
 // Monday 2027-01-11, 10:00 in Beirut.
 const TEN = Date.UTC(2027, 0, 11, 8, 0, 0)
@@ -68,10 +70,10 @@ function fakeApi(db = {}) {
   return fake
 }
 
-async function start(db, weekStart = MON) {
+async function start(db, weekStart = MON, withEnv = env) {
   const fake = fakeApi(db)
   let id = 0
-  const store = createCounselorStore(fake.api, { env, newId: () => `id-${++id}`, weekStart })
+  const store = createCounselorStore(fake.api, { env: withEnv, newId: () => `id-${++id}`, weekStart })
   store.engine.start()
   await flush()
   const data = () => store.engine.getSnapshot().data
@@ -95,16 +97,32 @@ test('the first load is full: from the Monday before the week on screen, days of
   assert.equal(data().live, true)
 })
 
-test('a change of week reloads, light, keeping the days off; a later week is asked from today', async () => {
-  const { fake, store, data } = await start({ daysOff: [{ date: '2027-02-08', label: 'Grève' }] })
+test('a change of week reloads; a later week is asked from today', async () => {
+  const { fake, store } = await start()
   store.setWeek('2027-02-01')
   await flush()
   store.setWeek('2027-02-01')
   store.setWeek('2026-12-28')
   await flush()
   assert.deepEqual(fake.named('counselorSlots').map(([from]) => from), ['2027-01-04', TODAY, '2026-12-21'])
-  assert.equal(fake.named('daysOff').length, 1)
-  assert.deepEqual(data().daysOff.labels, { '2027-02-08': 'Grève' })
+})
+
+test('a closure added, then called off, shows at the next minute refresh or change of week', async () => {
+  let everyMinute
+  const setInterval = (callback, ms) => {
+    if (ms === 60000) everyMinute = callback
+    return 0
+  }
+  const { fake, store, data } = await start({}, MON, { ...env, setInterval })
+  assert.deepEqual(data().daysOff.labels, {})
+  fake.db.daysOff = [{ date: WED, label: 'Grève' }]
+  everyMinute()
+  await flush()
+  assert.deepEqual(data().daysOff.labels, { [WED]: 'Grève' })
+  fake.db.daysOff = []
+  store.setWeek('2027-01-18')
+  await flush()
+  assert.deepEqual(data().daysOff.labels, {})
 })
 
 test('an answer for a week she has left is not kept', async () => {
@@ -120,9 +138,9 @@ test('an answer for a week she has left is not kept', async () => {
   assert.deepEqual(data().slots.map((s) => s.id), ['new'])
 })
 
-test('no settings row: nothing is shown', async () => {
+test('no settings row: this account has no access, nothing is shown', async () => {
   const { store } = await start({ settings: null })
-  assert.equal(store.engine.getSnapshot().status, 'error')
+  assert.equal(store.engine.getSnapshot().status, 'noAccess')
   assert.equal(store.engine.getSnapshot().data, null)
 })
 
@@ -224,53 +242,84 @@ test('a lost click on an unchanged cell is sent again as it was', async () => {
   assert.deepEqual(second, first)
 })
 
-test('a lost click is not sent again once the cell has changed', async () => {
-  const changes = {
-    'it worked': [],
-    'another device protected it': [slot('s2', WED, '08:40', '09:05', 'protected')],
-  }
-  for (const [what, after] of Object.entries(changes)) {
-    const { fake, actions } = await start({ slots: [slot('s1', WED, '08:40', '09:05')] })
+const CHANGED = { kind: 'changed', code: 'changed_meanwhile' }
+
+test('a lost click on a cell: done if it is as she asked, told if another device chose otherwise', async () => {
+  const s1 = slot('s1', WED, '08:40', '09:05')
+  const locked = slot('s2', WED, '08:40', '09:05', 'protected')
+  // [what, slots before, tool, slots after, done?]
+  const cases = [
+    ['closed, as asked', [s1], 'open', [], true],
+    ['protected elsewhere, asked closed', [s1], 'open', [locked], false],
+    ['protected, as asked', [s1], 'protected', [locked], true],
+    ['closed elsewhere, asked protected', [s1], 'protected', [], false],
+  ]
+  for (const [what, before, kind, after, done] of cases) {
+    const { fake, actions } = await start({ slots: before })
     fake.script.setCell = [lostAfter(() => (fake.db.slots = after))]
-    assert.equal(await actions.toggleCell(WED, '08:40', 'open'), undefined, what)
+    const click = actions.toggleCell(WED, '08:40', kind)
+    if (done) assert.equal(await click, undefined, what)
+    else await assert.rejects(click, CHANGED, what)
     assert.equal(fake.named('setCell').length, 1, what)
   }
 })
 
-test('a student booking the cell meanwhile counts as a change; another cell doesn’t', async () => {
+test('a booking or another cell meanwhile doesn’t change the cell: sent again', async () => {
   const slots = [slot('s1', WED, '08:40', '09:05')]
-  const booked = await start({ slots })
-  booked.fake.script.setCell = [lostAfter(() => (booked.fake.db.bookings = [booking('b1', WED, '08:40', '09:05')]))]
-  await booked.actions.toggleCell(WED, '08:40', 'protected')
-  assert.equal(booked.fake.named('setCell').length, 1)
-
-  const elsewhere = await start({ slots })
-  elsewhere.fake.script.setCell = [
-    lostAfter(() => (elsewhere.fake.db.slots = [...slots, slot('s2', WED, '10:05', '10:30')])),
+  const changes = [
+    { bookings: [booking('b1', WED, '08:40', '09:05')] },
+    { slots: [...slots, slot('s2', WED, '10:05', '10:30')] },
   ]
-  await elsewhere.actions.toggleCell(WED, '08:40', 'protected')
-  assert.equal(elsewhere.fake.named('setCell').length, 2)
+  for (const after of changes) {
+    const { fake, actions } = await start({ slots })
+    fake.script.setCell = [lostAfter(() => Object.assign(fake.db, after))]
+    await actions.toggleCell(WED, '08:40', 'protected')
+    assert.equal(fake.named('setCell').length, 2)
+  }
 })
 
-for (const [action, method] of [['openDay', 'openDay'], ['closeDay', 'closeDay']]) {
-  test(`${action}: sent again with the same id only while the day looks the same`, async () => {
-    const db = { slots: [slot('s1', WED, '08:40', '09:05')], bookings: [booking('b1', WED, '10:05', '10:30')] }
-    const same = await start(db)
-    // Another day changed: that is not this one.
-    same.fake.script[method] = [lostAfter(() => (same.fake.db.slots = [...db.slots, slot('s2', FRI, '08:40', '09:05')]))]
-    await same.actions[action](WED)
-    assert.deepEqual(same.fake.named(method), [[WED, 'id-1'], [WED, 'id-1']])
+test('a lost « Fermer toute la journée »', async () => {
+  const [s1, s2] = [slot('s1', WED, '08:40', '09:05'), slot('s2', WED, '10:05', '10:30')]
+  const b1 = booking('b1', WED, '08:40', '09:05')
+  // [what, what the reload shows, calls, told as changed?]
+  const cases = [
+    ['nothing changed', {}, 2],
+    ['another day changed', { slots: [s1, s2, slot('s3', FRI, '08:40', '09:05')] }, 2],
+    ['a student booked meanwhile, one free time is left', { bookings: [b1] }, 2],
+    ['done: only the booked time is left', { slots: [s1], bookings: [b1] }, 1],
+    ['another device closed one of the two', { slots: [s1] }, 1, true],
+  ]
+  for (const [what, after, calls, changed] of cases) {
+    const { fake, actions } = await start({ slots: [s1, s2] })
+    fake.script.closeDay = [lostAfter(() => Object.assign(fake.db, after))]
+    if (changed) await assert.rejects(actions.closeDay(WED), CHANGED, what)
+    else await actions.closeDay(WED)
+    assert.deepEqual(fake.named('closeDay'), Array(calls).fill([WED, 'id-1']), what)
+  }
+})
 
-    for (const after of [{ slots: [] }, { bookings: [] }, { bookings: [booking('b2', WED, '11:00', '11:25')] }]) {
-      const changed = await start(db)
-      changed.fake.script[method] = [lostAfter(() => Object.assign(changed.fake.db, after))]
-      await changed.actions[action](WED)
-      assert.equal(changed.fake.named(method).length, 1)
-    }
-  })
-}
+test('a lost « Ouvrir toute la journée »', async () => {
+  const s1 = slot('s1', WED, '08:40', '09:05', 'protected')
+  const kind = (time) => (time === '07:45' ? 'protected' : 'open')
+  const whole = daySlotTimes(25).map((time) => slot(time, WED, time, addMinutes(time, 25), kind(time)))
+  const shut = whole.map((s) => ({ ...s, kind: 'protected' }))
+  const cases = [
+    ['nothing changed', [s1], 2],
+    ['done: every time of the day has a slot', whole, 1],
+    ['another device opened one time', [s1, slot('s2', WED, '10:05', '10:30')], 1, true],
+    ['one time is missing', whole.slice(1), 1, true],
+    ['another device protected the whole day', shut, 1, true],
+  ]
+  for (const [what, after, calls, changed] of cases) {
+    const { fake, actions } = await start({ slots: [s1] })
+    fake.script.openDay = [lostAfter(() => (fake.db.slots = after))]
+    if (changed) await assert.rejects(actions.openDay(WED), CHANGED, what)
+    else await actions.openDay(WED)
+    assert.deepEqual(fake.named('openDay'), Array(calls).fill([WED, 'id-1']), what)
+  }
+})
 
-test('a day that was not loaded again is not sent again', async () => {
+test('a day that was not loaded again can’t be told: not sent again, still lost', async () => {
   const { fake, store, actions } = await start()
   let fail
   fake.script.closeDay = [() => new Promise((_, reject) => (fail = reject))]
@@ -278,42 +327,125 @@ test('a day that was not loaded again is not sent again', async () => {
   const done = actions.closeDay('2027-01-08')
   store.setWeek('2027-01-25')
   fail(lost())
-  await done
+  await assert.rejects(done, { kind: 'noAnswer' })
   assert.equal(fake.named('closeDay').length, 1)
+})
+
+// --- A newer action on the same thing -------------------------------------------------
+
+// Loses `older` once `newer` has been done.
+async function overtake(method, older, newer) {
+  const { fake, actions } = await start({ slots: [slot('s1', WED, '08:40', '09:05')] })
+  let fail
+  fake.script[method] = [() => new Promise((_, reject) => (fail = reject))]
+  const lostOne = older(actions)
+  const settled = lostOne.then(() => 'done', (error) => error.kind)
+  const done = newer(actions, fake)
+  fail(lost())
+  await done
+  return [await settled, fake.named(method).length]
+}
+const meetingAt = (start) => ({ date: WED, start, name: 'Élève Test 1', topic: null })
+
+test('an older lost action is not sent again over a newer one on the same thing', async () => {
+  const cases = {
+    'cancelDay, then a cell of that day': ['cancelDay', (a) => a.cancelDay(WED), (a) => a.toggleCell(WED, '10:05', 'open')],
+    'cancelDay, then the day opened': ['cancelDay', (a) => a.cancelDay(WED), (a) => a.openDay(WED)],
+    'cancelDay, then its week copied': ['cancelDay', (a) => a.cancelDay(WED), (a) => a.copyPreviousWeek(MON)],
+    'a cell, then its day': ['setCell', (a) => a.toggleCell(WED, '08:40', 'open'), (a) => a.openDay(WED)],
+    'a copied week, then a cell': ['copyWeek', (a) => a.copyPreviousWeek(MON), (a) => a.toggleCell(WED, '10:05', 'open')],
+    'a meeting, then its day cancelled': ['addMeeting', (a) => a.addMeeting(meetingAt('08:40')), (a) => a.cancelDay(WED)],
+    'a meeting, then its day closed': ['addMeeting', (a) => a.addMeeting(meetingAt('08:40')), (a) => a.closeDay(WED)],
+    'an answer, then a cancellation': ['answer', (a) => a.acceptRequest('b1'), (a) => a.counselorCancel('b1', false)],
+    'a setting, then the same one': [
+      'updateSettings',
+      (a) => a.updateSettings({ approvalMode: false }),
+      // The newer one ends on the value of before the first click.
+      (a, fake) => {
+        fake.script.updateSettings.push(() => null)
+        return a.updateSettings({ approvalMode: true })
+      },
+    ],
+  }
+  for (const [what, [method, older, newer]] of Object.entries(cases)) {
+    const [outcome, calls] = await overtake(method, older, newer)
+    assert.equal(outcome, 'changed', what)
+    assert.equal(calls, what.startsWith('a setting') ? 2 : 1, what)
+  }
+})
+
+test('a newer action on something else doesn’t stop the older one', async () => {
+  const cases = {
+    'cancelDay, then a meeting that day': ['cancelDay', (a) => a.cancelDay(WED), (a) => a.addMeeting(meetingAt('10:05'))],
+    'cancelDay, then another day': ['cancelDay', (a) => a.cancelDay(WED), (a) => a.openDay(FRI)],
+    'a meeting, then another cell': ['addMeeting', (a) => a.addMeeting(meetingAt('08:40')), (a) => a.toggleCell(WED, '10:05', 'open')],
+    'a setting, then another one': [
+      'updateSettings',
+      (a) => a.updateSettings({ approvalMode: false }),
+      (a) => a.updateSettings({ cutoffTime: '15:00' }),
+    ],
+  }
+  for (const [what, [method, older, newer]] of Object.entries(cases)) {
+    const [outcome, calls] = await overtake(method, older, newer)
+    assert.equal(outcome, 'done', what)
+    assert.equal(calls, what.startsWith('a setting') ? 3 : 2, what)
+  }
+})
+
+test('« Annuler la journée » is sent again as it was, an appointment made meanwhile included', async () => {
+  const { fake, actions } = await start()
+  fake.script.cancelDay = [lostAfter(() => {
+    fake.db.slots = [slot('s1', WED, '08:40', '09:05')]
+    fake.db.bookings = [booking('b1', WED, '08:40', '09:05')]
+  })]
+  await actions.cancelDay(WED)
+  assert.deepEqual(fake.named('cancelDay'), [[WED, 'id-1'], [WED, 'id-1']])
 })
 
 // --- Settings, requests and the rest ------------------------------------------------
 
-test('a lost setting is sent again only while that setting is as before', async () => {
-  const same = await start()
-  // Another setting changed meanwhile: not the one she clicked.
-  same.fake.script.updateSettings = [lostAfter(() => (same.fake.db.settings.approval_mode = false))]
-  await same.actions.updateSettings({ cutoffTime: '15:00' })
-  const sent = [{ cutoffTime: '15:00', requestId: 'id-1' }]
-  assert.deepEqual(same.fake.named('updateSettings'), [sent, sent])
-
-  // It worked, or another device chose something else.
-  for (const cutoff_time of ['15:00:00', '18:00:00']) {
-    const changed = await start()
-    changed.fake.script.updateSettings = [lostAfter(() => (changed.fake.db.settings.cutoff_time = cutoff_time))]
-    await changed.actions.updateSettings({ cutoffTime: '15:00' })
-    assert.equal(changed.fake.named('updateSettings').length, 1)
+test('a lost setting: sent again, done, or told as changed', async () => {
+  const both = { cutoffTime: '15:00', approvalMode: false }
+  // [what, changes, the row after, calls, told as changed?]
+  const cases = [
+    ['nothing changed', { cutoffTime: '15:00' }, {}, 2],
+    ['another setting changed', { cutoffTime: '15:00' }, { approval_mode: false }, 2],
+    ['done', { cutoffTime: '15:00' }, { cutoff_time: '15:00:00' }, 1],
+    ['another device chose 18:00', { cutoffTime: '15:00' }, { cutoff_time: '18:00:00' }, 1, true],
+    ['both done', both, { cutoff_time: '15:00:00', approval_mode: false }, 1],
+    ['only one of the two', both, { approval_mode: false }, 1, true],
+  ]
+  for (const [what, changes, after, calls, changed] of cases) {
+    const { fake, actions } = await start()
+    fake.script.updateSettings = [lostAfter(() => Object.assign(fake.db.settings, after))]
+    if (changed) await assert.rejects(actions.updateSettings(changes), CHANGED, what)
+    else await actions.updateSettings(changes)
+    assert.deepEqual(fake.named('updateSettings'), Array(calls).fill([{ ...changes, requestId: 'id-1' }]), what)
   }
 })
 
-test('« Refuser » is sent again only while the request, or its longer time, still waits', async () => {
+test('a lost « Refuser »: sent again only while what she refused still waits', async () => {
   const request = (more) => booking('b1', FRI, '08:40', '09:05', more)
+  const pending = request({ status: 'pending' })
+  const pendingLong = request({ status: 'pending', long_status: 'requested' })
+  const longer = request({ long_status: 'requested' })
   const cases = [
-    ['a request still waiting', request({ status: 'pending' }), [request({ status: 'pending' })], 2],
-    ['a longer time still waiting', request({ long_status: 'requested' }), [request({ long_status: 'requested' })], 2],
-    ['the request is gone: refused', request({ status: 'pending' }), [], 1],
-    ['the longer time is gone, the appointment stays', request({ long_status: 'requested' }), [request({ long_status: 'dropped' })], 1],
-    ['accepted on another device', request({ status: 'pending' }), [request()], 1],
+    ['a request still waiting', pending, [pending], 2],
+    ['the request is gone: the server says why', pending, [], 2],
+    ['the request is refused', pending, [request({ status: 'refused' })], 1],
+    ['accepted on another device', pending, [request()], 1, true],
+    ['accepted by the cutoff', pending, [request({ auto_accepted: true })], 1, true],
+    ['accepted, its longer time still waits', pendingLong, [longer], 1, true],
+    ['a longer time still waiting', longer, [longer], 2],
+    ['the longer time is dropped', longer, [request({ long_status: 'dropped' })], 1],
+    ['the appointment is gone: the server says why', longer, [], 2],
+    ['the longer time was granted', longer, [request({ long_status: 'granted' })], 1, true],
   ]
-  for (const [what, before, after, calls] of cases) {
+  for (const [what, before, after, calls, changed] of cases) {
     const { fake, actions } = await start({ bookings: [before] })
     fake.script.answer = [lostAfter(() => (fake.db.bookings = after))]
-    await actions.refuseRequest('b1')
+    if (changed) await assert.rejects(actions.refuseRequest('b1'), CHANGED, what)
+    else await actions.refuseRequest('b1')
     assert.equal(fake.named('answer').length, calls, what)
   }
 })
@@ -344,6 +476,105 @@ test('lost twice: the screen is told', async () => {
   await assert.rejects(actions.undoCopy('batch'), { kind: 'noAnswer' })
 })
 
+test('« Réessayer » after a meeting lost for good keeps its id, once it settles a new one', async () => {
+  const { fake, actions } = await start()
+  const ids = () => fake.named('addMeeting').map(([sent]) => sent.requestId)
+  const meeting = meetingAt('08:40')
+  fake.script.addMeeting = [lostAfter(), lostAfter()]
+  await assert.rejects(actions.addMeeting(meeting), { kind: 'noAnswer' })
+  await actions.addMeeting({ ...meeting })
+  assert.deepEqual(ids(), ['id-1', 'id-1', 'id-1'])
+  await actions.addMeeting(meeting) // after a success
+  assert.equal(ids().at(-1), 'id-2')
+
+  fake.script.addMeeting = [lostAfter(), lostAfter(), () => {
+    throw new ApiError('refused', 'slot_not_available')
+  }]
+  await assert.rejects(actions.addMeeting(meeting), { kind: 'noAnswer' })
+  await assert.rejects(actions.addMeeting(meeting), { code: 'slot_not_available' })
+  await actions.addMeeting(meeting) // after a refusal
+  assert.deepEqual(ids().slice(4), ['id-3', 'id-3', 'id-3', 'id-4'])
+
+  fake.script.addMeeting = [lostAfter(), lostAfter()]
+  await assert.rejects(actions.addMeeting(meeting), { kind: 'noAnswer' })
+  await actions.addMeeting({ ...meeting, topic: 'sat' }) // other details
+  assert.deepEqual(ids().slice(8), ['id-5', 'id-5', 'id-6'])
+})
+
+test('a lost meeting that had arrived and was cancelled since is recorded anew', async () => {
+  const { fake, actions } = await start()
+  const answered = (status) => () => booking('m1', WED, '08:40', '09:05', { source: 'in_person', status })
+  fake.script.addMeeting = [lostAfter(), lostAfter(), answered('cancelled'), answered('confirmed')]
+  await assert.rejects(actions.addMeeting(meetingAt('08:40')), { kind: 'noAnswer' })
+  assert.equal((await actions.addMeeting(meetingAt('08:40'))).status, 'confirmed')
+  assert.deepEqual(fake.named('addMeeting').map(([sent]) => sent.requestId), ['id-1', 'id-1', 'id-1', 'id-2'])
+})
+
+// --- No access any more ---------------------------------------------------------------
+
+const refuse = (kind, code) => () => {
+  throw new ApiError(kind, code)
+}
+
+test('losing access drops every student detail at once, on a reload or an action', async () => {
+  const losses = {
+    'a reload': (fake, actions) => {
+      fake.script.counselorBookings = [refuse('refused', 'not_counselor')]
+      return actions.reload()
+    },
+    'an action': (fake, actions) => {
+      fake.script.openDay = [refuse('refused', 'not_counselor')]
+      return assert.rejects(actions.openDay(WED), { code: 'not_counselor' })
+    },
+  }
+  for (const [what, lose] of Object.entries(losses)) {
+    const { fake, store, actions } = await start({ bookings: [booking('b1', WED, '08:40', '09:05')] })
+    const shown = () => screenState(store.engine.getSnapshot())
+    assert.equal(shown().students[0].name, 'Élève Test 10', what)
+    await lose(fake, actions)
+    assert.deepEqual(shown(), { status: 'noAccess', now: { date: TODAY, time: '10:00' } }, what)
+  }
+})
+
+test('stopped, signed out or without access, every action rejects and sends nothing', async () => {
+  const clicks = {
+    toggleCell: [WED, '08:40', 'open'], openDay: [WED], closeDay: [WED], cancelDay: [WED],
+    copyPreviousWeek: ['2027-01-18'], undoCopy: ['batch'], updateSettings: [{ approvalMode: false }],
+    acceptRequest: ['b1'], acceptLongRequest: ['b1'], refuseRequest: ['b1'], counselorCancel: ['b1', true],
+    addMeeting: [meetingAt('08:40')],
+  }
+  const ends = {
+    stopped: ({ store }) => store.engine.stop(),
+    signedOut: ({ fake, actions }) => {
+      fake.script.settings = [refuse('signedOut', 'not_signed_in')]
+      return actions.reload()
+    },
+    noAccess: ({ fake, actions }) => {
+      fake.script.settings = [refuse('refused', 'not_counselor')]
+      return actions.reload()
+    },
+  }
+  for (const [what, end] of Object.entries(ends)) {
+    const started = await start()
+    assert.deepEqual(Object.keys(clicks).sort(), Object.keys(started.actions).filter((a) => a !== 'reload').sort())
+    await end(started)
+    for (const [name, args] of Object.entries(clicks)) {
+      let click
+      assert.doesNotThrow(() => (click = started.actions[name](...args)), `${what}: ${name}`)
+      await assert.rejects(click, ApiError, `${what}: ${name}`)
+    }
+    assert.deepEqual(started.fake.calls.filter(([name]) => WRITES.includes(name)), [], what)
+  }
+})
+
+test('a double tap sends once, whatever the action', async () => {
+  const { fake, actions } = await start()
+  await Promise.all([actions.toggleCell(WED, '08:40', 'open'), actions.toggleCell(WED, '08:40', 'open')])
+  await Promise.all([actions.addMeeting(meetingAt('08:40')), actions.addMeeting(meetingAt('08:40'))])
+  assert.equal(fake.named('setCell').length, 1)
+  assert.equal(fake.named('addMeeting').length, 1)
+})
+
 // --- The hook -----------------------------------------------------------------------
 
 test('before the first answer, the hook gives the status and the time only', () => {
@@ -358,4 +589,160 @@ test('before the first answer, the hook gives the status and the time only', () 
   assert.deepEqual(Object.keys(state), ['status', 'now'])
   assert.equal(state.status, 'loading')
   assert.equal(typeof actions.toggleCell, 'function')
+})
+
+test('a new account or a new api gets a new store at once, the same ones keep theirs', () => {
+  const [first, other] = [fakeApi().api, fakeApi().api]
+  const steps = [[first, 'a'], [first, 'a'], [first, 'b'], [other, 'b']]
+  const seen = []
+  const Screen = () => {
+    const [step, setStep] = useState(0)
+    const [api, account] = steps[step]
+    const [, actions] = useCounselorStore(api, MON, account)
+    ;(seen[step] ??= new Set()).add(actions)
+    if (step < steps.length - 1) setStep(step + 1)
+    return null
+  }
+  renderToStaticMarkup(createElement(Screen))
+  // One store per step, in every render of that step.
+  assert.deepEqual(seen.map((stores) => stores.size), [1, 1, 1, 1])
+  const [a, sameA, b, c] = seen.map(([actions]) => actions)
+  assert.equal(sameA, a)
+  assert.notEqual(b, a)
+  assert.notEqual(c, b)
+})
+
+test('losing access clears the names even if another read is lost at the same time', async () => {
+  const { fake, store, actions } = await start({ bookings: [booking('b1', WED, '08:40', '09:05')] })
+  fake.script.settings = [lostAfter()]
+  fake.script.counselorBookings = [() => {
+    throw new ApiError('refused', 'not_counselor')
+  }]
+  await actions.reload()
+  assert.equal(store.engine.getSnapshot().status, 'noAccess')
+  assert.equal(store.engine.getSnapshot().data, null)
+})
+
+test('« Refuser » lost, then the student cancels: she is told, it is not said done', async () => {
+  const { fake, actions } = await start({ bookings: [booking('b1', FRI, '08:40', '09:05', { status: 'pending' })] })
+  fake.script.answer = [
+    lostAfter(() => (fake.db.bookings = [])),
+    () => {
+      throw new ApiError('refused', 'already_answered')
+    },
+  ]
+  await assert.rejects(actions.refuseRequest('b1'), { code: 'already_answered' })
+})
+
+test('a time she gave back stops an older « Fermer », but not « Annuler la journée »', async () => {
+  for (const [name, method, calls] of [['closeDay', 'closeDay', 1], ['cancelDay', 'cancelDay', 2]]) {
+    const { fake, actions } = await start({
+      slots: [slot('s1', WED, '08:40', '09:05'), slot('s2', WED, '10:05', '10:30')],
+      bookings: [booking('b1', WED, '08:40', '09:05')],
+    })
+    let lose
+    fake.script[method] = [() => new Promise((_, reject) => (lose = () => reject(lost())))]
+    fake.script.cancel = [() => {
+      fake.db.bookings = []
+      return booking('b1', WED, '08:40', '09:05', { status: 'cancelled', cancelled_by: 'counselor' })
+    }]
+    const older = actions[name](WED)
+    const newer = actions.counselorCancel('b1', false)
+    lose()
+    if (calls === 1) await assert.rejects(older, CHANGED)
+    else await older
+    await newer
+    assert.equal(fake.named(method).length, calls, name)
+  }
+})
+
+test('« Réessayer » refused for another reason: the first try stays unsure, and keeps its id', async () => {
+  const { fake, actions } = await start()
+  const meeting = { date: WED, start: '08:40', name: 'Élève Test 1', topic: null }
+  const tooMany = () => {
+    throw new ApiError('refused', 'unknown')
+  }
+  fake.script.addMeeting = [lostAfter(), lostAfter(), tooMany, tooMany]
+  for (let i = 0; i < 3; i += 1) await assert.rejects(actions.addMeeting(meeting), { kind: 'noAnswer' })
+  await actions.addMeeting(meeting)
+  assert.deepEqual([...new Set(fake.named('addMeeting').map(([m]) => m.requestId))], ['id-1'])
+})
+
+test('an older opening or copy waits for nothing, but a newer cancellation waits for it', async () => {
+  for (const [method, older] of [
+    ['openDay', (a) => a.openDay(WED)],
+    ['copyWeek', (a) => a.copyPreviousWeek(MON)],
+    ['setCell', (a) => a.toggleCell(WED, '09:05', 'open')],
+  ]) {
+    const { fake, actions } = await start({
+      slots: [slot('s1', WED, '08:40', '09:05'), slot('s2', WED, '09:05', '09:30')],
+      bookings: [booking('b1', WED, '08:40', '09:05', { long_status: 'requested' })],
+    })
+    let lose
+    fake.script[method] = [() => new Promise((_, reject) => (lose = () => reject(lost())))]
+    const first = older(actions)
+    const cancelled = actions.counselorCancel('b1', false)
+    await flush()
+    assert.equal(fake.named('cancel').length, 0, method)
+    lose()
+    await assert.rejects(first, CHANGED, method)
+    await cancelled
+    assert.deepEqual([fake.named(method).length, fake.named('cancel').length], [1, 1], method)
+  }
+})
+
+test('a missing profile clears the names even if every other read is lost', async () => {
+  const { fake, store, actions } = await start({ bookings: [booking('b1', WED, '08:40', '09:05')] })
+  fake.db.settings = null
+  for (const name of ['counselorSlots', 'counselorBookings', 'daysOff']) fake.script[name] = [lostAfter()]
+  await actions.reload()
+  assert.equal(store.engine.getSnapshot().status, 'noAccess')
+})
+
+test('another meeting refused at the same time does not make a lost one sure', async () => {
+  const { fake, actions } = await start()
+  const lostOne = { date: WED, start: '08:40', name: 'Élève Test 1', topic: null }
+  const tooMany = () => {
+    throw new ApiError('refused', 'unknown')
+  }
+  fake.script.addMeeting = [lostAfter(), lostAfter(), tooMany]
+  await assert.rejects(actions.addMeeting(lostOne), { kind: 'noAnswer' })
+  await assert.rejects(actions.addMeeting({ ...lostOne, name: 'Élève Test 2' }), { code: 'unknown' })
+  await actions.addMeeting(lostOne)
+  assert.deepEqual(fake.named('addMeeting').map(([m]) => m.requestId), ['id-1', 'id-1', 'id-2', 'id-1'])
+})
+
+test('a newer opening, closing or copy waits for an older cancellation, which is not sent after it', async () => {
+  for (const [method, newer] of [
+    ['openDay', (a) => a.openDay(WED)],
+    ['closeDay', (a) => a.closeDay(WED)],
+    ['copyWeek', (a) => a.copyPreviousWeek(MON)],
+    ['setCell', (a) => a.toggleCell(WED, '09:05', 'open')],
+  ]) {
+    const { fake, actions } = await start({
+      slots: [slot('s1', WED, '08:40', '09:05'), slot('s2', WED, '10:00', '10:25')],
+      bookings: [booking('b1', WED, '08:40', '09:05')],
+    })
+    let lose
+    fake.script.cancel = [() => new Promise((_, reject) => (lose = () => reject(lost())))]
+    const cancelled = actions.counselorCancel('b1', true)
+    const second = newer(actions)
+    await flush()
+    assert.equal(fake.named(method).length, 0, method)
+    lose()
+    await assert.rejects(cancelled, CHANGED, method)
+    await second
+    assert.deepEqual([fake.named('cancel').length, fake.named(method).length], [1, 1], method)
+  }
+})
+
+test('two cancellations of one day do not wait for each other', async () => {
+  const { fake, actions } = await start({
+    slots: [slot('s1', WED, '08:40', '09:05'), slot('s2', WED, '09:05', '09:30')],
+    bookings: [booking('b1', WED, '08:40', '09:05'), booking('b2', WED, '09:05', '09:30')],
+  })
+  const both = [actions.counselorCancel('b1', false), actions.counselorCancel('b2', false)]
+  await flush()
+  assert.equal(fake.named('cancel').length, 2)
+  await Promise.all(both)
 })

@@ -92,7 +92,8 @@ export function upcomingAppointments(state, today) {
 // the cutoff, before the summary is sent) and its late cancellations.
 // Live, the server accepts a request still pending at the cutoff instead: it
 // is listed as confirmed, and there is no `declined` list.
-// -> { sentAt, days: [{ date, confirmed, declined, lateCancellations }] },
+// -> { sentAt, live, days: [{ date, confirmed, declined, lateCancellations }] },
+// (`live: true` only in the live app: summaryMessage then writes the e-mail),
 // each list [{ slot, student, … }] sorted by time.
 // null once the listed school years hold no more school day.
 export function cutoffSummary(state, now) {
@@ -109,6 +110,7 @@ export function cutoffSummary(state, now) {
     state.live && b.status === 'pending' && isLocked(b.date, now, state.settings, state.closedDays)
   return {
     sentAt,
+    ...(state.live && { live: true }),
     days: dates.map((date) => ({
       date,
       confirmed: onDate(date, (b) => b.status === 'confirmed' || accepted(b)).map((line) =>

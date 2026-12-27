@@ -4,6 +4,7 @@ import { createElement, useState } from 'react'
 import { renderToString } from 'react-dom/server'
 import { dayHasAvailableSlot, nextAvailableSlot, studentCell, studentDayNote } from '@/components/student/availability'
 import { ApiError } from '@/lib/api'
+import { cancellationKind } from '@/lib/rules'
 import { blankTimetable } from '@/lib/timetable'
 import { toServerWeeks } from './studentState.js'
 import { createStudentStore, useStudentStore } from './useStudentStore.js'
@@ -14,6 +15,7 @@ const MON = '2027-01-11'
 const WED = '2027-01-13'
 const THU = '2027-01-14'
 const ME = '00000000-0000-4000-8000-0000000000b2'
+const OTHER = '00000000-0000-4000-8000-0000000000b3'
 
 const flush = () => new Promise(setImmediate)
 const lost = () => new ApiError('noAnswer', 'no_answer')
@@ -38,8 +40,8 @@ const row = (id, date, start_time, end_time, more) => ({
 const weeks = (value) => toServerWeeks(blankTimetable(value))
 
 // A phone whose time and timers only move when the test says so.
-function fakeEnv() {
-  let now = TEN
+function fakeEnv(at = TEN) {
+  let now = at
   const timers = []
   const watchers = []
   return {
@@ -98,20 +100,26 @@ function fakeApi(changes) {
   return { api, server, calls, will, names, of }
 }
 
-const LIGHT = ['bookableSlots', 'myBookings', 'settings']
+const LIGHT = ['bookableSlots', 'myBookings', 'myProfile', 'settings']
 const FULL = ['bookableSlots', 'daysOff', 'myBookings', 'myProfile', 'myTimetable', 'settings']
 
 // A store that has loaded once; `calls` is emptied.
-async function ready(changes) {
+async function ready(changes, options) {
   const fake = fakeApi(changes)
   const env = fakeEnv()
   let n = 0
-  const store = createStudentStore(fake.api, { env, newId: () => `id-${++n}` })
+  const store = createStudentStore(fake.api, { env, newId: () => `id-${++n}`, ...options })
   store.engine.start()
   await flush()
   const state = () => store.engine.getSnapshot()
   fake.calls.length = 0
   return { ...fake, ...store, env, state }
+}
+
+// The minute's reload.
+async function minute(s) {
+  s.env.timers.find((t) => t.ms === 60000).fn()
+  await flush()
 }
 
 const fail = () => {
@@ -149,7 +157,7 @@ test('the state carries none of the server’s raw answers', async () => {
   ])
 })
 
-test('the minute’s reload asks three things and keeps the rest', async () => {
+test('the minute’s reload asks four things and keeps the rest', async () => {
   const s = await ready({
     daysOff: [{ date: THU, label: 'Grève' }],
     timetable: { school_year: '2026-2027', weeks: weeks('free') },
@@ -165,12 +173,12 @@ test('the minute’s reload asks three things and keeps the rest', async () => {
 })
 
 for (const [what, changes] of [['profile', { profile: null }], ['settings', { settings: null }]]) {
-  test(`no ${what} row: the load fails`, async () => {
+  test(`no ${what} row: no access`, async () => {
     const { api } = fakeApi(changes)
     const { engine } = createStudentStore(api, { env: fakeEnv() })
     engine.start()
     await flush()
-    assert.equal(engine.getSnapshot().status, 'error')
+    assert.deepEqual(engine.getSnapshot(), { status: 'noAccess', now: { date: MON, time: '10:00' } })
   })
 }
 
@@ -191,13 +199,25 @@ test('the clock is the server’s, measured around the times request only', asyn
   assert.deepEqual(engine.getSnapshot().now, { date: MON, time: '10:30' })
 })
 
+test('a phone in January 1970: the days off are asked around the server’s date', async () => {
+  const fake = fakeApi({ daysOff: [{ date: THU, label: 'Grève' }] })
+  const { engine } = createStudentStore(fake.api, { env: fakeEnv(Date.UTC(1970, 0, 1, 8)) })
+  engine.start()
+  await flush()
+  assert.deepEqual(fake.of('daysOff'), [['2026-11-12', '2027-12-17']])
+  const state = engine.getSnapshot()
+  assert.equal(state.status, 'ready')
+  assert.deepEqual(state.now, { date: MON, time: '10:00' })
+  assert.equal(state.daysOff.labels[THU], 'Grève')
+})
+
 test('two reads that disagree: the times and bookings are asked once more, at once', async () => {
   const s = await ready()
   s.server.slots = [time('s2', THU, '10:05', '10:30', 'b1')]
   s.will.myBookings = [() => []]
   s.server.bookings = [row('b1', THU, '10:05', '10:30')]
   await s.actions.reload()
-  assert.deepEqual(s.names(), [...FULL, 'bookableSlots', 'myBookings'].sort())
+  assert.deepEqual(s.names(), [...FULL, ...LIGHT].sort())
   assert.deepEqual(s.state().bookings[0].slotIds, ['s2'])
 })
 
@@ -206,7 +226,7 @@ test('still disagreeing: asked once, and the rules of the conversion apply', asy
   s.server.slots = [time('s2', THU, '10:05', '10:30', 'gone')]
   s.env.timers.find((t) => t.ms === 60000).fn()
   await flush()
-  assert.deepEqual(s.names(), [...LIGHT, 'bookableSlots', 'myBookings'].sort())
+  assert.deepEqual(s.names(), [...LIGHT, ...LIGHT].sort())
   assert.equal(s.state().status, 'ready')
   assert.deepEqual(s.state().slots, [])
 })
@@ -218,6 +238,116 @@ test('the screens’ helpers read the store’s state', async () => {
   assert.equal(studentCell(state, ME, state.now, WED, '09:05').status, 'available')
   assert.equal(nextAvailableSlot(state, state.now).id, 's1')
   assert.equal(studentDayNote(state, ME, state.now, THU), 'none-available')
+})
+
+// --- One account ----------------------------------------------------------------
+
+const other = { id: OTHER, full_name: 'Élève Test 2', class_name: 'Terminale A', level: 'terminale', class_year: '2026-2027' }
+const signedOut = { status: 'signedOut', now: { date: MON, time: '10:00' } }
+
+test('someone else behind the same api: the light reload ends the store, nothing is combined', async () => {
+  const s = await ready({ timetable: { school_year: '2026-2027', weeks: weeks('free') } })
+  const seen = []
+  s.engine.subscribe(() => seen.push(s.state()))
+  s.server.profile = other
+  s.server.bookings = [row('b7', THU, '10:05', '10:30')]
+  await minute(s)
+  assert.deepEqual(s.names(), LIGHT)
+  assert.deepEqual(s.state(), signedOut)
+  assert.deepEqual(seen, [signedOut])
+  s.calls.length = 0
+  await assert.rejects(s.actions.clearTimetable(), { kind: 'signedOut' })
+  assert.deepEqual(s.calls, [])
+})
+
+test('someone else between the two reads that disagree: the store ends too', async () => {
+  const s = await ready()
+  s.server.slots = [time('s2', THU, '10:05', '10:30', 'b7')]
+  s.will.myBookings = [
+    () => {
+      s.server.profile = other
+      s.server.bookings = [row('b7', THU, '10:05', '10:30')]
+      return []
+    },
+  ]
+  s.will.myProfile = [() => ({ ...other, id: ME })]
+  await minute(s)
+  assert.deepEqual(s.state(), signedOut)
+})
+
+test('a store made for an account refuses the first profile of another', async () => {
+  assert.equal((await ready({}, { account: ME })).state().status, 'ready')
+  assert.deepEqual((await ready({}, { account: OTHER })).state(), signedOut)
+})
+
+const everyAction = (actions) => [
+  () => actions.bookSlot('s1', ME, { topic: 'metiers' }),
+  () => actions.cancelBooking('b1', null, 'malade'),
+  () => actions.setTimetable(blankTimetable('free')),
+  () => actions.clearTimetable(),
+  () => actions.chooseClass('Terminale B'),
+]
+
+test('stopped, signed out, without access or not loaded: every action rejects and sends nothing', async () => {
+  const refuse = (kind, code) => () => {
+    throw new ApiError(kind, code)
+  }
+  const stopped = await ready()
+  stopped.engine.stop()
+  const out = await ready()
+  out.will.settings = [refuse('signedOut', 'not_signed_in')]
+  await minute(out)
+  assert.deepEqual(out.state(), signedOut)
+  const lostRole = await ready()
+  lostRole.will.myBookings = [refuse('refused', 'not_a_student')]
+  await minute(lostRole)
+  assert.deepEqual(lostRole.state(), { ...signedOut, status: 'noAccess' })
+  const early = fakeApi()
+  const notLoaded = createStudentStore(early.api, { env: fakeEnv() })
+
+  for (const [store, code] of [
+    [stopped, 'stopped'],
+    [out, 'not_signed_in'],
+    [lostRole, 'not_a_student'],
+    [{ ...early, ...notLoaded }, 'stopped'],
+  ]) {
+    store.calls.length = 0
+    for (const act of everyAction(store.actions)) await assert.rejects(act(), { code })
+    assert.deepEqual(store.calls, [])
+  }
+  notLoaded.engine.start()
+  early.calls.length = 0
+  // All at once, before the first answer.
+  await Promise.all(everyAction(notLoaded.actions).map((act) => assert.rejects(act(), { code: 'not_ready' })))
+  assert.deepEqual(early.names().filter((name) => !FULL.includes(name)), [])
+})
+
+// --- The cutoff passes between two reloads --------------------------------------
+
+test('a request that crosses the cutoff reads accepted at once, before the server answers', async () => {
+  const s = await ready({
+    now: '2027-01-11T13:34:51.000+02:00',
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+    bookings: [row('b1', WED, '09:05', '09:30', { status: 'pending', long_status: 'requested', long_reason: 'dossier' })],
+  })
+  const before = s.state()
+  const kind = (state) => cancellationKind(state.bookings[0], state.now, state.settings, state.closedDays)
+  assert.deepEqual([before.bookings[0].status, kind(before)], ['pending', 'free'])
+  const tick = s.env.timers.find((t) => t.ms === 15000).fn
+  s.env.advance(15000)
+  tick()
+  const after = s.state()
+  assert.equal(after.now.time, '13:35')
+  assert.deepEqual([after.bookings[0].status, kind(after)], ['confirmed', 'late'])
+  assert.equal(after.bookings[0].autoAccepted, true)
+  assert.equal(after.bookings[0].longStatus, 'dropped')
+  assert.equal(before.bookings[0].status, 'pending')
+  assert.equal(s.state(), after) // a stable snapshot
+  s.env.advance(60000)
+  tick()
+  assert.notEqual(s.state(), after)
+  assert.equal(s.state().bookings, after.bookings) // only the minute changed
+  assert.deepEqual(s.names(), [...LIGHT].sort()) // asked once, and shown before any answer
 })
 
 // --- Booking and cancelling ---------------------------------------------------
@@ -274,6 +404,31 @@ test('cancelBooking resolves the booking as the server left it, after one resend
     ['b1', 'malade'],
     ['b1', 'malade'],
   ])
+})
+
+test('a lost booking is not sent again once a newer tap touched their bookings', async () => {
+  const s = await ready({ bookings: [row('b1', THU, '10:05', '10:30')] })
+  let loseIt
+  s.will.book = [() => new Promise((_, reject) => (loseIt = () => reject(lost())))]
+  const booking = s.actions.bookSlot('s1', ME, { topic: 'metiers' })
+  const outcome = assert.rejects(booking, { kind: 'changed' })
+  const newer = s.actions.cancelBooking('b1', null, 'malade')
+  loseIt()
+  await outcome
+  await newer
+  assert.equal(s.of('book').length, 1)
+})
+
+test('a lost class is not sent again after a newer choice', async () => {
+  const s = await ready()
+  let loseIt
+  s.will.chooseClass = [() => new Promise((_, reject) => (loseIt = () => reject(lost())))]
+  const outcome = assert.rejects(s.actions.chooseClass('Terminale A'), { kind: 'changed' })
+  const newer = s.actions.chooseClass('Terminale B')
+  loseIt()
+  await outcome
+  await newer
+  assert.deepEqual(s.of('chooseClass'), [['Terminale A'], ['Terminale B']])
 })
 
 test('chooseClass reloads everything', async () => {
@@ -345,6 +500,75 @@ test('clearTimetable: resent only while the row is still there', async () => {
   assert.equal(s.state().timetable, null)
 })
 
+// The database may give the keys back in another order.
+const reordered = (value) =>
+  value && typeof value === 'object'
+    ? Object.fromEntries(Object.entries(value).reverse().map(([k, v]) => [k, reordered(v)]))
+    : value
+const saved = (value, school_year = '2026-2027') => ({ school_year, weeks: weeks(value) })
+// A call that does `change` on the server, and whose answer is lost.
+const lostAfter = (change) => () => {
+  change()
+  throw lost()
+}
+
+test('a lost save is a success even if the server orders the grid differently', async () => {
+  const s = await ready()
+  s.will.saveTimetable = [lostAfter(() => (s.server.timetable = { ...saved('free'), weeks: reordered(weeks('free')) }))]
+  await s.actions.setTimetable(blankTimetable('free'))
+  assert.equal(s.of('saveTimetable').length, 1)
+})
+
+test('a lost save, the same row in another order: still as before, so sent again', async () => {
+  const s = await ready({ timetable: saved('busy') })
+  s.will.saveTimetable = [lostAfter(() => (s.server.timetable = { ...saved('busy'), weeks: reordered(weeks('busy')) }))]
+  await s.actions.setTimetable(blankTimetable('free'))
+  assert.equal(s.of('saveTimetable').length, 2)
+})
+
+test('a lost save over last year’s same grid is sent again, not taken for a success', async () => {
+  const s = await ready({ timetable: saved('free', '2025-2026') })
+  s.will.saveTimetable = [fail]
+  await s.actions.setTimetable(blankTimetable('free'))
+  assert.equal(s.of('saveTimetable').length, 2)
+})
+
+test('a lost save or delete, and another device saved something else: neither a success nor sent again', async () => {
+  const s = await ready({ timetable: saved('free') })
+  s.actions.setOnlyCompatible(true)
+  s.will.saveTimetable = [lostAfter(() => (s.server.timetable = saved('unsure')))]
+  await assert.rejects(s.actions.setTimetable(blankTimetable('busy')), { kind: 'changed' })
+  assert.equal(s.of('saveTimetable').length, 1)
+  s.will.deleteTimetable = [lostAfter(() => (s.server.timetable = saved('busy')))]
+  await assert.rejects(s.actions.clearTimetable(), { kind: 'changed' })
+  assert.equal(s.of('deleteTimetable').length, 1)
+  assert.equal(s.state().timetable.onlyCompatible, true) // nothing was deleted
+})
+
+test('a lost delete whose check is overtaken by a newer save never erases it', async () => {
+  const s = await ready({ timetable: saved('busy') })
+  s.actions.setOnlyCompatible(true)
+  s.will.deleteTimetable = [fail]
+  let answerOldRead
+  s.will.myTimetable = [() => new Promise((resolve) => (answerOldRead = () => resolve(saved('busy'))))]
+  const outcome = assert.rejects(s.actions.clearTimetable(), { kind: 'changed' })
+  await flush() // the delete is lost, its check has left
+  s.will.saveTimetable = [
+    () => {
+      s.server.timetable = saved('free')
+      return null
+    },
+  ]
+  s.will.deleteTimetable = [() => (s.server.timetable = null)]
+  await s.actions.setTimetable(blankTimetable('free'))
+  answerOldRead()
+  await outcome
+  assert.equal(s.of('deleteTimetable').length, 1)
+  assert.deepEqual(s.server.timetable, saved('free'))
+  assert.equal(s.state().timetable.days.Q1[1]['07:45'], 'free')
+  assert.equal(s.state().timetable.onlyCompatible, true)
+})
+
 test('setOnlyCompatible shows at once, stays in memory and survives reloads', async () => {
   const s = await ready({ timetable: { school_year: '2026-2027', weeks: weeks('free') } })
   const before = s.state()
@@ -386,4 +610,110 @@ test('useStudentStore keeps one store across renders and loads nothing while ren
   assert.equal(seen.length, 3)
   assert.equal(new Set(seen).size, 1)
   assert.deepEqual(fake.calls, [])
+})
+
+test('another account on the same api: a new store at once, never the old state', () => {
+  const fake = fakeApi()
+  const seen = []
+  let account = ME
+  function Screen() {
+    const [renders, setRenders] = useState(0)
+    const [, actions] = useStudentStore(fake.api, account)
+    seen.push([account, actions])
+    if (renders < 3) {
+      if (renders === 1) account = OTHER
+      setRenders(renders + 1)
+    }
+    return null
+  }
+  renderToString(createElement(Screen))
+  const storesOf = (id) => new Set(seen.filter(([who]) => who === id).map(([, actions]) => actions))
+  assert.equal(storesOf(ME).size, 1)
+  assert.equal(storesOf(OTHER).size, 1)
+  assert.ok(!storesOf(ME).has([...storesOf(OTHER)][0]))
+})
+
+test('two different timetables at once: the second is refused, not said saved', async () => {
+  const s = await ready()
+  const first = s.actions.setTimetable(blankTimetable('free'))
+  await assert.rejects(s.actions.setTimetable(blankTimetable('busy')), { kind: 'busy' })
+  await first
+  assert.equal(s.of('saveTimetable').length, 1)
+})
+
+test('the hour moved later while loading: a request is not shown as accepted', async () => {
+  const s = await ready()
+  s.env.advance(3 * 3600000 + 36 * 60000) // Monday 13:36
+  s.server.now = '2027-01-11T13:36:00.000+02:00'
+  s.server.bookings = [row('b1', WED, '09:05', '09:30', { status: 'pending' })]
+  s.server.slots = [time('s1', WED, '09:05', '09:30', 'b1')]
+  // The first read of the settings still says 13:35.
+  const old = { ...s.server.settings }
+  s.server.settings.cutoff_time = '15:00:00'
+  s.will.settings = [() => old]
+  await s.actions.reload()
+  assert.equal(s.of('settings').length, 2)
+  assert.equal(s.state().settings.cutoffTime, '15:00')
+  assert.equal(s.state().bookings[0].status, 'pending')
+  assert.equal(s.state().bookings[0].autoAccepted, false)
+})
+
+test('a slow « Supprimer » cannot land after a newer save', async () => {
+  const saved = { school_year: '2026-2027', weeks: weeks('free') }
+  const s = await ready({ timetable: { school_year: '2026-2027', weeks: weeks('busy') } })
+  let land
+  s.will.deleteTimetable = [() => new Promise((resolve) => (land = () => resolve((s.server.timetable = null))))]
+  s.will.saveTimetable = [() => ((s.server.timetable = saved), null)]
+  const cleared = s.actions.clearTimetable()
+  const kept = s.actions.setTimetable(blankTimetable('free'))
+  await flush()
+  assert.equal(s.of('saveTimetable').length, 0)
+  land()
+  await Promise.all([cleared, kept])
+  assert.equal(s.state().timetable.days.Q1[1]['07:45'], 'free')
+})
+
+test('the hour moved later just before the old one: asked at once, and shown waiting again', async () => {
+  const s = await ready({
+    bookings: [row('b1', WED, '09:05', '09:30', { status: 'pending' })],
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+  })
+  s.server.settings.cutoff_time = '15:00:00'
+  s.server.now = '2027-01-11T13:35:00.000+02:00'
+  s.env.advance(3 * 3600000 + 35 * 60000)
+  const tick = s.env.timers.find((t) => t.ms === 15000)
+  tick.fn()
+  await flush()
+  await flush()
+  assert.equal(s.of('settings').length, 1)
+  assert.equal(s.state().bookings[0].status, 'pending')
+  tick.fn()
+  await flush()
+  assert.equal(s.of('settings').length, 1) // asked once, not at every tick
+})
+
+test('the cutoff passes while the bookings are on their way: read again before anything reads accepted', async () => {
+  const waiting = [row('b1', WED, '09:05', '09:30', { status: 'pending' })]
+  const { api, server, will, of } = fakeApi({
+    now: '2027-01-11T13:34:59.000+02:00',
+    bookings: waiting,
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+  })
+  const env = fakeEnv()
+  let arrive
+  will.myBookings = [() => new Promise((resolve) => (arrive = () => resolve(structuredClone(waiting))))]
+  const { engine } = createStudentStore(api, { env })
+  engine.start()
+  await flush()
+  server.settings.cutoff_time = '15:00:00' // she moves the hour
+  server.now = '2027-01-11T13:35:01.000+02:00'
+  env.advance(2000)
+  const shown = []
+  engine.subscribe(() => shown.push(engine.getSnapshot().bookings?.[0].status))
+  arrive()
+  await flush()
+  await flush()
+  assert.equal(engine.getSnapshot().bookings[0].status, 'pending')
+  assert.ok(!shown.includes('confirmed'))
+  assert.equal(of('settings').length, 2)
 })

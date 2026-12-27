@@ -5,7 +5,8 @@
 import { KNOWN_CODES } from './errorMessages.js'
 
 // kind: 'refused' (the server said no, nothing was written), 'signedOut', or
-// 'noAnswer' (we don't know if it was written). Never carries the server's
+// 'noAnswer' (we don't know if it was written). The stores add 'changed': after
+// a lost answer, the data shows something else (state/liveData.js). Never carries the server's
 // message, details or hint.
 export class ApiError extends Error {
   constructor(kind, code) {
@@ -66,7 +67,21 @@ function failure({ error, status }) {
   return new ApiError('refused', known ? error.message : 'unknown')
 }
 
-export function createApi(client, { timeoutMs = 15000 } = {}) {
+// `accessToken`: for sign-in (step 4), one api per account. Asked before every
+// request, it gives that account's access token, or null once the session is over
+// or someone else's. The request carries this token itself, so on a shared
+// computer a button of the student before can never act as the next one, even if
+// the client's session changes at that very moment. (supabase-js 2.121.0 keeps an
+// Authorization header that is already there.)
+export function createApi(client, { timeoutMs = 15000, accessToken } = {}) {
+  async function withToken(request, signal) {
+    if (!accessToken) return request(signal)
+    const token = await accessToken()
+    if (signal.aborted) throw new Error('timeout') // too late: not sent any more
+    if (!token) throw new ApiError('signedOut', 'not_signed_in')
+    return request(signal).setHeader('Authorization', `Bearer ${token}`)
+  }
+
   // Sends one request, waiting timeoutMs at most.
   async function send(request) {
     const controller = new AbortController()
@@ -79,9 +94,9 @@ export function createApi(client, { timeoutMs = 15000 } = {}) {
     })
     let result
     try {
-      result = await Promise.race([request(controller.signal), tooLong])
-    } catch {
-      throw new ApiError('noAnswer', 'no_answer')
+      result = await Promise.race([withToken(request, controller.signal), tooLong])
+    } catch (error) {
+      throw error instanceof ApiError ? error : new ApiError('noAnswer', 'no_answer')
     } finally {
       clearTimeout(timer)
     }

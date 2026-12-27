@@ -4,7 +4,6 @@
 import {
   addDays,
   addMinutes,
-  isSchoolDay,
   isSchoolDayWith,
   minutesToTime,
   nextSchoolDay,

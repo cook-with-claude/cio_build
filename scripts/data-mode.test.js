@@ -86,6 +86,25 @@ test('spaces or a quote in front of an old-style key do not hide it', () => {
   }
 })
 
+test('an authorization prefix in front of an old-style key does not hide it', () => {
+  for (const value of [
+    'Bearer eyJabc123', 'bearer eyJabc123', 'BEARER   eyJabc123', ' "Bearer eyJabc123"', "Bearer 'eyJabc123'",
+    'Bearer\teyJabc123', 'Bearer:eyJabc123', 'Authorization: Bearer eyJabc123', 'token=eyJabc123',
+  ]) {
+    assert.throws(
+      () => checkDataMode({ command: 'build', env: { VITE_DATA: 'demo', VITE_ANYTHING: value } }),
+      (error) => error.message.includes('VITE_ANYTHING') && !error.message.includes('abc123'),
+      value,
+    )
+  }
+})
+
+test('ordinary values raise no false alarm', () => {
+  for (const value of ['', 'Bearer', 'bearer of news', URL_OK, KEY_OK, 'sb_publishable_abc_eyJ-eyJ', 'heyJude', 'Bearer EYJ']) {
+    assert.equal(checkDataMode({ command: 'build', env: { VITE_DATA: 'demo', VITE_ANYTHING: value } }), 'demo')
+  }
+})
+
 test('live values: an https address and a publishable key are accepted', () => {
   assert.doesNotThrow(() => checkLiveValues(live))
 })

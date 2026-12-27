@@ -16,15 +16,18 @@ export function checkLiveValues(env) {
   }
 }
 
+// An old-style key at the start of the value, or after a space, a quote, or what
+// comes before a key in a header (`Bearer eyJ...`, `Authorization:eyJ...`).
+// Not anywhere: the random end of a publishable key may contain these letters.
+const OLD_STYLE_KEY = /(?:^|[\s"'`:=,])eyJ/
+
 // command: Vite's "build" or "serve". env: the VITE_* values, plus NETLIFY and
 // GITHUB_ACTIONS.
 // Returns "demo" or "live", or throws.
 export function checkDataMode({ command, env }) {
   // First, in every mode: whatever starts with VITE_ can end up in the website.
   for (const [name, value] of Object.entries(env)) {
-    // A space or a quote pasted in front must not hide an old-style key.
-    const start = value?.replace(/^[\s"']+/, '')
-    if (name.startsWith('VITE_') && (value?.includes('sb_secret_') || start?.startsWith('eyJ'))) {
+    if (name.startsWith('VITE_') && (value?.includes('sb_secret_') || OLD_STYLE_KEY.test(value ?? ''))) {
       throw new Error(`${name} looks like a secret or an old-style key. Never put one in a VITE_ variable: use the publishable key (sb_publishable_...).`)
     }
   }

@@ -123,28 +123,60 @@ test('live « Liste définitive »: waiting requests of a closed day are accepte
   const state = makeState({
     live: true,
     bookings: [
-      booking('b1', WED, '08:10', '08:35', { status: 'pending' }),
+      booking('b1', WED, '07:45', '08:10', { status: 'pending' }),
+      booking('b0', WED, '08:10', '09:00'),
       booking('b2', WED, '09:05', '09:30', { autoAccepted: true, studentId: 'x-2' }),
-      booking('b3', WED, '10:05', '10:30', { source: 'in_person', studentId: 'x-3', topic: null }),
+      booking('b3', WED, '10:05', '10:30', { source: 'in_person', studentId: 'x-3' }),
+      booking('b4', WED, '11:00', '11:25', { source: 'in_person', studentId: 'x-4', topic: null }),
     ],
     notifications: [
-      { id: 'n', kind: 'lateCancel', studentId: 'x-3', slot: { date: WED, start: '13:35', end: '14:00' }, reason: 'malade' },
+      { id: 'n', kind: 'lateCancel', studentId: 'x-2', slot: { date: WED, start: '13:35', end: '14:00' }, reason: 'malade' },
     ],
   })
-  state.students.push({ id: 'x-3', name: 'Élève Test 43', className: '' })
+  state.students.push(
+    { id: 'x-3', name: 'Élève Test 43', className: '' },
+    { id: 'x-4', name: 'Rendez-vous en personne', className: '' }, // no name typed
+  )
   const summary = cutoffSummary(state, afterCutoff)
   assert.ok(!('declined' in summary.days[0]))
-  assert.deepEqual(summaryMessage(summary).body, [
-    'Rendez-vous confirmés (3) :',
-    '• 8h10 · Élève Test 41 · Terminale X · Métiers · acceptée automatiquement',
-    '• 9h05 · Élève Test 42 · Première X · Métiers · acceptée automatiquement',
-    '• 10h05 · Élève Test 43 · en personne',
-    'Annulations tardives (1) :',
-    '• 13h35 · Élève Test 43 · Malade',
-  ])
+  // Word for word docs/emails.md 9a, without the site's address.
+  assert.deepEqual(summaryMessage(summary), {
+    subject: 'Liste définitive : mercredi 18 novembre',
+    body: [
+      'Bonjour,',
+      '5 rendez-vous le mercredi 18 novembre :',
+      '• 7h45 · 25 min · Élève Test 41 · Terminale X · Métiers · accepté automatiquement',
+      '• 8h10 · 50 min · Élève Test 41 · Terminale X · Métiers',
+      '• 9h05 · 25 min · Élève Test 42 · Première X · Métiers · accepté automatiquement',
+      '• 10h05 · 25 min · Élève Test 43 · en personne · Métiers',
+      '• 11h00 · 25 min · Rendez-vous en personne',
+      'Annulations tardives (1) :',
+      '• 13h35 · Élève Test 42 · Première X · Malade',
+      'Les réservations pour ce jour sont closes. Vous pouvez encore annuler un rendez-vous sur le site ; l’élève qui a réservé en ligne reçoit un e-mail.',
+    ],
+  })
   // Before the cutoff, a request is still waiting: not listed as confirmed.
   const before = cutoffSummary(state, { date: MON, time: '10:00' })
-  assert.deepEqual(before.days[0].confirmed.map((c) => c.booking.id), ['b2', 'b3'])
+  assert.deepEqual(before.days[0].confirmed.map((c) => c.booking.id), ['b0', 'b2', 'b3', 'b4'])
+})
+
+test('live « Liste définitive »: an empty day (docs/emails.md 9b), and no empty section', () => {
+  const none = [
+    'Bonjour,',
+    'Aucun rendez-vous le mercredi 18 novembre. Les réservations pour ce jour sont closes : vous n’avez rien à faire.',
+  ]
+  assert.deepEqual(summaryMessage(cutoffSummary(makeState({ live: true }), afterCutoff)).body, none)
+  const notifications = [
+    { id: 'n', kind: 'lateCancel', studentId: 'x-1', slot: { date: WED, start: '13:35', end: '14:00' }, reason: 'controle' },
+  ]
+  assert.deepEqual(summaryMessage(cutoffSummary(makeState({ live: true, notifications }), afterCutoff)).body, [
+    ...none,
+    'Annulations tardives (1) :',
+    '• 13h35 · Élève Test 41 · Terminale X · Contrôle ou examen',
+  ])
+  const bookings = [booking('b1', WED, '10:05', '10:30')]
+  const { body } = summaryMessage(cutoffSummary(makeState({ live: true, bookings }), afterCutoff))
+  assert.ok(!body.some((line) => line.startsWith('Annulations')))
 })
 
 test('the list keeps its days off from the state, and a closed day keeps its list', () => {

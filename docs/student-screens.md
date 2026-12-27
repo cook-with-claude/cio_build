@@ -213,7 +213,7 @@ The student's own store file does this (`[0]` step 3).
 | `auto_accepted`, `long_status`, `long_reason`, `long_reason_other`, `cancelled_by` | `autoAccepted`, `longStatus`, `longReason`, `longReasonOther`, `cancelledBy` | new. `long_status`: empty, `requested`, `granted`, `dropped` |
 | `late_reason` | `lateReason` | only in the answer of `book_slot` and `cancel_my_booking` |
 
-**Read straight from the tables:** `profiles` (`full_name` → `name`, `class_name` → `className`, `level`, `class_year` → `classYear`, `email`); `settings` as for the counselor (`cutoff_time` cut to `"13:35"`), plus `oneUpcomingBookingPerStudent: true`; `timetables` (step 3).
+**Read straight from the tables:** `profiles` (`full_name` → `name`, `class_name` → `className`, `level`, `class_year` → `classYear`); `settings` as for the counselor (`cutoff_time` cut to `"13:35"`), plus `oneUpcomingBookingPerStudent: true`; `timetables` (step 3).
 
 **Two reads that disagree** (they are asked together but answered apart): a time marked with an unknown booking → drop it; a booking whose times aren't in the list → show the card from the booking itself; a free time inside the student's own booking → drop it.
 

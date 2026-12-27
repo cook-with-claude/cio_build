@@ -59,10 +59,6 @@ test('days off become labels by date, inside the range that was asked', () => {
   assert.deepEqual(daysOff, { from: MON, to: FRI, labels: { '2027-02-08': 'Grève', '2027-02-09': 'Fermeture exceptionnelle' } })
 })
 
-test('without a days-off answer, there is no `daysOff`: the bundled calendar decides', () => {
-  assert.equal(counselorState(raw({ daysOff: undefined })).daysOff, undefined)
-})
-
 test('a slot takes the screens’ names', () => {
   const state = counselorState(raw({ slots: [slot('s1', WED, '08:40', '09:05', 'protected')] }))
   assert.deepEqual(state.slots, [{ id: 's1', date: WED, start: '08:40', end: '09:05', kind: 'protected' }])

@@ -35,7 +35,7 @@ These are not `[B]`'s own files, so they come first, in their own pull requests.
 2. Disable the button until the answer comes. Nothing shows as done before the server says yes (ARCH:815).
 3. **Yes:** reload slots and bookings, then the toast.
 4. **An error code:** show its sentence (section 6), reload, never send again by itself (ARCH:440).
-5. **No answer (network):** for a time of the grid, « Ouvrir / Fermer toute la journée », or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:436). For an answer, a cancellation, **« Annuler les rendez-vous de la journée »**, a copy, its undo or a meeting in person: always send the same call again, same id. The whole day is then cancelled, an appointment made in between included (Nadim, 2026-12-26).
+5. **No answer (network):** for a time of the grid, « Ouvrir / Fermer toute la journée », or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:436). For an answer, a cancellation, **« Annuler les rendez-vous de la journée »**, a copy, its undo or a meeting in person: always send the same call again, same id. The whole day is then cancelled, an appointment made in between included (Nadim, 2026-12-26). Not once she has changed the same thing herself since: she is then told to look at the grid.
 
 Send **every** parameter, `null` when empty: only `update_settings` and the two reads have default values.
 

@@ -5,7 +5,7 @@ import * as dates from '@/lib/dates'
 import { cancellationKind, dayBookingBlock } from '@/lib/rules'
 import { countUnsure, PERIODS } from '@/lib/timetable'
 import { upcomingBookingFor } from './selectors.js'
-import { fromServerWeeks, readsDisagree, studentBooking, studentState, toServerWeeks } from './studentState.js'
+import { fromServerWeeks, readsDisagree, settleBookings, studentBooking, studentState, timetableText, toServerWeeks } from './studentState.js'
 
 // Answers in the shape of supabase/tests/database/45_student_reads.test.sql.
 // "Today" is Mon 2027-01-11 10:00: Tue 12 closed on Sunday, Wed 13 open until
@@ -22,7 +22,6 @@ const afternoon = { date: MON, time: '14:00' }
 const ME = '00000000-0000-4000-8000-0000000000b2'
 const profile = {
   id: ME,
-  email: 'eleve.test1@example.test',
   full_name: 'Élève Test 1',
   class_name: 'Terminale B',
   level: 'terminale',
@@ -101,7 +100,6 @@ test('the student, the settings and what only the live stores have', () => {
       className: 'Terminale B',
       level: 'terminale',
       classYear: '2026-2027',
-      email: 'eleve.test1@example.test',
     },
   ])
   assert.deepEqual(state.settings, {
@@ -244,6 +242,65 @@ test('a request still pending on a closed day: reload, and it is shown accepted'
   assert.deepEqual(studentState(answers, morning).bookings.map((b) => b.status), ['confirmed', 'pending'])
 })
 
+// A request of 08:40, just granted 50 minutes: one read is older than the other.
+const half = row('b1', THU, '08:40', '09:05', { long_status: 'requested', long_reason: 'dossier' })
+const whole = row('b1', THU, '08:40', '09:30', { long_status: 'granted', long_reason: 'dossier' })
+
+test('50 minutes granted, the booking read first: reload, and only its own time is kept', () => {
+  const answers = raw({
+    slots: [time('s1', THU, '08:40', '09:05', 'b1'), time('s2', THU, '09:05', '09:30', 'b1')],
+    bookings: [half],
+  })
+  assert.equal(readsDisagree(answers), true)
+  const state = studentState(answers, morning)
+  assert.deepEqual(state.slots.map((s) => s.id), ['s1'])
+  assert.deepEqual(state.bookings[0].slotIds, ['s1'])
+  assert.equal(state.bookings[0].end, '09:05')
+  assert.equal(readsDisagree({ ...answers, bookings: [whole] }), false)
+})
+
+test('50 minutes granted, the times read first: reload, whether or not the second time is listed', () => {
+  const first = time('s1', THU, '08:40', '09:05', 'b1')
+  for (const slots of [[first], [first, time('s2', THU, '09:05', '09:30')]]) {
+    const answers = raw({ slots, bookings: [whole] })
+    assert.equal(readsDisagree(answers), true)
+    const state = studentState(answers, morning)
+    assert.deepEqual(state.slots.map((s) => s.id), ['s1'])
+    assert.deepEqual(state.bookings[0].slotIds, ['s1'])
+    assert.equal(studentCell(state, ME, morning, THU, '08:40').status, 'mine-confirmed')
+  }
+})
+
+// --- Past the cutoff --------------------------------------------------------
+
+test('settleBookings answers like the server once the day has closed', () => {
+  const state = studentState(
+    raw({
+      bookings: [
+        row('b1', WED, '08:40', '09:05', { status: 'pending', long_status: 'requested', long_reason: 'dossier' }),
+        row('b2', THU, '08:40', '09:05', { status: 'pending' }),
+        row('b3', WED, '09:05', '09:30', { status: 'refused' }),
+      ],
+    }),
+    morning,
+  )
+  assert.equal(settleBookings(state, { date: MON, time: '13:34' }), state)
+  const after = settleBookings(state, { date: MON, time: '13:35' })
+  const [accepted, waiting, refused] = after.bookings
+  assert.deepEqual(accepted, {
+    ...state.bookings[0], status: 'confirmed', autoAccepted: true, longStatus: 'dropped', longReason: null,
+  })
+  assert.equal(waiting, state.bookings[1])
+  assert.equal(refused, state.bookings[2])
+  assert.equal(settleBookings(after, { date: MON, time: '13:36' }), after)
+})
+
+test('a longer time she never answered is dropped on an accepted booking too', () => {
+  const state = studentState(raw({ bookings: [row('b1', WED, '08:40', '09:05', { long_status: 'requested' })] }), morning)
+  const [booking] = settleBookings(state, afternoon).bookings
+  assert.deepEqual([booking.status, booking.autoAccepted, booking.longStatus], ['confirmed', false, 'dropped'])
+})
+
 // --- Timetable ------------------------------------------------------------
 
 test('the grid: true is busy, false is free, null is unsure, and back', () => {
@@ -277,6 +334,20 @@ test('a sparse grid: missing periods are unsure, lunch is free', () => {
 test('an all-null grid: every period but lunch is left to check', () => {
   const days = fromServerWeeks(grid(null))
   assert.equal(countUnsure(days), 2 * 5 * (PERIODS.length - 1))
+})
+
+test('timetableText: the order of the keys does not count, the year and the cells do', () => {
+  const reversed = (value) =>
+    value && typeof value === 'object'
+      ? Object.fromEntries(Object.entries(value).reverse().map(([k, v]) => [k, reversed(v)]))
+      : value
+  const row = { school_year: '2026-2027', weeks: grid(false) }
+  const same = { weeks: reversed(row.weeks), school_year: '2026-2027' }
+  assert.notEqual(JSON.stringify(same), JSON.stringify(row))
+  assert.equal(timetableText(same), timetableText(row))
+  assert.notEqual(timetableText({ ...row, school_year: '2025-2026' }), timetableText(row))
+  assert.notEqual(timetableText({ ...row, weeks: grid(null) }), timetableText(row))
+  assert.equal(timetableText(null), null)
 })
 
 const saved = (school_year) => ({ school_year, weeks: grid(false) })

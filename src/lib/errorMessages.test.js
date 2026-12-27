@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { KNOWN_CODES, errorSentence, noAnswerSentence } from './errorMessages.js'
+import { KNOWN_CODES, errorSentence, noAnswerSentence, saysNothingChanged } from './errorMessages.js'
 import { terminaleOnlyNotice } from './messages.js'
 import { topicError } from './topics.js'
 
@@ -96,7 +96,28 @@ test('the lost-network sentences; « Rien n’a été modifié » is never said 
   assert.equal(noAnswerSentence('reading'), 'Connexion interrompue. Les informations affichées ne sont peut-être plus à jour.')
   assert.equal(noAnswerSentence('checking'), 'Connexion interrompue. Nous vérifions si votre action a été enregistrée.')
   assert.equal(noAnswerSentence('acting'), 'Pas de connexion. Votre action n’a peut-être pas été enregistrée : merci de vérifier le planning une fois la connexion rétablie.')
-  assert.equal(errorSentence('no_answer', 'book'), noAnswerSentence('checking'))
+  // What an action throws is final: nothing is being checked any more.
+  assert.equal(errorSentence('no_answer', 'book'), noAnswerSentence('acting'))
+})
+
+test('the codes made in the browser', () => {
+  assert.equal(
+    errorSentence('changed_meanwhile', 'setCell'),
+    'Les informations ont changé entre-temps, et votre action n’a peut-être pas été enregistrée. Voici la version à jour.',
+  )
+  // Nothing was sent.
+  for (const code of ['stopped', 'not_ready']) assert.equal(errorSentence(code, 'book'), GENERAL, code)
+  // The server can't send them.
+  for (const code of ['changed_meanwhile', 'stopped', 'not_ready', 'no_answer']) assert.ok(!KNOWN_CODES.has(code), code)
+})
+
+test('saysNothingChanged: the codes whose sentence is « Rien n’a été modifié »', () => {
+  for (const code of ['unknown', 'bad_request', 'timetable_invalid', 'request_id_required', undefined]) {
+    assert.equal(saysNothingChanged(code), true, code)
+  }
+  for (const code of ['no_answer', 'changed_meanwhile', 'slot_not_available', 'not_signed_in', 'not_a_student', 'terminale_only']) {
+    assert.equal(saysNothingChanged(code), false, code)
+  }
 })
 
 test('a lost answer to a read says nothing about an action', () => {
@@ -156,4 +177,9 @@ test('every code raised in the migrations has a sentence or cannot reach the app
   const missing = [...codes].filter((c) => !KNOWN_CODES.has(c) && !NEVER_SENT_TO_THE_APP.includes(c))
   assert.deepEqual(missing, [])
   assert.deepEqual(NEVER_SENT_TO_THE_APP.filter((c) => !codes.has(c) || KNOWN_CODES.has(c)), [])
+})
+
+test('busy: said as it is, not as a failure', () => {
+  assert.equal(errorSentence('busy', 'saveTimetable'), 'Une action est déjà en cours. Merci de patienter un instant.')
+  assert.equal(saysNothingChanged('busy'), false)
 })
