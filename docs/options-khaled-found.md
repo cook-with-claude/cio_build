@@ -7,7 +7,7 @@ _Khaled's proposal, 2026-12-28. **Waiting for Nadim's answer: nothing here is de
 ## The problem
 - **On GitHub, nobody can choose Codex's model.** OpenAI's page on [`@codex review`](https://learn.chatgpt.com/docs/third-party/github) shows no such setting, doesn't say which model runs, and says only the most serious problems are reported (P0 and P1).
 - **Yet it could replace the review by hand at 5 of the 8 checkpoints** (1, 2, 4, 5 and 6) once the trial ends. Only 3, 7 and 8 are sure to stay by hand.
-- **One comparison so far, PR #79:** on GitHub, no finding. By hand, with GPT-6.3 Astra at High: nothing blocking, but 3 things to correct and 2 questions, all real (`docs/reviews/2026-12-28-action-emails-by-hand.md`). **It isn't a fair test:** GitHub got one sentence, the review by hand the full prompt. Since 2026-12-27, GitHub gets the full prompt too.
+- **One comparison so far, PR #79:** on GitHub, no finding. By hand, with GPT-6.3 Astra at High: nothing blocking, but 3 things to correct and 2 questions, all real (`docs/reviews/2026-12-28-action-emails-by-hand.md`). GitHub was asked twice: with one sentence, then with the full prompt, on the same commit as the review by hand (`aff1f60`). It answered « no major issues » both times. **One case isn't proof:** none of the 3 things to correct was blocking, so GitHub may have left them out because it only reports the most serious problems.
 
 ## The options
 
@@ -54,7 +54,7 @@ _Khaled's proposal, 2026-12-28. **Waiting for Nadim's answer: nothing here is de
 
 ## Questions for Nadim
 - **Q1. Keep the review by hand at all 8 checkpoints, even once the trial ends?** Khaled proposes: yes.
-- **Q2. May Khaled test option 3 on PR #79?** Khaled proposes: yes. PR #79 already has two reviews, so this would be an exception to « never a third », for the test only.
+- **Q2. May Khaled test option 3 on PR #79?** Khaled proposes: yes. PR #79 already has three Codex reviews, two on GitHub and one by hand, so this would be a fourth: an exception to « never a third », for the test only.
 - **Q3. If ChatGPT can't post on GitHub by itself, may we use a connector (Slack, a document or Linear)?** Only to answer if that happens.
 
 The Codex review of PR #79 has questions of its own for Nadim, on the e-mails: they are at the end of `docs/reviews/2026-12-28-action-emails-by-hand.md`.
