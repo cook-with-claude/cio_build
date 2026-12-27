@@ -66,7 +66,7 @@ Done means: docs/definition-of-done.md is met with evidence, the reviewer agents
 Limits (these override CLAUDE.md for cloud threads):
 - Only section [B]. The six rules of docs/sections.md always apply. The coordinator hands out the step and writes the report; it doesn't build. A step that needs a shared file stops and says so: that is a separate [0] pull request, merged first.
 - Never deploy, tag, force-push or delete branches. Merging and Khaled's answers: only as docs/morning-brief.md says (who must say yes, how a verdict is recorded, what to check first). If a condition fails, don't merge; say which one.
-- Codex: only as docs/codex-review.md, « Codex on GitHub », says. While that section is marked not tested, stop at a checkpoint as before: give the branch name and the filled-in prompt, and wait.
+- Codex: only as docs/codex-review.md, « Codex on GitHub », says. Always ask with its full prompt. While that section is marked TRIAL, also give the branch name and the filled-in prompt for the review by hand, and wait for it.
 - Supabase: build and test on a local database inside the thread (supabase start). Never write to any hosted project: no migrations, no data changes, no creating, pausing or deleting. Fake data only.
 - Never run the « Send to cio-dev » GitHub workflow, and never change .github/workflows/ or GitHub environments without saying so in the pull request's title.
 - Don't use connectors (Gmail, Calendar, Drive, Netlify, Vercel...). Never read or edit .env files.
@@ -109,9 +109,7 @@ It uses your ChatGPT subscription (Plus or higher), no API key. Never copy your 
 4. **Model:** look for a model or effort choice. If there is one: **GPT-6.3 Astra, extra-high effort, not fast** (or the best model offered). If there is none, tell Nadim: OpenAI's pages don't say which one it uses.
 
 ## Part 3: the Codex test
-1. Once PR #73 is corrected and pushed, write this comment on it, from your own account:
-
-   `@codex review for data safety: retries after a lost connection, one account's data shown to another, and actions that look successful but were not done`
-
-2. Codex answers on the pull request. Then tell your Claude: « Codex answered on PR #73, go through it ». It checks each finding, and corrects the real ones.
-3. Tell Nadim how it went: did it answer, was it useful, how much of your usage did it take (Codex settings › usage), which model? His Claude then tries the same comment, to see if a night shift can ask by itself. If both work, the « not tested » mark in `docs/codex-review.md` comes off.
+Codex on GitHub answered for the first time on 2026-12-27, on PR #79. What is left is to know how good it is.
+1. Once PR #73 is corrected and pushed, tell your Claude: « Ask Codex on PR #73 ». It writes the comment with the full prompt of `docs/codex-review.md`, « The prompt ».
+2. When Codex has answered: « Codex answered on PR #73, go through it ». Claude checks each finding, and corrects the real ones.
+3. Tell Nadim how much of your usage it took (Codex settings › usage), and which model it used if the page says so. When the reviews on GitHub and by hand have been compared, Nadim decides whether the « TRIAL » mark in `docs/codex-review.md` comes off.
