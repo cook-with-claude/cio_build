@@ -23,6 +23,9 @@ Claude Code stops at each one, says "Codex checkpoint", and waits. **Only that s
 
 ## Codex on GitHub (**TRIAL**, Nadim, 2026-12-26)
 Codex reviews a pull request on GitHub. It answered for the first time on 2026-12-27 (PR #79), asked from Nadim's account. **While this section is marked TRIAL, its review comes on top of the one by hand (« How »), and doesn't replace it:** we are still comparing the two. Setup: `docs/khaled-night-shift.md`, part 2.
+
+**Options Khaled found** for these reviews (his proposal, waiting for Nadim's answer): `docs/options-khaled-found.md`.
+
 - **When:** at a checkpoint only, once CI is green and the reviewer agents have nothing blocking. The Claude that built the step asks, night shifts included.
 - **Always with the full prompt** (Nadim, 2026-12-27): one comment on the pull request, made from « The prompt » below, GitHub version, every bracket filled in. Never a bare `@codex review` or a single sentence. The same prompt also goes in the pull request's description, by-hand version, while this is a trial.
 - **One review.** Claude checks each finding in the code or with a test, corrects the real ones, says why it leaves the others, and saves the review and its answers in `docs/reviews/`. Codex never changes the code: the one that writes isn't the one that checks.
