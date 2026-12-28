@@ -49,17 +49,21 @@ const isDoubtful = (time, active) =>
 // A request still waiting on a day that already reads closed.
 const isLateRequest = (booking, closed) => booking.status === 'pending' && closed.has(booking.date)
 
-// A request that these settings call closed, on a day the server still held open
-// at its own time: she has moved the hour later since they were read.
+// An appointment these settings call closed, on a day the server still held open
+// at its own time: she has moved the hour later since they were read. A confirmed
+// one too: it would ask the student for a reason to cancel.
 function isCutoffOutdated(booking, settings, { now, days }) {
   const day = days.find((d) => d.date === booking.date)
   return (
-    (booking.status === 'pending' || booking.long_status === 'requested') &&
     Boolean(day) &&
     !['closed', 'holiday'].includes(day.reason) &&
     isLocked(booking.date, { date: now.slice(0, 10), time: now.slice(11, 16) }, { cutoffTime: settings.cutoff_time.slice(0, 5) })
   )
 }
+
+// An appointment on a day off: the school closed the day in between, which
+// cancels it.
+const isOnDayOff = (booking, { days }) => days.some((d) => d.date === booking.date && d.reason === 'holiday')
 
 // True when the loader should ask for the settings, times and bookings once
 // more. Still true after that: studentState decides.
@@ -70,7 +74,7 @@ export function readsDisagree({ settings, bookable, bookings }) {
     bookable.slots.some((t) => isDoubtful(t, active)) ||
     active.some((b) => isPartlyMarked(b, bookable.slots)) ||
     bookings.some((b) => isLateRequest(b, closed)) ||
-    active.some((b) => isCutoffOutdated(b, settings, bookable))
+    active.some((b) => isOnDayOff(b, bookable) || isCutoffOutdated(b, settings, bookable))
   )
 }
 

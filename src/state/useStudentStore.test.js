@@ -601,7 +601,7 @@ test('useStudentStore keeps one store across renders and loads nothing while ren
   const seen = []
   function Screen() {
     const [renders, setRenders] = useState(0)
-    const [state, actions] = useStudentStore(fake.api)
+    const [state, actions] = useStudentStore(fake.api, ME)
     seen.push(actions)
     if (renders < 2) setRenders(renders + 1)
     return createElement('p', null, state.status)
@@ -685,11 +685,11 @@ test('the hour moved later just before the old one: asked at once, and shown wai
   tick.fn()
   await flush()
   await flush()
-  assert.equal(s.of('settings').length, 1)
+  assert.equal(s.of('settings').length, 2) // once more, since the hour has moved
   assert.equal(s.state().bookings[0].status, 'pending')
   tick.fn()
   await flush()
-  assert.equal(s.of('settings').length, 1) // asked once, not at every tick
+  assert.equal(s.of('settings').length, 2) // not at every tick
 })
 
 test('the cutoff passes while the bookings are on their way: read again before anything reads accepted', async () => {
@@ -716,4 +716,117 @@ test('the cutoff passes while the bookings are on their way: read again before a
   assert.equal(engine.getSnapshot().bookings[0].status, 'pending')
   assert.ok(!shown.includes('confirmed'))
   assert.equal(of('settings').length, 2)
+})
+
+test('the cutoff passes during the second read: read once more before anything reads accepted', async () => {
+  const waiting = [row('b1', WED, '09:05', '09:30', { status: 'pending' })]
+  const s = await ready({
+    now: '2027-01-11T13:34:50.000+02:00',
+    bookings: waiting,
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+  })
+  // The first set disagrees: a time held by an appointment that wasn't read.
+  s.will.bookableSlots = [() => ({ now: s.server.now, days: s.server.days, slots: [time('s1', WED, '09:05', '09:30', 'b2')] })]
+  let arrive
+  s.will.myBookings = [
+    () => structuredClone(waiting),
+    () => new Promise((resolve) => (arrive = () => resolve(structuredClone(waiting)))),
+  ]
+  const done = s.actions.reload()
+  await flush()
+  s.server.bookings = [row('b1', WED, '09:05', '09:30', { status: 'refused' })] // refused just in time
+  s.server.slots = []
+  s.env.advance(20000)
+  s.server.now = '2027-01-11T13:35:10.000+02:00'
+  const shown = []
+  s.engine.subscribe(() => shown.push(s.state().bookings[0].status))
+  arrive()
+  await done
+  assert.equal(s.of('myBookings').length, 3)
+  assert.equal(s.state().bookings[0].status, 'refused')
+  assert.ok(!shown.includes('confirmed'))
+})
+
+test('the hour moved later while loading: a confirmed appointment is still cancelled freely', async () => {
+  const s = await ready({
+    bookings: [row('b1', WED, '09:05', '09:30')],
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+  })
+  s.env.advance(3 * 3600000 + 36 * 60000) // Monday 13:36
+  s.server.now = '2027-01-11T13:36:00.000+02:00'
+  const old = { ...s.server.settings }
+  s.server.settings.cutoff_time = '15:00:00'
+  s.will.settings = [() => old]
+  await s.actions.reload()
+  const { bookings, now, settings, closedDays } = s.state()
+  assert.equal(cancellationKind(bookings[0], now, settings, closedDays), 'free')
+})
+
+test('the hour moved later just after the day closed: the times and bookings are read again', async () => {
+  const s = await ready({
+    now: '2027-01-11T13:34:58.000+02:00',
+    bookings: [row('b1', WED, '09:05', '09:30', { status: 'pending' })],
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+  })
+  // Read at 13:34:58; closed at 13:35:00; the hour moved; then the settings read.
+  const early = { now: s.server.now, days: s.server.days, slots: s.server.slots }
+  const waiting = s.server.bookings
+  s.will.bookableSlots = [() => structuredClone(early)]
+  s.will.myBookings = [() => structuredClone(waiting)]
+  s.server.settings.cutoff_time = '15:00:00'
+  s.server.days = [{ date: WED, reason: 'closed', label: null, free_tomorrow: false }]
+  s.server.bookings = [row('b1', WED, '09:05', '09:30', { auto_accepted: true })]
+  await s.actions.reload()
+  assert.equal(s.state().bookings[0].status, 'confirmed')
+})
+
+test('a closure read before the appointment it cancels: both are read again', async () => {
+  const s = await ready({ bookings: [row('b1', WED, '09:05', '09:30')], slots: [time('s1', WED, '09:05', '09:30', 'b1')] })
+  const before = s.server.bookings
+  s.will.myBookings = [() => structuredClone(before)]
+  s.server.days = [{ date: WED, reason: 'holiday', label: 'Grève', free_tomorrow: false }]
+  s.server.slots = []
+  s.server.bookings = [row('b1', WED, '09:05', '09:30', { status: 'cancelled', cancelled_by: 'school' })]
+  await s.actions.reload()
+  assert.equal(s.state().bookings[0].status, 'cancelled')
+})
+
+test('a phone’s clock put forward, then back: the request reads waiting again', async () => {
+  const s = await ready({
+    now: '2027-01-11T13:34:00.000+02:00',
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+    bookings: [row('b1', WED, '09:05', '09:30', { status: 'pending' })],
+  })
+  const tick = s.env.timers.find((t) => t.ms === 15000).fn
+  s.will.settings = [() => new Promise(() => {})] // the check never answers
+  s.env.advance(120000)
+  tick()
+  assert.equal(s.state().bookings[0].status, 'confirmed')
+  s.env.advance(-120000)
+  tick()
+  assert.equal(s.state().bookings[0].status, 'pending')
+})
+
+test('« Réservable demain » shows as soon as the hour passes, before any reload', async () => {
+  const s = await ready({
+    now: '2027-01-11T13:34:50.000+02:00',
+    days: [{ date: THU, reason: null, label: null, free_tomorrow: false }],
+    slots: [time('s1', THU, '09:05', '09:30')],
+  })
+  const note = () => studentDayNote(s.state(), ME, s.state().now, THU)
+  assert.equal(note(), null)
+  s.env.advance(15000)
+  s.env.timers.find((t) => t.ms === 15000).fn()
+  assert.equal(note(), 'same-week')
+  assert.deepEqual(s.names(), []) // nothing was asked
+})
+
+test('a booking belongs to whoever is signed in, whatever the screen passes', async () => {
+  const s = await ready()
+  assert.equal((await s.actions.bookSlot('s1', OTHER, { topic: 'metiers' })).studentId, ME)
+})
+
+test('the hook refuses to start without an account', () => {
+  const Screen = () => useStudentStore(fakeApi().api) && null
+  assert.throws(() => renderToString(createElement(Screen)), /account/)
 })

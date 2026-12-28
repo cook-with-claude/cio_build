@@ -501,13 +501,30 @@ test('« Réessayer » after a meeting lost for good keeps its id, once it settl
   assert.deepEqual(ids().slice(8), ['id-5', 'id-5', 'id-6'])
 })
 
-test('a lost meeting that had arrived and was cancelled since is recorded anew', async () => {
+test('a lost meeting that had arrived and was cancelled since: she is told, it is never recorded anew by itself', async () => {
   const { fake, actions } = await start()
+  const ids = () => fake.named('addMeeting').map(([sent]) => sent.requestId)
   const answered = (status) => () => booking('m1', WED, '08:40', '09:05', { source: 'in_person', status })
-  fake.script.addMeeting = [lostAfter(), lostAfter(), answered('cancelled'), answered('confirmed')]
+  fake.script.addMeeting = [lostAfter(), lostAfter(), answered('cancelled')]
   await assert.rejects(actions.addMeeting(meetingAt('08:40')), { kind: 'noAnswer' })
-  assert.equal((await actions.addMeeting(meetingAt('08:40'))).status, 'confirmed')
-  assert.deepEqual(fake.named('addMeeting').map(([sent]) => sent.requestId), ['id-1', 'id-1', 'id-1', 'id-2'])
+  await assert.rejects(actions.addMeeting(meetingAt('08:40')), CHANGED)
+  assert.deepEqual(ids(), ['id-1', 'id-1', 'id-1'])
+  await actions.addMeeting(meetingAt('08:40')) // her own new decision
+  assert.equal(ids().at(-1), 'id-2')
+
+  // Cancelled between the lost answer and the second try of one click.
+  fake.script.addMeeting = [lostAfter(), answered('cancelled')]
+  await assert.rejects(actions.addMeeting(meetingAt('09:30')), CHANGED)
+  assert.deepEqual(ids().slice(4), ['id-3', 'id-3'])
+})
+
+test('a double tap on a meeting gets one answer, a refusal included', async () => {
+  const { fake, actions } = await start()
+  fake.script.addMeeting = [() => {
+    throw new ApiError('refused', 'unknown')
+  }]
+  const taps = await Promise.allSettled([actions.addMeeting(meetingAt('08:40')), actions.addMeeting(meetingAt('08:40'))])
+  assert.deepEqual(taps.map((tap) => tap.reason?.message), ['refused:unknown', 'refused:unknown'])
 })
 
 // --- No access any more ---------------------------------------------------------------
@@ -580,7 +597,7 @@ test('a double tap sends once, whatever the action', async () => {
 test('before the first answer, the hook gives the status and the time only', () => {
   const seen = []
   const Screen = () => {
-    const [state, actions] = useCounselorStore(fakeApi().api, MON)
+    const [state, actions] = useCounselorStore(fakeApi().api, MON, 'a')
     seen.push([state, actions])
     return null
   }
@@ -745,4 +762,111 @@ test('two cancellations of one day do not wait for each other', async () => {
   await flush()
   assert.equal(fake.named('cancel').length, 2)
   await Promise.all(both)
+})
+
+// --- Actions that change the same times --------------------------------------------------
+
+const NEXT = '2027-01-18'
+
+// `older` is sent and its answer held, then `newer` is tapped, then the older one
+// is lost: the newer one waits for it, and the older one is not sent again.
+async function crossed(older, olderCall, newer, newerCall, db) {
+  const t = await start(db)
+  const first = await t.actions.copyPreviousWeek(MON) // a batch to undo
+  t.fake.calls.length = 0
+  let lose
+  t.fake.script[olderCall] = [() => new Promise((_, reject) => (lose = () => reject(lost())))]
+  const one = older(t.actions, first.batchId)
+  one.catch(() => {})
+  await flush()
+  const two = newer(t.actions, first.batchId)
+  await flush()
+  const what = `${olderCall}, then ${newerCall}`
+  const sent = () => t.fake.calls.map(([name]) => name).filter((name) => WRITES.includes(name))
+  assert.deepEqual(sent(), [olderCall], `${what}: the newer one waits`)
+  lose()
+  await assert.rejects(one, CHANGED, what)
+  await two
+  assert.deepEqual(sent(), [olderCall, newerCall], `${what}: the older one is not sent again`)
+}
+
+test('an undo, a copy or a refusal never undoes a newer change of the same times, in either order', async () => {
+  const db = {
+    slots: [slot('s1', WED, '08:40', '09:05'), slot('s2', WED, '10:05', '10:30')],
+    bookings: [booking('b1', WED, '08:40', '09:05', { status: 'pending' })],
+  }
+  const undo = [(a, batch) => a.undoCopy(batch), 'undoCopy']
+  const copy = [(a) => a.copyPreviousWeek(MON), 'copyWeek']
+  const open = [(a) => a.openDay(WED), 'openDay']
+  const close = [(a) => a.closeDay(WED), 'closeDay']
+  const cell = [(a) => a.toggleCell(WED, '10:05', 'protected'), 'setCell']
+  const refuse = [(a) => a.refuseRequest('b1'), 'answer']
+  for (const [a, b] of [[undo, open], [undo, close], [undo, copy], [undo, cell], [refuse, close], [refuse, open], [refuse, copy]]) {
+    await crossed(...a, ...b, db)
+    await crossed(...b, ...a, db)
+  }
+})
+
+test('a copy leaves after the changes of the week it reads, which are not sent again after it', async () => {
+  const db = { slots: [slot('s1', WED, '08:40', '09:05')] }
+  const copyNext = [(a) => a.copyPreviousWeek(NEXT), 'copyWeek']
+  await crossed((a) => a.toggleCell(WED, '08:40', 'open'), 'setCell', ...copyNext, db)
+  await crossed((a) => a.closeDay(WED), 'closeDay', ...copyNext, db)
+  await crossed((a) => a.openDay(WED), 'openDay', ...copyNext, db)
+})
+
+test('« Annuler la journée » is sent again even after a copy of that week', async () => {
+  const { fake, actions } = await start()
+  let lose
+  fake.script.cancelDay = [() => new Promise((_, reject) => (lose = () => reject(lost())))]
+  const cancelled = actions.cancelDay(WED)
+  await flush()
+  await actions.copyPreviousWeek(NEXT)
+  lose()
+  await cancelled
+  assert.equal(fake.named('cancelDay').length, 2)
+})
+
+test('cancel the day, open it, cancel it again: the third tap is not said done', async () => {
+  const { fake, actions } = await start()
+  let answer
+  fake.script.cancelDay = [() => new Promise((resolve) => (answer = resolve))]
+  const first = actions.cancelDay(WED)
+  const second = actions.openDay(WED)
+  await assert.rejects(actions.cancelDay(WED), { kind: 'busy' })
+  answer(null)
+  await Promise.all([first, second])
+  assert.deepEqual([fake.named('cancelDay').length, fake.named('openDay').length], [1, 1])
+})
+
+test('« Refuser » the longer time lost, then the appointment cancelled: not said done', async () => {
+  const asked = booking('b1', WED, '08:40', '09:05', { long_status: 'requested' })
+  const { fake, actions } = await start({ bookings: [asked] })
+  fake.script.answer = [lostAfter(() => (fake.db.bookings = [{ ...asked, status: 'cancelled', long_status: 'dropped' }]))]
+  await assert.rejects(actions.refuseRequest('b1'), CHANGED)
+  assert.equal(fake.named('answer').length, 1)
+})
+
+test('a lost click on an empty week is not sent again once the length of the times has changed', async () => {
+  const { fake, actions } = await start()
+  fake.script.setCell = [lostAfter(() => (fake.db.settings = { ...fake.db.settings, slot_minutes: 45 }))]
+  await assert.rejects(actions.toggleCell(WED, '08:40', 'open'), CHANGED)
+  assert.equal(fake.named('setCell').length, 1)
+})
+
+test('before the first answer, no action is sent', async () => {
+  const fake = fakeApi()
+  fake.script.settings = [() => new Promise(() => {})] // never answers
+  const { engine, actions } = createCounselorStore(fake.api, { env, weekStart: MON })
+  engine.start()
+  for (const click of [
+    () => actions.cancelDay(WED), () => actions.acceptRequest('b1'), () => actions.copyPreviousWeek(NEXT),
+    () => actions.undoCopy('batch'), () => actions.addMeeting(meetingAt('08:40')),
+  ]) await assert.rejects(click(), ApiError)
+  assert.deepEqual(fake.calls.filter(([name]) => WRITES.includes(name)), [])
+})
+
+test('the hook refuses to start without an account', () => {
+  const Screen = () => useCounselorStore(fakeApi().api, MON) && null
+  assert.throws(() => renderToStaticMarkup(createElement(Screen)), /account/)
 })

@@ -24,8 +24,8 @@ const weekPath = (monday) => `grid/${monday}`
 const dayPath = (date) => `${weekPath(startOfWeek(date))}/${date}`
 const cellPath = (date, start) => `${dayPath(date)}/${start}`
 const bookingPath = (id) => `booking/${id}`
-// The day of an appointment she cancelled: its times (two for 50 minutes) are
-// given back or closed. Not the grid's paths: it stops an older change of those
+// The day of an appointment she cancelled or refused: its times (two for 50
+// minutes) are given back or closed. Not the grid's paths: it stops an older change of those
 // times, but not « Annuler la journée ».
 const freedWeekPath = (monday) => `freed/${monday}`
 const freedPath = (date) => `${freedWeekPath(startOfWeek(date))}/${date}`
@@ -33,6 +33,11 @@ const freedPath = (date) => `${freedWeekPath(startOfWeek(date))}/${date}`
 // cancellation is never sent after such a change, whose times it would undo.
 const changedWeekPath = (monday) => `changed/${monday}`
 const changedPath = (date) => `${changedWeekPath(startOfWeek(date))}/${date}`
+// The week a copy reads. An older change of it is over before the copy leaves, and
+// isn't sent again after it: a time she closed must not be copied open. Not for
+// « Annuler la journée », which is always sent again.
+const copiedWeekPath = (monday) => `copied/${monday}`
+const copiedPath = (date) => `${copiedWeekPath(startOfWeek(date))}/${date}`
 
 // What « Ouvrir toute la journée » makes of an empty time (open_day in the SQL):
 // the first one of the morning is protected.
@@ -49,6 +54,7 @@ function refusalCheck(asked, bookings) {
     // Accepted meanwhile, « Refuser » would now refuse its longer time instead.
     return { refused: 'done', pending: 'before' }[found.status] ?? 'changed'
   }
+  if (found.status !== 'confirmed') return 'changed' // cancelled: its longer time went with it
   return { dropped: 'done', requested: 'before' }[found.longStatus] ?? 'changed'
 }
 
@@ -88,9 +94,11 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
   const isLoaded = (data, date) => date >= firstDays.get(data)
 
   // The check of a click on her grid: `isDone(data)` is what she asked,
-  // `read(data)` what it changes. A day that wasn't loaded can't be told.
-  function gridCheck(date, isDone, read) {
+  // `slotsOf(data)` what it changes. A day that wasn't loaded can't be told.
+  function gridCheck(date, isDone, slotsOf) {
     const data = engine.requireData()
+    // The length too: in an empty week, a new setting changes what a click opens.
+    const read = (d) => `${slotMinutesOn(d.slots, date, d.settings)} ${looks(slotsOf(d))}`
     const before = isLoaded(data, date) ? read(data) : null
     return (after) => {
       if (!isLoaded(after, date)) return 'unknown'
@@ -101,12 +109,12 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
   }
 
   async function dayAction(name, date, send, isDone) {
-    const check = gridCheck(date, isDone, (d) => looks(d.slots.filter((s) => s.date === date)))
+    const check = gridCheck(date, isDone, (d) => d.slots.filter((s) => s.date === date))
     const id = newId()
     return engine.run(`${name}:${date}`, () => send(date, id), {
       check,
       touches: [dayPath(date), changedPath(date)],
-      yieldsTo: [dayPath(date), freedPath(date)],
+      yieldsTo: [dayPath(date), freedPath(date), copiedPath(date)],
     })
   }
 
@@ -117,13 +125,17 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
     return answer && counselorBooking(answer, engine.getSnapshot().data?.slots ?? [])
   }
 
-  // Meetings whose answer never came: day, time and details -> request id. The same
-  // details sent again keep their id, so a meeting that did arrive isn't
-  // refused as « vient d'être réservé ». Holds names: emptied with the data.
+  // Meetings sent and not settled: day, time and details -> { requestId, lost }.
+  // `lost`: its answer never came. The same details sent again keep their id, so a
+  // meeting that did arrive isn't refused as « vient d'être réservé ». Holds names:
+  // emptied with the data.
   const unanswered = new Map()
   engine.subscribe(() => {
     if (['signedOut', 'noAccess'].includes(engine.getSnapshot().status)) unanswered.clear()
   })
+
+  // Copies made here: batch id -> the Monday it filled, which its undo changes too.
+  const copiedInto = new Map()
 
   // Async, so that a store that has ended rejects and never throws.
   const actions = {
@@ -139,12 +151,12 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
       const check = gridCheck(
         date,
         (d) => kindNow(d) === sent.kind,
-        (d) => looks(slotsInCell(d.slots, date, start, minutes)),
+        (d) => slotsInCell(d.slots, date, start, minutes),
       )
       return engine.run(`toggleCell:${date}:${start}:${kind}`, () => api.setCell(sent), {
         check,
         touches: [cellPath(date, start), changedPath(date)],
-        yieldsTo: [cellPath(date, start), freedPath(date)],
+        yieldsTo: [cellPath(date, start), freedPath(date), copiedPath(date)],
       })
     },
     async openDay(date) {
@@ -174,13 +186,22 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
     // -> { batchId, count }: the server's count, and the id to undo it with.
     async copyPreviousWeek(weekStart) {
       const batchId = newId()
+      copiedInto.set(batchId, weekStart)
       const copy = async () => ({ batchId, count: await api.copyWeek(weekStart, batchId) })
       return engine.run(`copyPreviousWeek:${weekStart}`, copy, {
-        touches: [weekPath(weekStart), changedWeekPath(weekStart)],
+        touches: [weekPath(weekStart), changedWeekPath(weekStart), copiedWeekPath(addDays(weekStart, -7))],
         yieldsTo: [weekPath(weekStart), freedWeekPath(weekStart)],
       })
     },
-    undoCopy: async (batchId) => engine.run(`undoCopy:${batchId}`, () => api.undoCopy(batchId)),
+    async undoCopy(batchId) {
+      const monday = copiedInto.get(batchId)
+      return engine.run(`undoCopy:${batchId}`, () => api.undoCopy(batchId), {
+        ...(monday && {
+          touches: [weekPath(monday), changedWeekPath(monday)],
+          yieldsTo: [weekPath(monday), freedWeekPath(monday)],
+        }),
+      })
+    },
 
     // `changes` holds only what she changed.
     async updateSettings(changes) {
@@ -207,7 +228,8 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
       return onBooking(`refuseRequest:${id}`, () => api.answer(id, 'refuse'), {
         check: (after) =>
           waits && isLoaded(after, booking.date) ? refusalCheck(booking, after.bookings) : 'unknown',
-        touches: [bookingPath(id)],
+        touches: booking ? [bookingPath(id), freedPath(booking.date)] : [bookingPath(id)],
+        yieldsTo: booking ? [bookingPath(id), changedPath(booking.date)] : [bookingPath(id)],
       })
     },
     async counselorCancel(id, closeSlot) {
@@ -226,21 +248,16 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
       const path = `meeting/${date}/${start}`
       const details = JSON.stringify([name, topic])
       const meeting = `${path} ${details}`
-      const isRetry = unanswered.has(meeting)
-      let reused = isRetry
-      let requestId = unanswered.get(meeting) ?? newId()
-      const send = () => {
-        unanswered.set(meeting, requestId)
-        return api.addMeeting({ date, start, name, topic, requestId })
-      }
+      const entry = unanswered.get(meeting) ?? { requestId: newId(), lost: false }
+      const isRetry = entry.lost
       const call = async () => {
-        const answer = await send()
-        if (!reused || answer?.status !== 'cancelled') return answer
-        // It had arrived, and was cancelled since: this click is a new meeting.
-        engine.requireData() // nothing more is sent once the store has ended
-        reused = false
-        requestId = newId()
-        return send()
+        unanswered.set(meeting, entry)
+        const answer = await api.addMeeting({ date, start, name, topic, requestId: entry.requestId })
+        if (answer?.status !== 'cancelled') return answer
+        // It had arrived, and was cancelled since, maybe with the whole day. Never
+        // recorded anew by itself: she is told, and her next click is a new meeting.
+        unanswered.delete(meeting)
+        throw new ApiError('changed', 'changed_meanwhile')
       }
       try {
         const booking = await onBooking(`addMeeting:${date}:${start}`, call, {
@@ -251,7 +268,10 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
         unanswered.delete(meeting)
         return booking
       } catch (error) {
-        if (error?.kind !== 'refused') throw error
+        if (error?.kind !== 'refused') {
+          if (error?.kind !== 'busy') entry.lost = true
+          throw error
+        }
         // A refusal that says nothing about the meeting (too many requests, for
         // one) leaves an earlier lost try as unsure as it was: its id is kept.
         if (isRetry && saysNothingChanged(error.code)) throw new ApiError('noAnswer', 'no_answer')
@@ -274,6 +294,7 @@ export const screenState = ({ status, stale, data, now, busy }) =>
 // -> [state, actions]. `weekStart` is the Monday on screen, `account` whoever is
 // signed in (their id): the same `api` can serve another account later.
 export function useCounselorStore(api, weekStart, account) {
+  if (!account) throw new Error('useCounselorStore needs the account that is signed in')
   // One store per `api` and account, kept across renders. A new one is used at
   // once: the previous account's state isn't returned even for one render.
   const make = () => ({ api, account, ...createCounselorStore(api, { weekStart }) })

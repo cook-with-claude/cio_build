@@ -59,7 +59,10 @@ const READS = {
 }
 
 function failure({ error, status }) {
-  if (status === 401 || error.message === 'not_signed_in') return new ApiError('signedOut', 'not_signed_in')
+  // 403 with 42501: the database took this account's rights away. Any other 403 may
+  // come from a filter on the way.
+  const isRightless = status === 403 && error.code === '42501'
+  if (status === 401 || isRightless || error.message === 'not_signed_in') return new ApiError('signedOut', 'not_signed_in')
   // Below 400 with an error: a body we can't read (captive portal, proxy), so
   // the write may have been done. Likewise 408.
   if (!status || status < 400 || status === 408 || status >= 500) return new ApiError('noAnswer', 'no_answer')
@@ -67,13 +70,14 @@ function failure({ error, status }) {
   return new ApiError('refused', known ? error.message : 'unknown')
 }
 
-// `accessToken`: for sign-in (step 4), one api per account. Asked before every
+// `accessToken`: required, one api per account (null: only for a test without one). Asked before every
 // request, it gives that account's access token, or null once the session is over
 // or someone else's. The request carries this token itself, so on a shared
 // computer a button of the student before can never act as the next one, even if
 // the client's session changes at that very moment. (supabase-js 2.121.0 keeps an
 // Authorization header that is already there.)
 export function createApi(client, { timeoutMs = 15000, accessToken } = {}) {
+  if (accessToken === undefined) throw new Error('createApi needs accessToken, the token of its own account')
   async function withToken(request, signal) {
     if (!accessToken) return request(signal)
     const token = await accessToken()

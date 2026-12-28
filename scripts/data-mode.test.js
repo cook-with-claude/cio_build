@@ -89,6 +89,7 @@ test('spaces or a quote in front of an old-style key do not hide it', () => {
 test('an authorization prefix in front of an old-style key does not hide it', () => {
   for (const value of [
     'Bearer eyJabc123', 'bearer eyJabc123', 'BEARER   eyJabc123', ' "Bearer eyJabc123"', "Bearer 'eyJabc123'",
+    'https://x.test/eyJabc.eyJdef.ghi', '(eyJabc.eyJdef.ghi)', 'Bearer%20eyJabc.eyJdef.ghi',
     'Bearer\teyJabc123', 'Bearer:eyJabc123', 'Authorization: Bearer eyJabc123', 'token=eyJabc123',
   ]) {
     assert.throws(

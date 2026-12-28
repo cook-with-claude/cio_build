@@ -63,7 +63,8 @@ function dayStatuses(state, studentId, now, date) {
 // 'same-week': it says the day has a slot the student will see « Disponible »
 // tomorrow morning (and saw this morning), so it reveals nothing they can't
 // see anyway (docs/rules.md, privacy).
-// The live app gets no time for such a day, only `state.freeTomorrow`.
+// The live app gets no time for such a day, only `state.freeTomorrow`; just after
+// the hour, until the next load, it still has the times of before.
 // 'closed': past the day's cutoff. 'same-week': a day of this week after the
 // hour with a slot the student could take tomorrow (open, free, and fitting
 // their timetable if « Seulement les créneaux compatibles » is on); its
@@ -74,9 +75,8 @@ function dayStatuses(state, studentId, now, date) {
 export function studentDayNote(state, studentId, now, date) {
   const block = dayBookingBlock(date, now, state.settings, state.closedDays, state.daysOff)
   if (block === 'closed') return block
-  if (block === 'same-week' && state.freeTomorrow) {
-    if (state.freeTomorrow[date]) return block
-  } else if (block === 'same-week') {
+  if (block === 'same-week') {
+    if (state.freeTomorrow?.[date]) return block
     const tomorrow = state.slots.filter((s) => s.date === date && isOpenAndFree(state, s))
     if (tomorrow.some((s) => !(onlyCompatible(state) && !slotFitsStudent(state, s)))) return 'same-week'
     if (tomorrow.length) return 'none-compatible'

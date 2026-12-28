@@ -55,7 +55,7 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
 
   // `data`: the state, and in `kept` what only a full load asks for.
   async function load({ full, previous }) {
-    const startedAt = clock()
+    let startedAt = clock()
     const asked = askTimes()
     let [profile, settings, times, bookings, kept] = await readAll([
       askProfile(),
@@ -75,8 +75,14 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
       const then = studentState(raw, beirutNow(times.offset, startedAt))
       return settleBookings(then, beirutNow(times.offset, clock())) !== then
     }
-    if (readsDisagree({ settings, bookable: times.bookable, bookings }) || crossed()) {
+    // She moved the hour since the last load: were the times read before or after?
+    const hourMoved = previous && previous.state.settings.cutoffTime !== settings.cutoff_time.slice(0, 5)
+    let again = hourMoved || readsDisagree({ settings, bookable: times.bookable, bookings }) || crossed()
+    // Once for a disagreement, and once more if the cutoff passed during that read.
+    for (let left = 2; again && left > 0; left -= 1) {
+      startedAt = clock()
       ;[profile, settings, times, bookings] = await readAll([askProfile(), askSettings(), askTimes(), api.myBookings()])
+      again = crossed()
     }
     const raw = { ...kept, profile, settings, bookable: times.bookable, bookings }
     const state = studentState(raw, beirutNow(times.offset, clock()))
@@ -102,16 +108,19 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
   let from = []
   let snapshot
   // The loaded state (`source`) as it reads now: with the switch, and with the
-  // requests settled if the clock has passed their cutoff since the load.
+  // requests settled if the clock has passed their cutoff since the load. Always
+  // worked out from what was loaded: a phone's clock set back takes it back too.
   let view = {}
+  const statuses = ({ bookings }) => bookings.map((b) => `${b.status} ${b.longStatus}`).join()
 
   function stateNow(source, now) {
     if (source !== view.source || onlyCompatible !== view.onlyCompatible) {
       const { timetable } = source
       const state = timetable ? { ...source, timetable: { ...timetable, onlyCompatible } } : source
-      view = { source, onlyCompatible, state }
+      view = { source, onlyCompatible, loaded: state, state }
     }
-    view.state = settleBookings(view.state, now)
+    const next = settleBookings(view.loaded, now)
+    if (statuses(next) !== statuses(view.state)) view.state = next
     return view.state
   }
 
@@ -159,8 +168,9 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
   // and cancelling are safe to send again as they are.
   const actions = {
     // One id per click, the same if the click is sent again.
-    async bookSlot(slotId, studentId, { topic, topicOther = null, longReason = null, longReasonOther = null }) {
-      live.requireData()
+    // The second argument is the demo's student: here, whoever is signed in.
+    async bookSlot(slotId, _, { topic, topicOther = null, longReason = null, longReasonOther = null }) {
+      const studentId = live.requireData().state.students[0].id
       const click = { slotId, topic, topicOther, longReason, longReasonOther, requestId: newId() }
       const answer = await live.run(`bookSlot:${slotId}`, () => api.book(click), {
         touches: ['booking'],
@@ -209,6 +219,7 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
 // screen is mounted (state, not useMemo, which React may forget). Mounting again
 // starts empty: nothing of a student is kept outside the screen.
 export function useStudentStore(api, account) {
+  if (!account) throw new Error('useStudentStore needs the account that is signed in')
   const create = () => ({ api, account, store: createStudentStore(api, { account }) })
   const [held, setHeld] = useState(create)
   let current = held

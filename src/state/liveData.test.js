@@ -495,7 +495,8 @@ test('lost answer during another action: only a reload that was kept decides', a
 test('outdated reloads: looked at again twice at most, then the lost answer is thrown', async () => {
   const { engine, loads } = await ready()
   const one = action()
-  const done = watch(engine.run('book', one.call, { check: () => assert.fail('nothing to decide with') }))
+  const read = [] // what the check was given: an outdated answer must never be
+  const done = watch(engine.run('book', one.call, { check: (data) => read.push(data) && 'before' }))
   engine.run('cancel', action().call) // never answered
   one.tries[0].fail('noAnswer')
   await flush()
@@ -508,6 +509,7 @@ test('outdated reloads: looked at again twice at most, then the lost answer is t
   assert.equal(done.error.kind, 'noAnswer')
   assert.equal(loads.length, 4)
   assert.equal(one.tries.length, 1)
+  assert.deepEqual(read, [])
 })
 
 test('an outdated reload, then a good one: sent again', async () => {
@@ -1043,4 +1045,59 @@ test('stopped and started again before the answer is lost: not sent again', asyn
   await flush()
   assert.equal(done.error.kind, 'noAnswer')
   assert.equal(tries.length, 1)
+})
+
+test('close, open, close: the third tap is not taken for the first, nor said done', async () => {
+  const { engine, loads } = await ready()
+  const [close, open] = [action(), action()]
+  const first = watch(engine.run('close', close.call, { touches: ['day'] }))
+  const double = watch(engine.run('close', close.call, { touches: ['day'] }))
+  const second = watch(engine.run('open', open.call, { touches: ['day'] }))
+  const third = watch(engine.run('close', close.call, { touches: ['day'] }))
+  await flush()
+  assert.equal(third.error.kind, 'busy')
+  close.tries[0].ok('closed')
+  await flush()
+  open.tries[0].ok('opened')
+  await flush()
+  loads.slice(1).forEach((load) => load.answer('B'))
+  await flush()
+  assert.deepEqual([first.value, double.value, second.value], ['closed', 'closed', 'opened'])
+  assert.deepEqual([close.tries.length, open.tries.length], [1, 1])
+})
+
+test('an answer that comes once the account is out, or the screen gone, is not given back', async () => {
+  for (const [end, expected] of [
+    [async ({ engine, loads }) => {
+      engine.reload()
+      loads.at(-1).fail('refused', 'not_counselor')
+      await flush()
+    }, { kind: 'refused', code: 'not_counselor' }],
+    [({ engine }) => engine.stop(), { kind: 'noAnswer', code: 'no_answer' }],
+  ]) {
+    for (const lostFirst of [false, true]) {
+      const t = await ready()
+      const { call, tries } = action()
+      const done = watch(t.engine.run('accept', call))
+      if (lostFirst) {
+        tries[0].fail('noAnswer')
+        await flush()
+        t.loads.at(-1).answer('B')
+        await flush()
+      }
+      await end(t)
+      tries.at(-1).ok('Élève Test 1')
+      await flush()
+      assert.equal(done.value, undefined)
+      assert.deepEqual({ kind: done.error.kind, code: done.error.code }, expected)
+    }
+  }
+})
+
+test('before the first answer, run() sends nothing', async () => {
+  const { engine } = setup()
+  engine.start()
+  const { call, tries } = action()
+  await assert.rejects(engine.run('cancelDay', call), { code: 'not_ready' })
+  assert.equal(tries.length, 0)
 })

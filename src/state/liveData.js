@@ -120,6 +120,19 @@ export function createLiveData({ load, refreshMs = 60000, tickMs = 15000, env = 
 
   const askFull = () => (fullFrom = sent + 1)
 
+  // Has a newer action than this click touched one of these paths?
+  const isOvertaken = (click, paths) =>
+    [...touched].some(([path, n]) => n > click && paths.some((mine) => overlap(mine, path)))
+
+  // A server's answer, on its way back to the screen: it holds a student's
+  // details, so it goes no further than the data does. The action was done, so
+  // it is never said to be refused.
+  function release(answer) {
+    if (over) throw over
+    if (!started) throw new ApiError('noAnswer', 'no_answer')
+    return answer
+  }
+
   // May this answer still be written? Not if the engine stopped or signed out
   // since it left, if a newer one was kept, if an action was running or ended
   // meanwhile (it may show the time before the click), or if the key changed.
@@ -206,7 +219,7 @@ export function createLiveData({ load, refreshMs = 60000, tickMs = 15000, env = 
       }
     }
     const first = await attempt(send, full)
-    if (first.ok) return first.answer
+    if (first.ok) return release(first.answer)
     if (first.error?.kind !== 'noAnswer') throw first.error
 
     // Another action may have made the reload useless: look again.
@@ -221,15 +234,14 @@ export function createLiveData({ load, refreshMs = 60000, tickMs = 15000, env = 
       // A check that breaks can't tell: the lost answer is what counts.
     }
     if (verdict === 'done') return undefined
-    const overtaken = [...touched].some(([path, n]) => n > click && yieldsTo.some((mine) => overlap(mine, path)))
-    if (verdict === 'changed' || (verdict === 'before' && overtaken)) {
+    if (verdict === 'changed' || (verdict === 'before' && isOvertaken(click, yieldsTo))) {
       throw new ApiError('changed', 'changed_meanwhile')
     }
     if (verdict !== 'before') throw first.error
 
     older = []
     const second = await attempt(send, full)
-    if (second.ok) return second.answer
+    if (second.ok) return release(second.answer)
     // The first try may have worked: never let the second one's refusal say
     // that nothing was changed.
     const { error } = second
@@ -294,7 +306,8 @@ export function createLiveData({ load, refreshMs = 60000, tickMs = 15000, env = 
     // Sends `call`, reloads, and settles like the server. While `name` runs,
     // the same name gets the same promise: a double tap sends once. `what` is
     // its content, where it can differ: another content isn't sent, and must not
-    // look saved, so it is thrown as kind 'busy'.
+    // look saved, so it is thrown as kind 'busy'. The same goes for a tap that
+    // comes after a newer, opposite one (close, open, close).
     //
     // When the answer is lost, `check(data)` reads the reloaded data:
     //   'done'    what was asked is there: a success, without the server's answer
@@ -305,16 +318,19 @@ export function createLiveData({ load, refreshMs = 60000, tickMs = 15000, env = 
     // action has touched one of `yieldsTo` (its own paths unless said), and that
     // newer action leaves once this one's call is over.
     run(name, call, { check = () => 'before', full = false, touches = [name], yieldsTo = touches, what } = {}) {
-      const no = refusal()
+      const no = refusal() ?? (data === null ? new ApiError('refused', 'not_ready') : null)
       if (no) return Promise.reject(no)
       const running = pending.get(name)
-      if (running) return running.what === what ? running.promise : Promise.reject(new ApiError('busy', 'busy'))
+      if (running) {
+        const isSameTap = running.what === what && !isOvertaken(running.click, running.yieldsTo)
+        return isSameTap ? running.promise : Promise.reject(new ApiError('busy', 'busy'))
+      }
       const older = [...pending.values()]
         .filter((e) => e.sending && e.yieldsTo.some((theirs) => touches.some((path) => overlap(theirs, path))))
         .map((e) => e.sending)
       const click = (clicks += 1)
       touches.forEach((path) => touched.set(path, click))
-      const entry = { what, yieldsTo, sending: null }
+      const entry = { what, yieldsTo, click, sending: null }
       entry.promise = act(call, { check, full, yieldsTo }, click, entry, older).finally(() => {
         pending.delete(name)
         publish()

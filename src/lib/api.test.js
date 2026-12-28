@@ -43,7 +43,7 @@ const METHODS = [
 ]
 
 test('the api has the calls of docs/foundation.md section 1, and no other', () => {
-  assert.deepEqual(Object.keys(createApi(fakeClient().client)).sort(), [...METHODS].sort())
+  assert.deepEqual(Object.keys(createApi(fakeClient().client, { accessToken: null })).sort(), [...METHODS].sort())
 })
 
 // What each method is given, and what the server must receive.
@@ -91,7 +91,7 @@ test('each method sends its parameters in the body, never in the address', async
   assert.deepEqual(SENT.map(([m]) => m).sort(), Object.keys(CALLS).sort())
   for (const [method, args, fn, params] of SENT) {
     const { client, log } = fakeClient({ data: 'answer', error: null, status: 200 })
-    assert.equal(await createApi(client)[method](...args), 'answer', method)
+    assert.equal(await createApi(client, { accessToken: null })[method](...args), 'answer', method)
     assert.equal(log.length, 1, method)
     assert.equal(log[0].fn, fn, method)
     assert.deepEqual(log[0].params, params, method)
@@ -103,7 +103,7 @@ test('each method sends its parameters in the body, never in the address', async
 test('every parameter is sent, null when missing', async () => {
   for (const [method, { params }] of Object.entries(CALLS)) {
     const { client, log } = fakeClient()
-    await createApi(client)[method]()
+    await createApi(client, { accessToken: null })[method]()
     assert.deepEqual(log[0].params, Object.fromEntries(params.map((p) => [p, null])), method)
   }
 })
@@ -116,7 +116,7 @@ test('table reads: named columns only, no filter, no automatic retry', async () 
   ]
   for (const [method, table, select] of reads) {
     const { client, log } = fakeClient({ data: { a: 1 }, error: null, status: 200 })
-    assert.deepEqual(await createApi(client)[method](), { a: 1 })
+    assert.deepEqual(await createApi(client, { accessToken: null })[method](), { a: 1 })
     const { signal, ...asked } = log[0]
     assert.deepEqual(asked, { table, select, retry: false, single: true }, method)
     assert.ok(signal instanceof AbortSignal)
@@ -126,7 +126,7 @@ test('table reads: named columns only, no filter, no automatic retry', async () 
 // --- The three kinds of failure -------------------------------------------------
 
 const rejects = async (reply, kind, code, options) => {
-  const api = createApi(fakeClient(reply).client, options)
+  const api = createApi(fakeClient(reply).client, { accessToken: null, ...options })
   await assert.rejects(api.book({}), (error) => {
     assert.ok(error instanceof ApiError)
     assert.deepEqual([error.kind, error.code], [kind, code])
@@ -154,12 +154,13 @@ test('refused unknown: anything else, and no server text', async () => {
   await rejects(refusal(400, '22P02', 'day_closed'), 'refused', 'unknown')
   await rejects(refusal(409, 'P0001', 'day_closed'), 'refused', 'unknown')
   await rejects(refusal(404, 'PGRST202', 'Élève Test 1'), 'refused', 'unknown')
-  await rejects(refusal(403, '42501', 'permission denied'), 'refused', 'unknown')
+  await rejects(refusal(403, '', 'blocked by a filter'), 'refused', 'unknown')
 })
 
 test('signedOut: HTTP 401 or not_signed_in', async () => {
   await rejects(refusal(401, '42501', 'permission denied'), 'signedOut', 'not_signed_in')
   await rejects(refusal(401, 'PGRST301', 'JWT expired'), 'signedOut', 'not_signed_in')
+  await rejects(refusal(403, '42501', 'permission denied'), 'signedOut', 'not_signed_in') // rights taken away
   await rejects(refusal(400, 'P0001', 'not_signed_in'), 'signedOut', 'not_signed_in')
 })
 
@@ -172,8 +173,8 @@ test('noAnswer: no network, HTTP 5xx or a thrown error', async () => {
     throw new Error('Élève Test 1')
   }
   await rejects(thrown, 'noAnswer', 'no_answer')
-  await assert.rejects(createApi({ rpc: thrown }).myRole(), { message: 'noAnswer:no_answer' })
-  await assert.rejects(createApi({ from: thrown }).settings(), { message: 'noAnswer:no_answer' })
+  await assert.rejects(createApi({ rpc: thrown }, { accessToken: null }).myRole(), { message: 'noAnswer:no_answer' })
+  await assert.rejects(createApi({ from: thrown }, { accessToken: null }).settings(), { message: 'noAnswer:no_answer' })
 })
 
 // A captive portal or filtering proxy: the write may have been done.
@@ -198,12 +199,12 @@ test('the timer is cleared after an answer and after a failure; 15 s by default'
   t.mock.timers.enable({ apis: ['setTimeout'] })
   for (const reply of [{ data: 1, error: null, status: 200 }, refusal(400, 'P0001', 'day_closed')]) {
     const { client, log } = fakeClient(reply)
-    await createApi(client).myRole().catch(() => {})
+    await createApi(client, { accessToken: null }).myRole().catch(() => {})
     t.mock.timers.tick(20000)
     assert.equal(log[0].signal.aborted, false)
   }
   const { client, log } = fakeClient(() => new Promise(() => {}))
-  const call = assert.rejects(createApi(client).myRole(), { kind: 'noAnswer' })
+  const call = assert.rejects(createApi(client, { accessToken: null }).myRole(), { kind: 'noAnswer' })
   await Promise.resolve()
   t.mock.timers.tick(14999)
   assert.equal(log[0].signal.aborted, false)
@@ -258,4 +259,9 @@ test('a token that never comes, or comes too late: given up, and never sent', as
   give('late')
   await new Promise(setImmediate)
   assert.equal(log.length, 0)
+})
+
+test('an api made without saying whose token it carries is refused at once', () => {
+  assert.throws(() => createApi(fakeClient().client), /accessToken/)
+  assert.throws(() => createApi(fakeClient().client, { timeoutMs: 5 }), /accessToken/)
 })

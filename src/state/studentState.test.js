@@ -301,6 +301,13 @@ test('a longer time she never answered is dropped on an accepted booking too', (
   assert.deepEqual([booking.status, booking.autoAccepted, booking.longStatus], ['confirmed', false, 'dropped'])
 })
 
+test('a day recorded closed stays closed when she moves the hour later: the request reads accepted', () => {
+  const answers = raw({ bookings: [row('b1', WED, '08:40', '09:05', { status: 'pending' })] })
+  answers.settings = { ...answers.settings, cutoff_time: '20:00:00' }
+  answers.bookable = { ...answers.bookable, days: [{ date: WED, reason: 'closed', label: null, free_tomorrow: false }] }
+  assert.equal(studentState(answers, afternoon).bookings[0].status, 'confirmed')
+})
+
 // --- Timetable ------------------------------------------------------------
 
 test('the grid: true is busy, false is free, null is unsure, and back', () => {

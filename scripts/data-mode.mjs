@@ -18,8 +18,9 @@ export function checkLiveValues(env) {
 
 // An old-style key at the start of the value, or after a space, a quote, or what
 // comes before a key in a header (`Bearer eyJ...`, `Authorization:eyJ...`).
-// Not anywhere: the random end of a publishable key may contain these letters.
-const OLD_STYLE_KEY = /(?:^|[\s"'`:=,])eyJ/
+// Elsewhere (`https://x/eyJ...`, `Bearer%20eyJ...`), only its full shape, two parts
+// starting with eyJ: the random end of a publishable key may contain these letters.
+const OLD_STYLE_KEY = /(?:^|[\s"'`:=,])eyJ|eyJ[\w-]+\.eyJ/
 
 // command: Vite's "build" or "serve". env: the VITE_* values, plus NETLIFY and
 // GITHUB_ACTIONS.
