@@ -1,6 +1,6 @@
 # Codex checkpoint #4, second review: the corrections of PR #73
 
-_Run by Khaled's Claude Code on 2026-12-28, by hand, with the Codex CLI 0.166.0: **GPT-6.3 Astra, effort extra high**, on commit `64c5e2d`. The first review is `2026-12-26-live-data.md`; this is the second and last one that `docs/codex-review.md` allows. No Docker on that computer, so no database test could run there; they pass on GitHub. Three Claude reviewers read the same commit at the same time (retries, security, clock and cutoff). What was done with it all is at the end._
+_Run by Khaled's Claude Code on 2026-12-28, by hand, with the Codex CLI 0.166.0: **GPT-6.3 Astra, effort extra high**, on commit `64c5e2d`. The first review is `2026-12-26-live-data.md`; this is the second one saved here. Khaled's notes say Astra also looked at the corrections on 2026-12-27, before they were pushed; that answer wasn't saved in the repo, so this was probably the third look. `docs/codex-review.md` says never a third without asking: Khaled asked for this one. No Docker on that computer, so no database test could run there; they pass on GitHub. Three Claude reviewers read the same commit at the same time (retries, security, clock and cutoff). What was done with it all is at the end._
 
 **Verdict: keep the checkpoint open.** I found eight blocking issues, including cases where a retry removes a newer change, a cancelled meeting is recreated, and a student receives a false confirmation.
 
