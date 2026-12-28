@@ -5,15 +5,22 @@
 import { useState } from 'react'
 import { ApiError } from '../lib/api.js'
 import { addDays } from '../lib/dates.js'
+import { isLocked } from '../lib/rules.js'
 import { beirutNow, clockOffset } from '../lib/serverClock.js'
 import { createLiveData, readAll } from './liveData.js'
 import { readsDisagree, settleBookings, studentBooking, studentState, timetableText, toServerWeeks } from './studentState.js'
+import { ACTIVE_BOOKING_STATUSES } from './selectors.js'
 import { useLiveData } from './useLiveData.js'
 
 // Days off are asked from a while back (past appointments) to the end of the
 // coming year; the server gives 401 days at most.
 const DAYS_OFF_BEFORE = 60
 const DAYS_OFF_AFTER = 340
+
+// Which of their appointments are past the cutoff at `now`: a confirmed one too,
+// since its cancellation then asks for a reason.
+const lockedAt = ({ bookings, settings, closedDays }, now) =>
+  bookings.filter((b) => ACTIVE_BOOKING_STATUSES.includes(b.status) && isLocked(b.date, now, settings, closedDays)).map((b) => b.id).join()
 
 // One store belongs to one account: `account` (the signed-in user's id, which is
 // also profiles.id) or, when not given, the first profile it reads.
@@ -53,7 +60,7 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
     return { from, to, list: await api.daysOff(from, to) }
   }
 
-  // `data`: the state, and in `kept` what only a full load asks for.
+  // `data`: the state, when it was made, and in `kept` what only a full load asks for.
   async function load({ full, previous }) {
     let startedAt = clock()
     const asked = askTimes()
@@ -72,8 +79,9 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
     // hour just before it, after the settings were read.
     const crossed = () => {
       const raw = { ...kept, profile, settings, bookable: times.bookable, bookings }
-      const then = studentState(raw, beirutNow(times.offset, startedAt))
-      return settleBookings(then, beirutNow(times.offset, clock())) !== then
+      const before = beirutNow(times.offset, startedAt)
+      const then = studentState(raw, before)
+      return lockedAt(then, beirutNow(times.offset, clock())) !== lockedAt(then, before)
     }
     // She moved the hour since the last load: were the times read before or after?
     const hourMoved = previous && previous.state.settings.cutoffTime !== settings.cutoff_time.slice(0, 5)
@@ -85,18 +93,19 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
       again = crossed()
     }
     const raw = { ...kept, profile, settings, bookable: times.bookable, bookings }
-    const state = studentState(raw, beirutNow(times.offset, clock()))
-    return { data: { state, kept }, offset: times.offset }
+    const at = beirutNow(times.offset, clock())
+    return { data: { state: studentState(raw, at), at, kept }, offset: times.offset }
   }
 
   const live = createLiveData({ load, env })
 
-  // When the clock passes a request's cutoff, the screen shows it accepted at
-  // once; the server is asked right away, in case she has just moved the hour.
+  // When the clock passes an appointment's cutoff, the screen follows at once (a
+  // request reads accepted, marked `stale`); the server is asked right away, in
+  // case she has just refused it or moved the hour.
   let asked = null
   live.subscribe(() => {
     const { data, now } = live.getSnapshot()
-    if (!data || data === asked || settleBookings(data.state, now) === data.state) return
+    if (!data || data === asked || lockedAt(data.state, now) === lockedAt(data.state, data.at)) return
     asked = data
     live.reload()
   })
@@ -130,7 +139,11 @@ export function createStudentStore(api, { account, env, newId = () => crypto.ran
     from = [inner, onlyCompatible]
     const { data, status, stale, now, busy } = inner
     if (!data) view = {} // nothing of the student stays behind
-    snapshot = data ? { ...stateNow(data.state, now), status, stale, now, busy } : { status, now }
+    if (data) {
+      const state = stateNow(data.state, now)
+      // Settled by this clock alone: not sure until the server has said so.
+      snapshot = { ...state, status, stale: stale || state !== view.loaded, now, busy }
+    } else snapshot = { status, now }
     return snapshot
   }
 

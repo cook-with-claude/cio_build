@@ -517,7 +517,7 @@ One more test: the guard of the first review's point 1 (a lost « Supprimer » m
 **Left, and why**
 - **B3, two tabs or two devices: true.** A lost action sent again can undo one made in another tab in the short time between the check and the second try. Only the server can close this. It joins the small database change already proposed in `docs/foundation.md`, « Sending again ». **For Nadim.**
 - **B2, the other half:** a request already waiting for its token when the screen closes still leaves, as the account that tapped it. Step 4 must make the token `null` once the session is over (`docs/foundation.md`, section 2).
-- **B7, between two loads:** showing a waiting request as accepted when the hour passes was the first review's point 8, and is what the server does. If she refused it seconds before and the phone is offline, the card is wrong until the next load, and `stale` is true. The screen must show that. **For Nadim (Q2).**
+- **B7, between two loads:** showing a waiting request as accepted when the hour passes was the first review's point 8, and is what the server does. If she refused it seconds before and the phone is offline, the card is wrong until the next load. Since the review on GitHub (`2026-12-28-live-data-github.md`), `stale` is true from that very moment, until the server confirms. The screen must show that. **For Nadim (Q2).**
 - **S2, S10 and her clock:** they need `counselor_days` (`docs/counselor-screens.md`, section 0): settling her requests by a phone's wrong clock could hide « Refuser » too early.
 - **S5:** the planning can be out of date for the time another action takes; that action reloads it.
 - **S9:** a new French sentence. **For Nadim.**

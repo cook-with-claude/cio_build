@@ -830,3 +830,60 @@ test('the hook refuses to start without an account', () => {
   const Screen = () => useStudentStore(fakeApi().api) && null
   assert.throws(() => renderToString(createElement(Screen)), /account/)
 })
+
+test('the cutoff passes while a confirmed appointment is on its way: read again, still cancelled freely', async () => {
+  const mine = [row('b1', WED, '09:05', '09:30')]
+  const s = await ready({ now: '2027-01-11T13:34:59.000+02:00', bookings: mine, slots: [time('s1', WED, '09:05', '09:30', 'b1')] })
+  let arrive
+  s.will.myBookings = [() => new Promise((resolve) => (arrive = () => resolve(structuredClone(mine))))]
+  const done = s.actions.reload()
+  await flush()
+  s.server.settings.cutoff_time = '15:00:00' // she moves the hour just before it
+  s.server.now = '2027-01-11T13:35:01.000+02:00'
+  s.env.advance(2000)
+  arrive()
+  await done
+  const { bookings, now, settings, closedDays } = s.state()
+  assert.equal(cancellationKind(bookings[0], now, settings, closedDays), 'free')
+})
+
+test('the hour passes between two loads for a confirmed appointment: asked at once, once', async () => {
+  const s = await ready({
+    now: '2027-01-11T13:34:51.000+02:00',
+    bookings: [row('b1', WED, '09:05', '09:30')],
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+  })
+  s.server.settings.cutoff_time = '15:00:00'
+  s.server.now = '2027-01-11T13:35:06.000+02:00'
+  const tick = s.env.timers.find((t) => t.ms === 15000).fn
+  s.env.advance(15000)
+  tick()
+  await flush()
+  await flush()
+  const { bookings, now, settings, closedDays } = s.state()
+  assert.equal(cancellationKind(bookings[0], now, settings, closedDays), 'free')
+  const asked = s.calls.length
+  s.env.advance(15000)
+  tick()
+  await flush()
+  assert.equal(s.calls.length, asked)
+})
+
+test('an acceptance only worked out from the clock is marked as maybe out of date, until the server confirms', async () => {
+  const s = await ready({
+    now: '2027-01-11T13:34:51.000+02:00',
+    bookings: [row('b1', WED, '09:05', '09:30', { status: 'pending' })],
+    slots: [time('s1', WED, '09:05', '09:30', 'b1')],
+  })
+  assert.equal(s.state().stale, false)
+  s.will.myBookings = [fail] // the check is lost
+  s.env.advance(15000)
+  s.env.timers.find((t) => t.ms === 15000).fn()
+  assert.deepEqual([s.state().bookings[0].status, s.state().stale], ['confirmed', true])
+  await flush()
+  assert.equal(s.state().stale, true)
+  s.server.now = '2027-01-11T13:35:10.000+02:00'
+  s.server.bookings = [row('b1', WED, '09:05', '09:30', { status: 'refused' })] // refused just in time
+  await minute(s)
+  assert.deepEqual([s.state().bookings[0].status, s.state().stale], ['refused', false])
+})
