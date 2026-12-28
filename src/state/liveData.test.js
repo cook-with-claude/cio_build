@@ -1072,7 +1072,12 @@ test('an answer that comes once the account is out, or the screen gone, is not g
       engine.reload()
       loads.at(-1).fail('refused', 'not_counselor')
       await flush()
-    }, { kind: 'refused', code: 'not_counselor' }],
+    }, { kind: 'noAnswer', code: 'no_answer' }],
+    [async ({ engine, loads }) => {
+      engine.reload()
+      loads.at(-1).fail('signedOut', 'not_signed_in')
+      await flush()
+    }, { kind: 'signedOut', code: 'not_signed_in' }],
     [({ engine }) => engine.stop(), { kind: 'noAnswer', code: 'no_answer' }],
   ]) {
     for (const lostFirst of [false, true]) {

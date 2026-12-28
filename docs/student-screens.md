@@ -58,7 +58,7 @@ _Written 2026-12-25 and checked again the same day against `main` with PR #60 an
 - « Vos messages » goes (`StudentView.jsx:46, 86-88`). Left in, the page breaks: `state.messages` doesn't exist any more (reproduced).
 
 **To do: booking**
-- **The result comes from the answer, never from the setting.** `BookingDialog.jsx:49` guesses « demande » or « confirmé » from `approvalMode`. Use the answer's `status`, topic and times. A retry can even bring back a booking cancelled since: say so, don't say « envoyée ».
+- **The result comes from the answer, never from the setting.** `BookingDialog.jsx:49` guesses « demande » or « confirmé » from `approvalMode`. Use the answer's `status`, topic and times for that one message only; the card reads the state, which can already be newer. A retry can even bring back a booking cancelled since: say so, don't say « envoyée ».
 - **Keep « Vous avez déjà un rendez-vous » away while sending.** The window shows it as soon as a booking exists and `done` isn't set (`:35`). If the store reloads before the window gets its answer, a successful booking flashes « Vous avez déjà un rendez-vous ». Hold the window on « sending » until its own answer.
 - **`oneUpcomingBookingPerStudent` isn't in the database's settings.** Without it, the warning never appears and the student fills in the form for nothing (reproduced). The store sets it to `true`.
 - While sending: button disabled, and closing the window doesn't lose the result (a toast gives it).

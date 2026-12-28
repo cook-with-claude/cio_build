@@ -126,10 +126,10 @@ export function createLiveData({ load, refreshMs = 60000, tickMs = 15000, env = 
 
   // A server's answer, on its way back to the screen: it holds a student's
   // details, so it goes no further than the data does. The action was done, so
-  // it is never said to be refused.
+  // it is never said to be refused, even by the loss of the account's role.
   function release(answer) {
-    if (over) throw over
-    if (!started) throw new ApiError('noAnswer', 'no_answer')
+    if (over?.kind === 'signedOut') throw over
+    if (over || !started) throw new ApiError('noAnswer', 'no_answer')
     return answer
   }
 

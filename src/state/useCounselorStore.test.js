@@ -813,6 +813,19 @@ test('a copy leaves after the changes of the week it reads, which are not sent a
   await crossed((a) => a.toggleCell(WED, '08:40', 'open'), 'setCell', ...copyNext, db)
   await crossed((a) => a.closeDay(WED), 'closeDay', ...copyNext, db)
   await crossed((a) => a.openDay(WED), 'openDay', ...copyNext, db)
+  await crossed((a) => a.copyPreviousWeek(MON), 'copyWeek', ...copyNext, db)
+  await crossed((a, batch) => a.undoCopy(batch), 'undoCopy', ...copyNext, db)
+  const booked = { ...db, bookings: [booking('b1', WED, '08:40', '09:05')] }
+  await crossed((a) => a.counselorCancel('b1', true), 'cancel', ...copyNext, booked)
+})
+
+test('a copy is not sent again after a newer change of the week it reads', async () => {
+  const db = { slots: [slot('s1', WED, '08:40', '09:05')] }
+  const copyNext = [(a) => a.copyPreviousWeek(NEXT), 'copyWeek']
+  await crossed(...copyNext, (a) => a.closeDay(WED), 'closeDay', db)
+  await crossed(...copyNext, (a) => a.toggleCell(WED, '10:05', 'open'), 'setCell', db)
+  await crossed(...copyNext, (a) => a.copyPreviousWeek(MON), 'copyWeek', db)
+  await crossed(...copyNext, (a, batch) => a.undoCopy(batch), 'undoCopy', db)
 })
 
 test('« Annuler la journée » is sent again even after a copy of that week', async () => {

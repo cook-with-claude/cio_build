@@ -159,7 +159,7 @@ Both are new on screen: **Nadim approves the look before anything is built** (`v
 - Any time without an appointment, closed, open or protected, from now on; no student rule applies (ARCH:465-466).
 - Name: 40 characters at most, live counter, checked with `trimText` and `isCleanText(text, 40)` (`src/lib/text.js`). Empty is fine: « Rendez-vous en personne ».
 - Topic: the whole list of `topics.js` without « Autre ».
-- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:528). So keep the form as sent until the answer. **After a lost connection the fields stay locked and « Réessayer » sends the same id** (`docs/mockups/ajouter-rendez-vous.html`): a new id would say « vient d’être réservé » about her own meeting, or add a second one. If she gives up instead, reload the grid: the meeting may be there.
+- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:528). So keep the form as sent until the answer. **After a lost connection the fields stay locked and « Réessayer » sends the same id** (`docs/mockups/ajouter-rendez-vous.html`): a new id would say « vient d’être réservé » about her own meeting, or add a second one. If she gives up instead, reload the grid: the meeting may be there. If it was recorded and cancelled since, the action throws `changed_meanwhile`: unlock the fields, and her next click is a new meeting.
 - [PROPOSAL] A third choice next to « Ouvrir aux élèves » and « Temps protégé »: she picks it, clicks a time, and a small window opens. Few clicks, and the time is never typed.
 
 **« Annuler les rendez-vous de la journée »**

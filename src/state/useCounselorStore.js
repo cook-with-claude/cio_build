@@ -34,7 +34,8 @@ const freedPath = (date) => `${freedWeekPath(startOfWeek(date))}/${date}`
 const changedWeekPath = (monday) => `changed/${monday}`
 const changedPath = (date) => `${changedWeekPath(startOfWeek(date))}/${date}`
 // The week a copy reads. An older change of it is over before the copy leaves, and
-// isn't sent again after it: a time she closed must not be copied open. Not for
+// isn't sent again after it: a time she closed must not be copied open. Nor is an
+// older copy sent again after a newer change of the week it reads. Not for
 // « Annuler la journée », which is always sent again.
 const copiedWeekPath = (monday) => `copied/${monday}`
 const copiedPath = (date) => `${copiedWeekPath(startOfWeek(date))}/${date}`
@@ -190,7 +191,10 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
       const copy = async () => ({ batchId, count: await api.copyWeek(weekStart, batchId) })
       return engine.run(`copyPreviousWeek:${weekStart}`, copy, {
         touches: [weekPath(weekStart), changedWeekPath(weekStart), copiedWeekPath(addDays(weekStart, -7))],
-        yieldsTo: [weekPath(weekStart), freedWeekPath(weekStart)],
+        yieldsTo: [
+          weekPath(weekStart), freedWeekPath(weekStart), copiedWeekPath(weekStart),
+          changedWeekPath(addDays(weekStart, -7)),
+        ],
       })
     },
     async undoCopy(batchId) {
@@ -198,7 +202,7 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
       return engine.run(`undoCopy:${batchId}`, () => api.undoCopy(batchId), {
         ...(monday && {
           touches: [weekPath(monday), changedWeekPath(monday)],
-          yieldsTo: [weekPath(monday), freedWeekPath(monday)],
+          yieldsTo: [weekPath(monday), freedWeekPath(monday), copiedWeekPath(monday)],
         }),
       })
     },
@@ -236,7 +240,9 @@ export function createCounselorStore(api, { env, newId = () => crypto.randomUUID
       const booking = engine.requireData().bookings.find((b) => b.id === id)
       return onBooking(`counselorCancel:${id}`, () => api.cancel(id, Boolean(closeSlot)), {
         touches: booking ? [bookingPath(id), freedPath(booking.date)] : [bookingPath(id)],
-        yieldsTo: booking ? [bookingPath(id), changedPath(booking.date)] : [bookingPath(id)],
+        yieldsTo: booking
+          ? [bookingPath(id), changedPath(booking.date), ...(closeSlot ? [copiedPath(booking.date)] : [])]
+          : [bookingPath(id)],
         what: Boolean(closeSlot),
       })
     },
