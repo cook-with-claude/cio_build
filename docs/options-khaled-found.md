@@ -16,7 +16,7 @@ _Khaled's proposal, 2026-12-28. **Waiting for Nadim's answer: nothing here is de
 | **1. Today's way:** `@codex review` with the full prompt, plus the review by hand | By hand only | The subscription | No, for the one by hand | Keep for now |
 | **2. A GitHub Action** (`openai/codex-action`) | Yes | An API key, billed at each use | Yes | Doesn't suit us |
 | **3. A ChatGPT task started by a pull request** | Not confirmed | Khaled's subscription | Not confirmed | Made precise in 4 |
-| **4. Option 3, started by Claude's ping, on flagged pull requests only** (Nadim, 2026-12-28) | To check first | Khaled's subscription | Yes, to prove | **To test first:** `docs/test-scheduled-codex.md` |
+| **4. Option 3 made precise (Claude's ping, flagged pull requests only), with the same task at a set time as a backup** (Nadim, 2026-12-28) | To check first | Khaled's subscription | Yes, to prove | **To test first, both:** `docs/test-scheduled-codex.md` |
 
 **Fallback,** if 4 fails: a full review by hand at every checkpoint, with the best model.
 
