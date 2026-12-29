@@ -14,11 +14,26 @@
 
 Claude Code stops at each one, says "Codex checkpoint", and waits. **Only that section waits**, with anything that needs its work; the others go on (Nadim, 2026-12-24, `docs/sections.md`).
 
+## The model: always GPT-6.3 Astra, at High effort or more
+_(Nadim, 2026-12-27.)_ Wherever the ChatGPT model can be chosen, take **GPT-6.3 Astra**, never below **High**; **Extra High** for a checkpoint. If Codex no longer offers it, take the strongest model it has and tell Nadim.
+
+| Where | Can we choose? | How |
+|---|---|---|
+| Codex app (by hand) | **Yes** | Under the box where you type: the model and reasoning control. If you see a « Power » slider, open **Advanced**. Pick GPT-6.3 Astra, then Extra High. |
+| Codex in a terminal | **Yes** | Type `/model`, pick GPT-6.3 Astra, then Extra High. Needs version 0.177.1 or later. |
+| `@codex review` on GitHub | **Not that we know** | OpenAI's pages show no such setting and don't say which model runs. If a choice ever appears in [the code review settings](https://chatgpt.com/settings/code-review), set it as above. |
+
+- **Look at the control before pasting each checkpoint prompt.** Astra's own default effort is the lowest one (Light).
+- **Don't count on naming a model inside the prompt.** OpenAI documents the control, the command and the settings file as ways to choose, never the prompt's text. After `@codex review`, it only documents what to focus on, so keep the model out of that comment.
+- **Write the model and the effort at the top of each file in `docs/reviews/`,** as read on the control. For a GitHub review: « model not shown ».
+
+Checked on 2026-12-27: OpenAI's pages on [models](https://learn.chatgpt.com/docs/models), [GitHub reviews](https://learn.chatgpt.com/docs/third-party/github) and [the app and its versions](https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt), and [Codex's own model list](https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json).
+
 ## Codex setup (once per person)
 - Codex reads `AGENTS.md`, not `CLAUDE.md`. `AGENTS.md` points it to the briefing and holds the **Code Review Rules** checklist, which Codex applies to every review, `/review` included.
 - Install Supabase's two official skills for Codex, at user level (nothing is added to the repo): `npx skills add supabase/agent-skills -g -a codex -s '*' -y`. They land in `~/.agents/skills`. Nadim installed them on 2026-12-20; Khaled, run it once.
 - **Run Codex in Local mode, on the project folder** (the Codex app's « Local », or `codex` in a terminal opened in the folder), not Cloud mode. Cloud mode needs a GitHub sign-in; Local mode reads the code already on the PC, so it works with any Codex account. If Codex still asks to sign in to GitHub, say no. _(Nadim, 2026-12-21)_
-- For a checkpoint, choose the strongest model and the highest reasoning level Codex offers, and paste the full prompt below (not just `/review`).
+- For a checkpoint, set the model and the effort (above), and paste the full prompt below (not just `/review`).
 - Not used on purpose: Codex's **automatic** review of every pull request (it uses the ChatGPT plan's limits on night-shift and Dependabot PRs; we ask for one when needed, see below), OpenAI's Codex plugin inside Claude Code (it needs a computer signed in to Codex, and the night shifts run in the cloud), and database or mail connectors (a reviewer only needs the code).
 
 ## Codex on GitHub (**TRIAL**, Nadim, 2026-12-26)
@@ -31,7 +46,7 @@ Codex reviews a pull request on GitHub. It answered for the first time on 2026-1
 - **One review.** Claude checks each finding in the code or with a test, corrects the real ones, says why it leaves the others, and saves the review and its answers in `docs/reviews/`. Codex never changes the code: the one that writes isn't the one that checks.
 - **A second, only on the corrections,** if a blocking finding made Claude rewrite an important part, if a correction touches the database rules, sign-in or students' data, or if Claude isn't sure of it. Never a third: ask Nadim or Khaled.
 - **No answer, or no usage left:** say so in the morning brief and wait. Never count it as a review.
-- **Still by hand, in full,** with the best model at extra-high effort: sign-in (checkpoint 3), before the pilot (7) and before the launch (8). GitHub reviews only report the most serious problems.
+- **Still by hand, in full,** with GPT-6.3 Astra at Extra High: sign-in (checkpoint 3), before the pilot (7) and before the launch (8). GitHub reviews only report the most serious problems.
 
 ### Merging night work
 Who says yes, and what to check before merging: `docs/morning-brief.md`.
@@ -40,7 +55,7 @@ Who says yes, and what to check before merging: `docs/morning-brief.md`.
 
 ## How
 1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name. On the reviewer's PC, Claude Code (or the reviewer) downloads the latest code (`git fetch`), checks out the branch (`git switch <branch>`) and checks that its last commit is the pull request's latest one, so Codex never reviews an old copy.
-2. Nadim or Khaled opens Codex in Local mode on the project folder and pastes the prompt below (by-hand version), filling in the brackets.
+2. Nadim or Khaled opens Codex in Local mode on the project folder, sets **GPT-6.3 Astra, Extra High**, and pastes the prompt below (by-hand version), filling in the brackets.
 3. Save Codex's answer as `docs/reviews/YYYY-MM-DD-<topic>.md` (copy-paste is fine).
 4. Back in Claude Code: "Codex review is in `docs/reviews/…`, go through it". Claude checks each finding in the code or with a test, fixes the real ones, and explains any it disagrees with. Nadim decides the disagreements.
 5. Merge only after that.
