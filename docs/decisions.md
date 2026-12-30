@@ -2,6 +2,10 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-30: two questions from Codex about the e-mails (PR #79)
+- **One e-mail to the counselor for every closure that waits,** with the right reason beside each date, not one per closure (Nadim).
+- **A student who books the same time again no longer gets the old « annulé »** if it hasn't left yet: only the e-mail about the new appointment (Nadim). The same for a refusal.
+
 ## 2026-12-26: one brief for both, and two verdicts on big things
 - **Nadim and Khaled get the same brief at 09:35 (the morning recess), on the whole project,** instead of one each on his own agents (Nadim). Khaled's night shift starts nothing new after 09:00 (was 10:00).
 - **Big things need a verdict from both; small ones need one yes, from either,** whoever's agents did the work (Nadim). Both agree: Claude merges. They differ: they talk first. Verdicts are kept on GitHub.

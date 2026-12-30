@@ -32,7 +32,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(395);
+select plan(400);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -331,6 +331,7 @@ select pg_temp.exec('setup', $q$
     ('a9000000-0000-4000-8000-000000000023', '2027-01-15', '14:00', '14:25', 'open'),  -- the one after it
     ('a9000000-0000-4000-8000-000000000024', '2027-01-19', '11:00', '11:25', 'open'),
     ('a9000000-0000-4000-8000-000000000025', '2027-01-19', '13:35', '14:00', 'open'),
+    ('a9000000-0000-4000-8000-000000000059', '2027-01-19', '14:30', '14:55', 'open'),
     ('a9000000-0000-4000-8000-000000000026', '2027-01-20', '08:40', '09:05', 'open'),
     ('a9000000-0000-4000-8000-000000000027', '2027-01-20', '10:05', '10:30', 'open'),
     ('a9000000-0000-4000-8000-000000000028', '2027-01-20', '11:00', '11:25', 'open'),
@@ -647,6 +648,22 @@ select ok(pg_temp.is_waiting('w1', 's37'), 'race 13: turning the switch on waits
 select pg_temp.exec('h1', 'commit');
 select is(pg_temp.result('s37'), 'ok:pending', 'race 13: the booking that started first goes through');
 select is(pg_temp.result('w1'), 'ok', 'race 13: then the switch is on');
+select pg_temp.exec('setup', 'update private.config set maintenance = false');
+
+-- A tap sent again while the first still runs, and the switch between the two: the
+-- student has the appointment, so the second answer must be that, not « maintenance ».
+select pg_temp.open('s79', '00000000-0000-4000-9000-000000000079', '2027-01-11 10:00');
+select pg_temp.open('s79b', '00000000-0000-4000-9000-000000000079', '2027-01-11 10:00');
+select pg_temp.exec('s79', 'begin');
+select pg_temp.send('s79', $q$ select public.book_slot('a9000000-0000-4000-8000-000000000059', 'sat', null, null, null, 'e9100000-0000-4000-8000-000000000079')::text $q$);
+select is(pg_temp.result('s79'), 'ok:pending', 'race 13: a student books (not committed yet)');
+select pg_temp.send('w1', 'update private.config set maintenance = true');
+select ok(pg_temp.is_waiting('w1', 's79'), 'race 13: turning the switch on waits for that booking');
+select pg_temp.send('s79b', $q$ select public.book_slot('a9000000-0000-4000-8000-000000000059', 'sat', null, null, null, 'e9100000-0000-4000-8000-000000000079')::text $q$);
+select ok(pg_temp.is_blocked('s79b'), 'race 13: the same tap sent again waits too');
+select pg_temp.exec('s79', 'commit');
+select is(pg_temp.result('w1'), 'ok', 'race 13: the switch is on');
+select is(pg_temp.result('s79b'), 'ok:pending', 'race 13: and the second tap gets the appointment, not « maintenance »');
 select pg_temp.exec('setup', 'update private.config set maintenance = false');
 
 -- --- 14. Two different classes picked at once (sign-in step, Codex #3) ---------------------------

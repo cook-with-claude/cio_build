@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(70);
+select plan(107);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -193,8 +193,11 @@ select is(pg_temp.she_cancels('10') || ' / ' || pg_temp.she_cancels('11') || ' /
   '« annulé » for each, and nothing else is left for them');
 select is(pg_temp.as_user('e5', format('select public.cancel_booking(%L, true)::text', (select id from public.bookings where source = 'in_person'))) || ' / ' || pg_temp.outbox(),
   'cancelled / 10 booking_cancelled, 11 booking_cancelled', 'the meeting given in person: none, the app has no address');
+update private.outbox set attempts = 2;  -- tried twice already: a row put back in its place would lose that
+create temporary table cancelled_rows as select * from private.outbox;
 select is(pg_temp.she_cancels('10') || ' / ' || pg_temp.cancel('11') || ' / ' || pg_temp.outbox(), 'cancelled / cancelled / 10 booking_cancelled, 11 booking_cancelled',
   'cancelled again, by her or by the student from an old screen: « annulé » still waits, once');
+select set_eq('select * from private.outbox', 'select * from cancelled_rows', 'the very same rows, not new ones');
 -- After the cutoff: a request the job accepted, its confirmation gone or not.
 select pg_temp.reset();
 select is(pg_temp.book('10', '2027-01-13', '08:40') || pg_temp.book('11', '2027-01-13', '10:05'), 'pendingpending', 'setup: two requests');
@@ -218,7 +221,10 @@ select is(pg_temp.cancel('12') || ' / ' || pg_temp.outbox(), 'cancelled / 11 req
 select pg_temp.at('2027-01-11 13:35');
 select is(pg_temp.cancel('11') || ' / ' || pg_temp.outbox(), 'reason_required / 11 request_sent', 'at the cutoff, without a reason: refused, nothing changes');
 select is(pg_temp.cancel('11', 'malade') || ' / ' || pg_temp.outbox(), 'cancelled / 11 late_cancellation', 'with one: she is told, and the student gets nothing');
+update private.outbox set attempts = 2;
+create temporary table late_rows as select * from private.outbox;
 select is(pg_temp.cancel('11', 'cours') || ' / ' || pg_temp.she_cancels('11') || ' / ' || pg_temp.outbox(), 'cancelled / cancelled / 11 late_cancellation', 'sent again, or cancelled by her too: she is told once');
+select set_eq('select * from private.outbox', 'select * from late_rows', 'by the very same row');
 select is((select late_reason from public.bookings where id = pg_temp.id('11')), 'malade', 'with the first reason');
 -- The student cancels a confirmation that waits; a 50-minute appointment.
 select pg_temp.reset();
@@ -242,8 +248,11 @@ select is(pg_temp.book('10', '2027-01-13', '08:40') || pg_temp.book('11', '2027-
           || pg_temp.answer('11', 'accept') || pg_temp.cancel('12'), 'pendingpendingpendingpendingconfirmedconfirmedcancelled', 'setup: a request, an appointment, one the student cancelled, a meeting in person, and another day');
 select is(pg_temp.cancel_day('2027-01-13', 'c4900000-0000-4000-8000-000000000001') || ' / ' || pg_temp.outbox(), 'done / 10 day_cancelled, 11 day_cancelled, 13 request_sent',
   'one « annulé » for each appointment she cancels; none for the meeting, nor to herself');
+update private.outbox set attempts = 2;
+create temporary table day_rows as select * from private.outbox;
 select is(pg_temp.cancel_day('2027-01-13', 'c4900000-0000-4000-8000-000000000001') || pg_temp.cancel_day('2027-01-13') || ' / ' || pg_temp.outbox(), 'donedone / 10 day_cancelled, 11 day_cancelled, 13 request_sent',
   'the same click again, or a new one on the empty day: nothing more');
+select set_eq('select * from private.outbox', 'select * from day_rows', 'the very same rows');
 
 -- --- The school closes ----------------------------------------------------------------------------------------------------
 
@@ -305,6 +314,109 @@ select is(pg_temp.again('12', 10, 'sent'), 'pending / cancelled: 1 / queued 0 t 
 select is(pg_temp.again('13', 20, 'claimed'), 'pending / cancelled: 1 / queued 0 t t 10:20 / 2 online, 0 in person', 'while a sender is on it: a new one about both, in case the first never leaves');
 select is(pg_temp.again('14', 30, 'failed'), 'pending / cancelled: 1 / queued 0 t t 10:30 / 3 online, 0 in person', 'once it was given up: a new one, about everything she hasn''t been told');
 
+-- Her line has failed four times and waits for its last try: the new closure must
+-- not inherit that (a meeting in person: only she can tell that student).
+update private.outbox set state = 'queued', attempts = 4, next_try_at = private.now_moment() + interval '3 hours' where kind = 'closure_notice';
+create temporary table tired as select id, created_at from private.outbox where kind = 'closure_notice';
+select pg_temp.at('2027-01-11 10:40');
+select is(pg_temp.reopen(), 'Wednesday 2027-01-13: a school day again', 'setup: called off once more');
+insert into public.slots (date, start_time, end_time, kind) values ('2027-01-13', '14:00', '14:25', 'open');
+select is(pg_temp.meeting('2027-01-13', '14:00') || ' / ' || pg_temp.close('2027-01-13'), 'confirmed / cancelled: 1', 'setup: a meeting in person, closed again');
+select is((select concat_ws(' ', o.state, o.attempts, o.id <> t.id, o.created_at = t.created_at, to_char(o.next_try_at at time zone 'Asia/Beirut', 'HH24:MI'))
+             from private.outbox o, tired t where o.kind = 'closure_notice') || ' / ' || pg_temp.lost('2027-01-13'),
+  'queued 0 t t 10:40 / 3 online, 1 in person', 'after failed tries: all its tries again, at once, still about both closures');
+
+-- --- The same time booked again --------------------------------------------------------------------------------------------
+-- The new e-mail replaces the « annulé » or the refusal that hasn't left: read last,
+-- it would seem to cancel the new appointment.
+
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '10:05') || pg_temp.she_cancels('10'), 'pendingcancelled', 'setup: cancelled by her');
+select pg_temp.at('2027-01-11 10:01');
+select is(pg_temp.book('10', '2027-01-13', '10:05') || ' / ' || pg_temp.outbox(),
+  'pending / 10 request_sent', 'the same time asked again: « annulé » is taken back');
+select pg_temp.at('2027-01-11 10:02');
+select is(pg_temp.answer('10', 'refuse') || pg_temp.book('10', '2027-01-13', '10:05') || ' / ' || pg_temp.outbox(),
+  'refusedpending / 10 request_sent', 'refused, asked again: so is the refusal');
+select pg_temp.at('2027-01-11 10:03');
+select is(pg_temp.approval(false) || pg_temp.she_cancels('10') || pg_temp.book('10', '2027-01-13', '10:05') || ' / ' || pg_temp.outbox(),
+  'donecancelledconfirmed / 10 booking_confirmed', 'approval mode off: only « confirmé »');
+select pg_temp.at('2027-01-11 10:04');
+select is(pg_temp.she_cancels('10') || pg_temp.book('11', '2027-01-13', '10:05') || ' / ' || pg_temp.outbox(),
+  'cancelledconfirmed / 10 booking_cancelled, 11 booking_confirmed', 'the time booked by another student: « annulé » stays');
+select pg_temp.at('2027-01-11 10:05');
+select is(pg_temp.book('10', '2027-01-14', '10:05') || ' / ' || pg_temp.outbox(),
+  'confirmed / 10 booking_cancelled, 10 booking_confirmed, 11 booking_confirmed', 'the same hour of another day: both leave');
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '10:05') || pg_temp.she_cancels('10') || pg_temp.book('10', '2027-01-13', '11:00') || ' / ' || pg_temp.outbox(),
+  'pendingcancelledpending / 10 booking_cancelled, 10 request_sent', 'another time of the same day: both leave');
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '10:05') || pg_temp.she_cancels('10'), 'pendingcancelled', 'setup: cancelled by her');
+select pg_temp.sender('claimed');
+select is(pg_temp.book('10', '2027-01-13', '10:05') || ' / ' || pg_temp.outbox(), 'pending / 10 booking_cancelled claimed, 10 request_sent', 'a sender is already on « annulé »: left alone');
+
+-- --- An account deleted before its « annulé » has left ------------------------------------------------------------------------
+-- Its e-mails go with it, so the deletion waits for them.
+
+create function pg_temp.remove(k text) returns text language plpgsql as $f$
+begin
+  perform private.delete_account('compte.' || k || '@example.test');
+  return 'deleted';
+exception when others then
+  return sqlerrm;
+end
+$f$;
+select pg_temp.reset();
+select is(pg_temp.book('18', '2027-01-13', '08:40') || pg_temp.book('19', '2027-01-13', '10:05') || pg_temp.book('17', '2027-01-13', '11:00') || pg_temp.book('16', '2027-01-14', '11:00') || pg_temp.book('15', '2027-01-14', '10:05') || pg_temp.remove('18'),
+  'pendingpendingpendingpendingpendinghas_appointment', 'setup: five requests; an account that holds one can''t be deleted');
+select is(pg_temp.answer('16', 'refuse') || ' / ' || pg_temp.remove('16'), 'refused / email_waiting', 'a refusal waits: the account stays');
+select is(pg_temp.cancel('17') || ' / ' || pg_temp.remove('17'), 'cancelled / deleted', 'cancelled in time by the student: nobody to tell, it can go');
+select pg_temp.at('2027-01-11 13:36');
+select is(pg_temp.cancel('18', 'malade') || ' / ' || pg_temp.remove('18') || ' / ' || pg_temp.outbox(), 'cancelled / email_waiting / 15 request_sent, 16 request_refused, 18 late_cancellation, 19 request_sent',
+  'cancelled late: the account stays until she is told');
+select is(pg_temp.she_cancels('19') || ' / ' || pg_temp.remove('19'), 'cancelled / email_waiting', 'cancelled by her: until the student is told');
+select throws_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-000000000018' $$, 'P0001', 'email_waiting', 'nor directly (the dashboard''s button)');
+select pg_temp.sender('claimed');
+select is(pg_temp.remove('18'), 'email_waiting', 'a sender is on it: not yet');
+select pg_temp.sender('sent');
+select is(pg_temp.remove('18'), 'deleted', 'gone: it can be deleted');
+select pg_temp.sender('failed');
+select is(pg_temp.remove('19'), 'deleted', 'given up after its last try: it no longer holds the account');
+select is(pg_temp.she_cancels('15') || pg_temp.remove('15'), 'cancelledemail_waiting', 'setup: one that never leaves');
+select pg_temp.at('2027-01-14 10:06');
+select is(pg_temp.remove('15'), 'deleted', 'once the session''s time has passed, no e-mail would leave: nothing to wait for');
+
+-- --- What a student reads again of an appointment that is over (rule 2) -----------------------------------------------------------
+-- As my_bookings: no topic, no word of theirs, no reason, by any way in.
+
+create function pg_temp.reads(k text, query text) returns text language plpgsql as $f$
+declare
+  r text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-4000-8000-0000000000' || k, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  execute query into r;
+  reset role;
+  return (select string_agg(j.key || '=' || j.value, ', ' order by j.key) from jsonb_each_text(r::jsonb) j
+           where j.key in ('status', 'topic', 'topic_other', 'late_reason') and j.value is not null);
+end
+$f$;
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '08:40', null, 'e4900000-0000-4000-8000-000000000003'), 'pending', 'setup: a request');
+create temporary table reread as
+  select format('select public.cancel_my_booking(%L, ''malade'')::text', pg_temp.id('10')) as cancel_again,
+         format('select public.book_slot(%L, ''autre'', ''Mot secret'', null, null, ''e4900000-0000-4000-8000-000000000003'')::text', pg_temp.slot('2027-01-13', '08:40')) as tap_again;
+select is(pg_temp.reads('10', (select tap_again from reread)), 'status=pending, topic=autre, topic_other=Mot secret', 'while it is to come, the tap sent again still says what it is about');
+select pg_temp.at('2027-01-11 13:36');
+select is(pg_temp.reads('10', (select cancel_again from reread)), 'status=cancelled', 'cancelled late: neither the topic, nor the words, nor the reason');
+select is(pg_temp.reads('10', (select cancel_again from reread)) || ' / ' || pg_temp.reads('10', (select tap_again from reread)), 'status=cancelled / status=cancelled', 'nor by cancelling again, nor by the first tap sent again');
+select is((select b ->> 'late_reason' from (select pg_temp.as_user('e5', 'select 1'), public.counselor_bookings() x) y, jsonb_array_elements(y.x) b where b ->> 'late_reason' is not null), 'malade', 'she still reads the reason');
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '08:40', null, 'e4900000-0000-4000-8000-000000000003'), 'pending', 'setup: a request');
+update reread set tap_again = format('select public.book_slot(%L, ''autre'', ''Mot secret'', null, null, ''e4900000-0000-4000-8000-000000000003'')::text', pg_temp.slot('2027-01-13', '08:40'));
+select pg_temp.at('2027-01-13 09:05');
+select is(pg_temp.reads('10', (select tap_again from reread)), 'status=confirmed', 'nor once the session has ended');
+
 -- --- A new holiday, through the calendar's own import -------------------------------------------------------------------------
 
 select pg_temp.reset();
@@ -332,6 +444,62 @@ begin
 end
 $$;
 select is(pg_temp.book('10', '2027-01-13', '08:40', null, 'e4900000-0000-4000-8000-000000000002'), 'cancelled', 'the retry says « annulé »');
+
+-- The same with her cutoff hour: moved later just before 13:35, while the retry reads
+-- the clock. The day is still open, so the request still waits for her.
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$
+  select current_setting('test.now')::timestamp at time zone 'Asia/Beirut'
+$$;
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '08:40', null, 'e4900000-0000-4000-8000-000000000004'), 'pending', 'setup: a request');
+select pg_temp.at('2027-01-11 13:35');
+create or replace function private.now_moment()
+returns timestamptz
+language plpgsql
+volatile
+set search_path = ''
+as $$
+begin
+  update public.settings set cutoff_time = '18:00';
+  return current_setting('test.now')::timestamp at time zone 'Asia/Beirut';
+end
+$$;
+select is(pg_temp.book('10', '2027-01-13', '08:40', null, 'e4900000-0000-4000-8000-000000000004'), 'pending', 'the retry says « en attente », not « confirmé »');
+
+-- The first call finishes just after the retry has looked for its booking, and the time
+-- is gone meanwhile: the retry still gets that booking, not a refusal. (The clock is
+-- read a second time after that look: the first call « finishes » there.)
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$
+  select current_setting('test.now')::timestamp at time zone 'Asia/Beirut'
+$$;
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '08:40', null, 'e4900000-0000-4000-8000-000000000005'), 'pending', 'setup: a request');
+select set_config('test.looks', '0', true);
+create or replace function private.now_moment()
+returns timestamptz
+language plpgsql
+volatile
+set search_path = ''
+as $$
+begin
+  perform set_config('test.looks', (current_setting('test.looks')::int + 1)::text, true);
+  if current_setting('test.looks') = '2' then
+    update public.bookings set request_id = 'e4900000-0000-4000-8000-000000000006';
+  end if;
+  return current_setting('test.now')::timestamp at time zone 'Asia/Beirut';
+end
+$$;
+select is(pg_temp.as_user('10', $$ select public.book_slot(gen_random_uuid(), 'sat', null, null, null, 'e4900000-0000-4000-8000-000000000006')::text $$), 'pending', 'the retry gets its booking');
 
 -- --- Nothing personal, and nobody else -------------------------------------------------------------------------------------------
 

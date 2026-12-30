@@ -5,6 +5,9 @@
 --   she answers, or cancels one            public.answer_request, public.cancel_booking
 --   her whole day, a closure, a holiday    private.clear_day
 --
+-- And an account can't be deleted while one of them must still leave
+-- (private.users_delete_guard).
+--
 -- The e-mail is written in the same transaction as the change, last, so there is
 -- never one without the other, and an action sent twice (which changes nothing the
 -- second time) queues nothing more.
@@ -77,14 +80,39 @@ as $$
   on conflict (booking_id, kind) do nothing
 $$;
 
+-- The same student books the same time again: the « annulé » or the refusal that
+-- hasn't left yet is about an appointment they have again, and read last it would
+-- seem to cancel the new one (Nadim, 2026-12-30). Never her own notice of a late
+-- cancellation. Another time, or one a sender is already on: both leave.
+create function private.take_back_replaced_emails(p_new_booking uuid)
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  delete from private.outbox o
+   using public.bookings old, public.bookings new
+   where new.id = p_new_booking
+     and old.student_id = new.student_id
+     and old.id <> new.id
+     and old.date = new.date
+     and old.start_time = new.start_time
+     and old.status in ('cancelled', 'refused')
+     and o.booking_id = old.id
+     and o.state = 'queued'
+     and o.kind in ('booking_cancelled', 'day_cancelled', 'closure_cancelled', 'request_refused')
+$$;
+
 -- Her line about a day the school closed. One row per day; the sender makes one
 -- e-mail of the lines that wait. What to count for a day: its bookings with
 -- cancelled_by = 'school' and updated_at >= created_at.
--- A day closed again after its closure was called off: a line still waiting covers
--- both. Otherwise a new one follows, with a new id (it is another e-mail). It
--- starts from the new closure only if the first line has left; if a sender is on
--- it, or gave it up, it covers both: she may read the first closure twice, never
--- not at all (she alone can tell a student whose meeting was given in person).
+-- A day closed again after its closure was called off: a line still waiting, and
+-- never tried, covers both. Otherwise a new one follows, with a new id (it is
+-- another e-mail) and all its tries: a line that has failed four times would leave
+-- the new closure only one. It starts from the new closure only if the first line
+-- has left; if it failed, was given up, or a sender is on it, it covers both: she
+-- may read the first closure twice, never not at all (she alone can tell a student
+-- whose meeting was given in person).
 create function private.queue_closure_notice(d date, at_moment timestamptz)
 returns void
 language sql
@@ -100,14 +128,91 @@ as $$
         attempts = 0,
         next_try_at = excluded.next_try_at,
         created_at = case when o.state = 'sent' then excluded.created_at else o.created_at end
-    where o.state <> 'queued'
+    where o.state <> 'queued' or o.attempts > 0
+$$;
+
+-- --- An account whose e-mails must still leave ----------------------------------------------
+-- An appointment cancelled or refused, and the e-mail that says so not gone yet.
+-- Once the session's time has passed it would no longer be sent, and one given up
+-- (« failed ») never will be: neither holds the account.
+create function private.has_email_waiting(account uuid)
+returns boolean
+language sql
+volatile
+set search_path = ''
+as $$
+  select exists (select 1
+                   from private.outbox o
+                   join public.bookings b on b.id = o.booking_id
+                  where b.student_id = account
+                    and b.status in ('cancelled', 'refused')
+                    and o.state in ('queued', 'claimed')
+                    and b.date + b.start_time > private.now_local())
+$$;
+
+-- The function of 20261222000000, plus the second check. The appointments go with
+-- the account, and their e-mails with them: deleted just after a cancellation, she
+-- or the student would never be told.
+create or replace function private.users_delete_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from public.profiles p where p.id = old.id for update;
+  if private.has_appointment(old.id) then
+    raise exception 'has_appointment';
+  end if;
+  if private.has_email_waiting(old.id) then
+    raise exception 'email_waiting';
+  end if;
+  return old;
+end
+$$;
+
+-- --- What a student is answered -------------------------------------------------------------
+-- private.booking_answer, with what public.my_bookings leaves out too (rule 2): what
+-- it was about, once the appointment is over, refused or cancelled; the reason of a
+-- late cancellation, always. (Hers, private.counselor_booking_answer, has its own.)
+create function private.student_answer(b public.bookings, now_local timestamp, cutoff time)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select private.booking_answer(b, now_local, cutoff) || jsonb_build_object(
+           'topic', case when x.current then b.topic end,
+           'topic_other', case when x.current then b.topic_other end,
+           'late_reason', null)
+    from (select b.status in ('pending', 'confirmed') and b.date + b.end_time > now_local as current) x
+$$;
+
+-- The booking a tap has already made, as it is now; null if it made none. The clock
+-- first, then the booking, her cutoff hour and the closed days in one look: read one
+-- after the other, « confirmé » could be said of a request she has just refused, or
+-- that a new hour leaves waiting (Codex #4 S5).
+create function private.retry_answer(student uuid, request uuid)
+returns jsonb
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  now_local timestamp := private.now_local();
+begin
+  return (select private.student_answer(b, now_local, t.cutoff_time)
+            from private.booking_for_request(student, request) b
+            left join public.settings t on true
+           where b.id is not null);
+end
 $$;
 
 -- --- A student books: « demande envoyée », or the confirmation ---------------------------
 -- The function of 20261221000000 (its rules, and the order of its checks, are
 -- explained there), plus the e-mail, and two corrections promised since
 -- (docs/architecture.md 8.1):
---   - the first look for a retry reads the settings and the clock before the booking;
+--   - a retry is answered by private.retry_answer, from one look at the database;
 --   - private.drop_long_requests replaces its own copy of that rule.
 create or replace function public.book_slot(
   p_slot_id           uuid,
@@ -134,6 +239,7 @@ declare
   now_local   timestamp;
   now_moment  timestamptz;
   refusal     text;
+  answer      jsonb;
   block       text;
   topic_other text;
   long_other  text;
@@ -157,14 +263,9 @@ begin
   -- A retry of a tap whose reply was lost: that booking as it is now. Checked
   -- before anything about the slot, which may be gone since (checked again
   -- under the locks below, for a retry sent while the first call still runs).
-  -- The settings and the clock are read before the booking: read after it, an
-  -- answer could say « confirmé » for a request cancelled between the two
-  -- (Codex #4 S5).
-  select * into settings from public.settings where id;
-  now_local := private.now_local();
-  existing := private.booking_for_request(uid, p_request_id);
-  if existing.id is not null then
-    return private.booking_answer(existing, now_local, settings.cutoff_time);
+  answer := private.retry_answer(uid, p_request_id);
+  if answer is not null then
+    return answer;
   end if;
 
   -- 2. The locks. First the config row, shared (Codex #4 S2): the
@@ -173,23 +274,27 @@ begin
   -- while it is on (a retry of one made before still gets its answer, above);
   -- cancelling stays possible.
   select * into config from private.config c for share;
-  if config.maintenance then
-    raise exception 'maintenance';
-  end if;
 
   -- A first look at the class, without the locks, so a student with no class
   -- for this year gets class_unknown whatever slot they send (Codex #4 B5).
   -- The real check is under the locks, at the moment read after them.
-  if profile.class_name is null
-     or profile.class_year is distinct from private.current_school_year(private.now_local()::date) then
-    raise exception 'class_unknown';
-  end if;
-
   -- A slot's day never changes (slots_guard), so it can be read before the
   -- day lock. An unknown slot gets the same answer as a taken one.
+  -- Before any of these refusals, the retry again: the first call may have
+  -- finished since the look above, and that student has their appointment.
   select s.date into slot_day from public.slots s where s.id = p_slot_id;
-  if not found then
-    raise exception 'slot_not_available';
+  refusal := case
+    when config.maintenance then 'maintenance'
+    when profile.class_name is null
+      or profile.class_year is distinct from private.current_school_year(private.now_local()::date) then 'class_unknown'
+    when slot_day is null then 'slot_not_available'
+  end;
+  if refusal is not null then
+    answer := private.retry_answer(uid, p_request_id);
+    if answer is not null then
+      return answer;
+    end if;
+    raise exception '%', refusal;
   end if;
 
   -- Then settings (shared), the day, the student's profile.
@@ -217,7 +322,7 @@ begin
   end if;
   existing := private.booking_for_request(uid, p_request_id);
   if existing.id is not null then
-    return private.booking_answer(existing, now_local, settings.cutoff_time);
+    return private.student_answer(existing, now_local, settings.cutoff_time);
   end if;
   -- A second tap on the same slot: the booking already there, and this
   -- tap's id is kept so its own retry gets the same booking (B1), up to 5
@@ -230,7 +335,7 @@ begin
       values (uid, p_request_id, existing.id)
       on conflict do nothing;
     end if;
-    return private.booking_answer(existing, now_local, settings.cutoff_time);
+    return private.student_answer(existing, now_local, settings.cutoff_time);
   end if;
 
   if profile.class_name is null
@@ -349,9 +454,10 @@ begin
   -- lock, so no other transaction can be holding that row.)
   perform private.drop_long_requests(slot.date, now_moment);
 
+  perform private.take_back_replaced_emails(booking.id);
   perform private.queue_booking_email(
     case when settings.approval_mode then 'request_sent' else 'booking_confirmed' end, booking.id, now_moment);
-  return private.booking_answer(booking, now_local, settings.cutoff_time);
+  return private.student_answer(booking, now_local, settings.cutoff_time);
 end
 $$;
 
@@ -426,7 +532,7 @@ begin
   now_local := now_moment at time zone 'Asia/Beirut';
 
   if booking.status not in ('pending', 'confirmed') then
-    return private.booking_answer(booking, now_local, settings.cutoff_time);
+    return private.student_answer(booking, now_local, settings.cutoff_time);
   end if;
 
   kind := private.cancellation_kind(booking.date, booking.start_time, now_local, settings.cutoff_time);
@@ -465,7 +571,7 @@ begin
     perform private.take_back_emails(booking.id);
   end if;
 
-  return private.booking_answer(booking, now_local, settings.cutoff_time);
+  return private.student_answer(booking, now_local, settings.cutoff_time);
 end
 $$;
 
@@ -674,5 +780,9 @@ $$;
 -- (The functions replaced above keep the rights they had.)
 revoke execute on function
   private.take_back_emails(uuid),
+  private.take_back_replaced_emails(uuid),
+  private.has_email_waiting(uuid),
+  private.student_answer(public.bookings, timestamp, time),
+  private.retry_answer(uuid, uuid),
   private.queue_closure_notice(date, timestamptz)
   from public, anon, authenticated, service_role;

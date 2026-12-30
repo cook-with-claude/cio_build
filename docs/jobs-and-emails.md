@@ -102,9 +102,12 @@ Always `create or replace` with the same arguments: the generated calendar files
 **Built** (`supabase/migrations/20261227000000_action_emails.sql`; tests: `49_action_emails`, and races in `41_booking_races` and `48_tick_races`). Nothing is sent yet. Choices to know before changing it:
 - **One kind of outbox row per text** of `docs/emails.md`. The migration lists them.
 - **Only the latest news waits.** `private.queue_booking_email`, the one way in, first takes back what is still `queued` about that booking: no « demande envoyée » after the answer, no « confirmé » after « annulé ». So every text must say all the student needs. A `claimed` row is left alone: the sender reads the booking again.
+- **The same time booked again** by the same student: the new e-mail also takes back the « annulé » or the refusal of the old booking, if still `queued` (`private.take_back_replaced_emails`; Nadim, 2026-12-30).
+- **An account can't be deleted while its « annulé », its refusal or her late-cancellation notice must still leave** (`email_waiting`, in `private.users_delete_guard`): the e-mails go with the account. Until the sender exists, that means until the session's time has passed (`docs/runbook.md`).
+- **A student's answer never repeats what an ended appointment was about** (`private.student_answer`), and a retry is answered from one look at the database (`private.retry_answer`).
 - **Queue only after a real change,** never before the early returns (« already cancelled », « already so »): a second tap would otherwise take back the « annulé » that waits.
 - **`private.clear_day` queues everything for an emptied day,** her line included, so `close_days` and `add_holiday` were not replaced and gap 1 is closed. The « M4 » comment still inside `close_days` is out of date.
-- **Her line about a closure:** one row per day that lost something, a meeting in person included (only she can tell that student). If the day is closed again, a new line covers whatever the first one hasn't told her yet.
+- **Her line about a closure:** one row per day that lost something, a meeting in person included (only she can tell that student). If the day is closed again, a new line covers whatever the first one hasn't told her yet, with all its tries even if the first had already failed some.
 - **The live copies** of `book_slot`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `private.clear_day` and `private.queue_booking_email` are now in that file: start from them, not from the table at the top. (`private.queue_day_email`, proposed in step 1, wasn't needed: her list is queued by the tick, her closure line by `private.queue_closure_notice`.)
 
 | Event | E-mail | To | Queued by | Never twice because |
@@ -161,7 +164,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 | requests waiting | something still waits, same day |
 
 **To build with step 2's rows:**
-- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names. A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`.
+- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names: the right one beside each date (Nadim, 2026-12-30). « La liste que vous avez reçue » only if that list really left (how to tell: `docs/emails.md`, e-mail 12). A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`.
 - **A closure called off before its e-mails left:** the appointments stay cancelled, so never drop `closure_cancelled` or `closure_notice` for that reason. If the day is no longer off, the student gets text 7b (« Le CPF est fermé » would be false). Her line needs its own sentence: to add to `docs/emails.md`.
 - **To test:** a sender that crashed leaves its row `claimed`, so later news doesn't take it back. « Confirmé » and « passe à 50 minutes » could then leave in the wrong order.
 - **The first day it is switched on,** rows can be weeks old (every action has filled the outbox since step 2): Q9.

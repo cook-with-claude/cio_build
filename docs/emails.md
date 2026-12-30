@@ -81,6 +81,11 @@ Message automatique : merci de ne pas y répondre.
 Vous avez demandé 50 minutes : la conseillère d’orientation décide. Sinon, le rendez-vous durera 25 minutes.
 ```
 
+**Variant, 50 minutes asked and no longer possible** (`long_status = 'dropped'`: another student took the next time before this e-mail left). Add after « Sujet »:
+```
+La durée de 50 minutes n’est plus possible : si votre demande est acceptée, le rendez-vous durera 25 minutes.
+```
+
 ## 2. Appointment confirmed
 **Leaves** when a student books with approval mode off, and at the cutoff for each request still waiting (the normal confirmation, decided 2026-12-18). **Doesn't leave** for a day already gone by, or if the appointment is cancelled at the same moment (only e-mail 7 leaves).
 
@@ -145,7 +150,7 @@ Message automatique : merci de ne pas y répondre.
 ```
 Bonjour {élève},
 
-Votre demande de rendez-vous du {date} à {heure} n’a malheureusement pas pu être acceptée.
+Votre demande de rendez-vous du {date} à {heure} ({durée} minutes) n’a malheureusement pas pu être acceptée.
 Sujet : {sujet}
 
 Vous pouvez choisir un autre créneau disponible sur le site, ou passer au bureau du CIO : {site}
@@ -201,7 +206,7 @@ Message automatique : merci de ne pas y répondre.
 ```
 
 ## 7. Cancelled
-**Leaves** to each student whose appointment or waiting request is cancelled by her or by a closure. The text also suits a request, because the database doesn't keep whether a cancelled booking was still waiting. **Doesn't leave** for a session already started (it is never cancelled) or a meeting given in person.
+**Leaves** to each student whose appointment or waiting request is cancelled by her or by a closure. The text also suits a request, because the database doesn't keep whether a cancelled booking was still waiting. **Doesn't leave** for a session already started (it is never cancelled) or a meeting given in person, nor if the student has booked the same time again before it left: the new e-mail replaces it (Nadim, 2026-12-30). The same goes for a refusal (e-mail 4).
 
 **Subject:** Votre rendez-vous d’orientation est annulé
 
@@ -209,7 +214,7 @@ Message automatique : merci de ne pas y répondre.
 ```
 Bonjour {élève},
 
-Votre rendez-vous du {date} à {heure} avec la conseillère d’orientation est annulé. Nous en sommes désolés.
+Votre rendez-vous du {date} à {heure} ({durée} minutes) avec la conseillère d’orientation est annulé. Nous en sommes désolés.
 Sujet : {sujet}
 
 Vous pouvez choisir un autre créneau disponible sur le site, ou passer au bureau du CIO : {site}
@@ -226,7 +231,7 @@ Message automatique : merci de ne pas y répondre.
 ```
 Bonjour {élève},
 
-Votre rendez-vous du {date} à {heure} avec la conseillère d’orientation est annulé. Nous en sommes désolés.
+Votre rendez-vous du {date} à {heure} ({durée} minutes) avec la conseillère d’orientation est annulé. Nous en sommes désolés.
 Sujet : {sujet}
 
 Vous pouvez choisir un autre créneau disponible sur le site : {site}
@@ -244,7 +249,7 @@ The booking says only « cancelled by her », so the outbox row must say it was 
 ```
 Bonjour {élève},
 
-Le CPF est fermé le {date} ({fermeture}). Votre rendez-vous de {heure} avec la conseillère d’orientation est donc annulé.
+Le CPF est fermé le {date} ({fermeture}). Votre rendez-vous de {heure} ({durée} minutes) avec la conseillère d’orientation est donc annulé.
 Sujet : {sujet}
 
 Vous pouvez choisir un autre créneau disponible sur le site : {site}
@@ -387,7 +392,7 @@ Ce temps est libre pour vous : il n’est pas proposé à un autre élève.
 {motif} is « Malade », « Contrôle ou examen », « Conflit avec un cours » or « Autre ». The last sentence also covers 50 minutes: both times close.
 
 ## 12. School closed
-**Leaves** after a closure or a new holiday, only if it cancelled something. One e-mail per closure, even for several days.
+**Leaves** after a closure or a new holiday, only if it cancelled something. One e-mail for everything that waits, even for several days or several closures, with the right reason beside each date (Nadim, 2026-12-30).
 
 **Subject:** Fermeture du CPF : {date} (several days: « Fermeture du CPF : {n} jours »)
 
@@ -403,8 +408,9 @@ Le CPF est fermé le {date} ({fermeture}).
 |---|---|
 | Meetings given in person cancelled | « {n} rendez-vous donnés en personne sont aussi annulés. L’application n’a pas l’adresse de ces élèves et ne peut pas les prévenir : », then one line each: • {heure} · the typed name, or « Rendez-vous en personne » |
 | Only meetings in person cancelled | the same line without « aussi », and no « pris en ligne » line |
-| Her list had already gone | add « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » |
+| Her list for that day has really left (the day is in `lists_sent`, which only says « queued », and no `final_list` row for it is still `queued`, `claimed` or `failed`; a sent row is deleted later) | add « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » |
 | Several days | first line « Le CPF est fermé {n} jours ({fermeture}) : », then one line per day: • {date} : {n} rendez-vous annulés |
+| Several closures with different names | first line « Le CPF est fermé {n} jours : », then • {date} ({fermeture}) : {n} rendez-vous annulés |
 
 A new holiday never cancels a meeting in person: the calendar import refuses it, and the day is closed by hand first.
 
@@ -438,5 +444,5 @@ A new holiday never cancels a meeting in person: the calendar import refuses it,
 - **« Texts already written »** (`docs/architecture.md:643`): six are not, see the table above.
 - **A student's name in a subject line:** `src/lib/messages.js:139`. Removed here.
 - **A deadline already past:** `src/lib/messages.js:46` gives the cancellation deadline in every confirmation, but the one sent at the cutoff leaves when that deadline has just passed. Hence the variant in e-mail 2.
-- **One line to her per closure, or per day?** `docs/architecture.md:613` says one line; the mark for it in `supabase/migrations/20261223100000_closure.sql:360` sits inside the loop over the days. This file says one per closure.
+- **One line to her per closure, or per day?** `docs/architecture.md:613` says one line; the mark for it in `supabase/migrations/20261223100000_closure.sql:360` sits inside the loop over the days. Settled by Nadim on 2026-12-30: one e-mail for everything that waits.
 - **A closure that cancels nothing, after her list has gone.** `docs/architecture.md:613` sends her a line; `docs/decisions.md:155` sends none. This file follows the decision. Same question as Q3 of `docs/jobs-and-emails.md`.
