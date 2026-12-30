@@ -233,7 +233,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **The free plan** (Supabase's docs, read 2026-12-25)
 
-15. **A paused project runs nothing:** no list, no reminder, no deletion. A free project pauses after about 7 days of low « user activity ». [The page](https://supabase.com/docs/guides/platform/free-project-pausing) doesn't say whether the scheduler's own work counts: **assume it doesn't.** July, when the deletion is due, is the quietest month. What keeps the pilot awake is still open (`architecture.md:743`).
+15. **A paused project runs nothing:** no list, no reminder, no deletion. A free project pauses after about 7 days of low « user activity ». [The page](https://supabase.com/docs/guides/platform/free-project-pausing) doesn't say whether the scheduler's own work counts: **assume it doesn't.** July, when the deletion is due, is the quietest month. Supabase Pro, needed before the pilot (Nadim, 2026-12-30), never pauses.
 16. No limit found in the way: [500,000 Edge Function calls a month](https://supabase.com/docs/guides/functions/pricing) against at most 44,640 ticks. One scheduled job never runs twice at the same time (a late run waits), which answers `architecture.md:947`.
 17. Two facts in `architecture.md` are out of date: a paused project can now be restored for 1 year, not 90 days (`:712`); mail ports 25 and 587 are now documented as [blocked](https://supabase.com/docs/guides/functions/limits) (`:646`), which confirms « not SMTP ».
 
