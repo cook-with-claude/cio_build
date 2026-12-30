@@ -9,6 +9,12 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 - **Boxes and buttons react to the mouse like in the demo,** everywhere (Nadim).
 - **« Fermer toute la journée » keeps its name** (Nadim): the tour explains that it keeps the appointments.
 - **Ctrl + click on a slot makes it « Temps protégé »,** and she can pick another key in « Réglages » (Nadim). A first-time tour will show it to her (`docs/roadmap.md`, Parked).
+- **More for her and for the students, before the pilot** (Nadim), once the screens are connected: click and drag over several slots, Ctrl + Z, printing her week (asked to the counselor by Nadim: she said yes), « Ajouter à mon agenda », and light or dark for the students. The list: `docs/roadmap.md`, Parked.
+- **Her « Réglages » get a « Raccourcis » section** listing every shortcut (Nadim); the first-time tour shows them too.
+
+## 2026-12-30: Codex by hand for now, and Supabase Pro before the pilot
+- **Codex checkpoints stay done by hand until Khaled's test in the cloud (PR #86) is finished** (Nadim). If the results are good, they move to the cloud; decided then.
+- **Supabase Pro is needed before the pilot** (Nadim), for the backups and so that the project never pauses. IT is working on it. Replaces the pilot on the free plan. The school pays, never the builders.
 
 ## 2026-12-27: the model for Codex reviews
 - **Wherever the ChatGPT model can be chosen, it is GPT-6.3 Astra, at High effort or more** (Nadim). Where that is possible, and how: `docs/codex-review.md`, « The model ». Replaces « best model » (2026-12-26); Extra High stays for the checkpoints run by hand.

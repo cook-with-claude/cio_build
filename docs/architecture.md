@@ -639,7 +639,7 @@ The calendar clean-up then runs on its own, with retries, until Google confirms 
 - **it waits 7 days after `last_day`** (Nadim, 2026-12-23): a calendar that ends the year too early by mistake would otherwise erase every student account and booking the next day, for good. To test with this job: nothing on day 7, everything on day 8, nothing if the calendar is corrected in between;
 - an **age cap** that doesn't depend on the calendar: nothing is kept more than 13 months (her clicks and the students' timetable taps too, counted from `created_at`, whatever day they are about: this cap always wins over the rule above; tested with the job), so data still goes if nobody adds next year's calendar (and with no calendar listed, no new booking can be made either, 7.2);
 - an alert to the maintainers if, by 1 June, no next school year is listed (without it, no booking is possible in September);
-- **real data only on a plan that never pauses** (section 12): on the Free plan, the database could be asleep on 1 July and nothing would run. The pilot goes against this today: see 12.
+- **real data only on a plan that never pauses** (section 12): on the Free plan, the database could be asleep on 1 July and nothing would run. Needed before the pilot (Nadim, 2026-12-30): see 12.
 
 Supabase's daily backups still hold deleted rows for a few days (7 on Pro); the privacy note in section 15 says so.
 
@@ -752,11 +752,11 @@ Nothing secret in the repo. `.env.example` lists names only.
   - check whether the Free plan offers any rate limiting.
 - **Decided (2026-12-03):** stay on Netlify; publishing only on purpose keeps most of the 300 credits as a buffer. The light load check of M5 measures one real page load, to confirm the numbers.
 
-**Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** (IT, 2026-12-17: Pro isn't decided and the pilot runs on the free plan. That goes against choice 12 for the pilot. **To settle with Nadim before M5:** what keeps the pilot's database awake, and what replaces Pro's daily backups.) Free plan limit of 2 projects per organization: to check.
+**Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** (Nadim, 2026-12-30: Pro is needed before the pilot too. IT is working on it.) Free plan limit of 2 projects per organization: to check.
 
 **Region: decided (IT, 2026-12-17), Frankfurt** (eu-central-1), like `cio-dev`. Created 2026-12-25 in the CPF owner account.
 
-**Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`). Without Pro, the pilot has none: to settle, above.
+**Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`). Pro is needed before the pilot (Nadim, 2026-12-30).
 
 **Monitoring (M5; approach approved by Nadim, 2026-12-05): a "dead man's switch".** Like a night watchman who must ring in every few minutes: if the rings stop, the alarm goes off.
 - Each tick (section 9) pings an outside monitoring service over HTTPS, at most every few minutes, but **only when everything is healthy**. If the pings stop, the service e-mails the maintainers by itself. That is the **one alarm channel**: it doesn't rely on our own e-mails, which may be what broke. "Healthy" means none of these:
@@ -917,7 +917,7 @@ All answered by Nadim, on 2026-12-04 unless a date is given (`docs/decisions.md`
 9. **The timetable is saved with the student's account,** readable by the student only: the class / no class grid, never the PDF. (5, 13)
 10. **The demo store stays until M3,** then goes. (13)
 11. **Netlify publishes the live app only on purpose,** never on a merge; testing on Vercel previews (2026-12-03). (12)
-12. **Real student data only on a plan that never pauses: Supabase Pro,** paid by the school. (9; the pilot isn't settled: 12)
+12. **Real student data only on a plan that never pauses: Supabase Pro,** paid by the school. (9; the pilot included: Nadim, 2026-12-30)
 13. **Accept what Supabase Auth keeps by itself** (Google profile data, sign-in IP and browser in its logs), with the photo link removed. (15)
 14. **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool). Exact versions are shown to Nadim before installing. (3)
 15. **No live push (Realtime) in V1:** refresh on focus, after each action and every minute. (13)
