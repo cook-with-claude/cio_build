@@ -5,6 +5,25 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 ## 2026-12-30: two questions from Codex about the e-mails (PR #79)
 - **One e-mail to the counselor for every closure that waits,** with the right reason beside each date, not one per closure (Nadim).
 - **A student who books the same time again no longer gets the old « annulé »** if it hasn't left yet: only the e-mail about the new appointment (Nadim). The same for a refusal.
+- **The French for a longer time already lost is approved** (Nadim): « La durée de 50 minutes n’est plus possible : si votre demande est acceptée, le rendez-vous durera 25 minutes. »
+
+## 2026-12-30: the counselor's two mockups, and a shortcut
+- **« Ajouter un rendez-vous »: version A,** a third choice next to « Temps protégé », then the time in the calendar (Nadim; `docs/mockups/ajouter-rendez-vous.html`).
+- **« Annuler les rendez-vous de la journée »: version A,** a link under the day's name (Nadim; `docs/mockups/annuler-journee.html`).
+- **Three differences from `demo-final` are kept on her side** (Nadim, rule 8): « Cette semaine » under the week's title; after she cancels an appointment, the window closes and a short message says so; a « Fermer » or « Retour » button in the appointment's window.
+- **Boxes and buttons react to the mouse like in the demo,** everywhere (Nadim).
+- **« Fermer toute la journée » keeps its name** (Nadim): the tour explains that it keeps the appointments.
+- **Ctrl + click on a slot makes it « Temps protégé »,** and she can pick another key in « Réglages » (Nadim). A first-time tour will show it to her (`docs/roadmap.md`, Parked).
+- **More for her and for the students, before the pilot** (Nadim), once the screens are connected: click and drag over several slots, Ctrl + Z, printing her week (asked to the counselor by Nadim: she said yes), « Ajouter à mon agenda », and light or dark for the students. The list: `docs/roadmap.md`, Parked.
+- **Her « Réglages » get a « Raccourcis » section** listing every shortcut (Nadim); the first-time tour shows them too.
+
+## 2026-12-30: Codex by hand for now, and Supabase Pro before the pilot
+- **Codex checkpoints stay done by hand until Khaled's test in the cloud (PR #86) is finished** (Nadim). If the results are good, they move to the cloud; decided then.
+- **Until then, a Codex review on GitHub (`@codex review`) never counts for a checkpoint** (Nadim). Khaled tests two cloud ways, the ping and the set time: one is adopted if it works well and really runs the best model at the right effort.
+- **Supabase Pro is needed before the pilot** (Nadim), for the backups and so that the project never pauses. IT is working on it. Replaces the pilot on the free plan. The school pays, never the builders.
+
+## 2026-12-27: the model for Codex reviews
+- **Wherever the ChatGPT model can be chosen, it is GPT-6.3 Astra, at High effort or more** (Nadim). Where that is possible, and how: `docs/codex-review.md`, « The model ». Replaces « best model » (2026-12-26); Extra High stays for the checkpoints run by hand.
 
 ## 2026-12-26: one brief for both, and two verdicts on big things
 - **Nadim and Khaled get the same brief at 09:35 (the morning recess), on the whole project,** instead of one each on his own agents (Nadim). Khaled's night shift starts nothing new after 09:00 (was 10:00).

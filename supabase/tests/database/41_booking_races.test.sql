@@ -203,7 +203,7 @@ $f$;
 -- The e-mails that wait about that student's appointments (docs/jobs-and-emails.md,
 -- step 2): one for each real change, whoever came first.
 create function pg_temp.mails(student int) returns text language sql as $f$
-  select coalesce(string_agg(o.kind, ', ' order by b.date, b.start_time, o.kind), 'none')
+  select coalesce(string_agg(o.kind || case when o.state <> 'queued' then ' ' || o.state else '' end, ', ' order by b.date, b.start_time, o.kind), 'none')
     from private.outbox o join public.bookings b on b.id = o.booking_id
    where b.student_id = format('00000000-0000-4000-9000-0000000000%s', lpad(student::text, 2, '0'))::uuid
 $f$;

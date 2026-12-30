@@ -81,7 +81,7 @@ Message automatique : merci de ne pas y répondre.
 Vous avez demandé 50 minutes : la conseillère d’orientation décide. Sinon, le rendez-vous durera 25 minutes.
 ```
 
-**Variant, 50 minutes asked and no longer possible** (`long_status = 'dropped'`: another student took the next time before this e-mail left). Add after « Sujet »:
+**Variant, 50 minutes asked and no longer possible** (`long_status = 'dropped'`: another student took the next time before this e-mail left; approved by Nadim, 2026-12-30). Add after « Sujet »:
 ```
 La durée de 50 minutes n’est plus possible : si votre demande est acceptée, le rendez-vous durera 25 minutes.
 ```

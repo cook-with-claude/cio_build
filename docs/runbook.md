@@ -10,11 +10,12 @@ The workflow `.github/workflows/send-to-cio-dev.yml` applies the repo's migratio
 
 1. **GitHub environment** (done by Claude Code, 2026-12-20): GitHub › the repo › Settings › Environments › `cio-dev`, « Deployment branches »: `main` only, administrators can't bypass it. Its secrets are given only to runs from `main`.
 2. **Supabase token, limited to cio-dev** (Nadim):
-   1. Supabase dashboard › your avatar (top right) › **Account preferences** › **Access Tokens** › **Generate new token**.
-   2. Name: `github-send-to-cio-dev`. Expiry: **90 days** if the form asks (renew it then: steps 2–3 again, about 2 minutes).
-   3. If the form offers permissions (a « scoped » token): choose **only the project `cio-dev`** (never « all projects » or the whole organization) and only what the CLI needs: reading the project, reading and writing the database and its migrations (the names in the form may differ slightly, e.g. « Project », « Database », « Database migrations »). If it offers no choice (scoped tokens are still rolling out), the token reaches every project of your account: keep it only in the GitHub environment, with the 90-day expiry.
+   1. Sign in to Supabase with **Nadim's personal e-mail and its password, not the GitHub button**: that button opens another account, which is empty. The right account shows the organization « CIO CPF » with `cio-dev` in it. Never create a new organization. Then: your avatar (top right) › **Account preferences** › **Access Tokens** › **Generate new token**.
+   2. Name: `github-send-to-cio-dev`. Expiry: **90 days. The form proposes 7 days: change it.** (Probably what stopped the token made on 2026-12-20, refused on the 28th.)
+   3. Resource access: **Project** › « CIO CPF » › **only `cio-dev`** (never the whole organization, never a « legacy token »). Permissions, checked with a green `preview` run on 2026-12-30: **Read and write** on « Database » and « Migrations »; **Read only** on « Project settings », « API keys », « API key secrets » and « Connection pooling »; everything else stays on « No access ». The form then says « High risk »: expected, this token can change the database. The access can't be changed after creation.
    4. Copy the token (it starts with `sbp_`). Supabase shows it only once.
 3. **Put it in the GitHub safe box** (Nadim): GitHub › the repo › Settings › Environments › `cio-dev` › **Environment secrets** › **Add environment secret**. Name: `CIO_DEV_SUPABASE_ACCESS_TOKEN`. Value: paste the token. **Add secret**. Then close the Supabase tab; never paste the token anywhere else (not in a chat, not in a file).
+   **Current token: made on 2026-12-30, stops on 2027-03-30. Renew it by Monday 2027-03-22** (steps 2 and 3; use the pencil next to the secret), run `preview`, then write the new dates here.
 4. **Only if the first run asks for a database password:** Supabase › cio-dev › Project Settings › Database › **Reset database password** (cio-dev has fake data only; if Khaled linked cio-dev on his PC, give him the new password privately), copy it, and add it the same way as environment secret `CIO_DEV_DB_PASSWORD`.
 
 ### Using it
@@ -287,7 +288,7 @@ Go down the table and stop at the first line that fits.
 2. Tell Nadim at once: he decides with the school who must be told. Write down when it started and who saw what, **outside this repo**.
 3. Step 3, message B. Don't resume the project before the bug is found, corrected and checked: resuming opens the app again.
 
-> **To test on `cio-dev` before the pilot:** that a pause really closes the app, and how long it takes. This button exists only on the free plan ([Supabase's page](https://supabase.com/docs/guides/platform/free-project-pausing)). If the school moves to a paid plan, another way must be written here first.
+> **This button exists only on the free plan** ([Supabase's page](https://supabase.com/docs/guides/platform/free-project-pausing)). Supabase Pro is needed before the pilot (Nadim, 2026-12-30), so another way must be written here and tested before moving to it.
 
 ### 2. Pause new bookings (the maintenance switch)
 

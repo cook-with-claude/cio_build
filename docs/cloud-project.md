@@ -53,7 +53,7 @@ Limits (these override CLAUDE.md for cloud threads):
 - Build only what docs/v1-scope.md allows. Mark your own ideas [PROPOSAL]. Any screen must match demo-final; anything else visual follows docs/brand.md.
 - Never change docs/STATUS.md or docs/session-log.md. Never touch docs/decisions.md unless Nadim decided something in this thread.
 
-At a Codex checkpoint (docs/codex-review.md), that section stops: give the branch name and the filled-in prompt, and wait for the review. Don't build anything that needs that work. Other sections go on.
+At a Codex checkpoint (docs/codex-review.md), once CI is green and the reviewer agents have nothing blocking, ask Codex on the pull request with the full prompt, as « Codex on GitHub » says there, and handle its findings. Then that section stops: while « Codex on GitHub » is marked TRIAL, also give the branch name and the filled-in prompt for the review by hand, and wait for it. Don't build anything that needs that work. Other sections go on.
 
 If something is missing (a decision, an access, a piece of information, a tool the proof needs), say exactly what and stop. Don't guess it or work around it.
 
@@ -88,7 +88,7 @@ Choosing the steps, from docs/sections.md, docs/STATUS.md on main and the open p
 - Leave a step for another night if it needs unmerged work, an answer or a look Nadim hasn't approved, a second open database pull request, or a fourth open feature pull request.
 - One step is fine. If nothing can start, say in the night log what is waiting for whom, then stop.
 
-One thread per step. Ask the project's coordinator, in one message, to start them. For each one, give its section, its step, and what the other thread is building; the project instructions say the rest. Never build a step yourself, even if the coordinator doesn't answer: in that case, say so in the night log. The coordinator tells you when each thread has finished or stopped; write the night log once all of them have. Don't call a step done before its CI is green. A thread still failing after 3 attempts stops and explains exactly what fails and why. A step at a Codex checkpoint ends with its branch name and the filled-in Codex prompt; the other thread goes on.
+One thread per step. Ask the project's coordinator, in one message, to start them. For each one, give its section, its step, and what the other thread is building; the project instructions say the rest. Never build a step yourself, even if the coordinator doesn't answer: in that case, say so in the night log. The coordinator tells you when each thread has finished or stopped; write the night log once all of them have. Don't call a step done before its CI is green. A thread still failing after 3 attempts stops and explains exactly what fails and why. A step at a Codex checkpoint ends as the project instructions say: Codex asked on the pull request, its findings handled, and the filled-in prompt for the review by hand; the other thread goes on.
 
 Limits:
 - Never a third step. The two pull requests must not change the same files.
