@@ -68,10 +68,20 @@ function DialogContent({
   // keep the element in state: the drag hook attaches once it exists.
   const [node, setNode] = React.useState(null)
   const closeRef = React.useRef(null)
-  // Once closed, the rest of a double-click on ✕ must not reach the page behind.
-  const lastClick = React.useRef(null)
-  React.useEffect(() => () => {
-    if (lastClick.current) ignoreRestOfDoubleClick(lastClick.current)
+  // Once closed, the rest of a double-click must not reach the page behind.
+  // ✕ closes on the click, the background as soon as the mouse is pressed.
+  React.useEffect(() => {
+    let last = null
+    const remember = (event) => { last = event }
+    document.addEventListener("pointerdown", remember, true)
+    document.addEventListener("click", remember, true)
+    return () => {
+      document.removeEventListener("pointerdown", remember, true)
+      document.removeEventListener("click", remember, true)
+      if (!last) return
+      const { type, timeStamp, clientX, clientY, detail } = last
+      ignoreRestOfDoubleClick({ timeStamp, clientX, clientY, detail: type === "click" ? detail : 1 })
+    }
   }, [])
   const setRefs = React.useCallback(
     (el) => {
@@ -102,9 +112,6 @@ function DialogContent({
       <DialogPrimitive.Content
         ref={setRefs}
         data-slot="dialog-content"
-        onClickCapture={(event) => {
-          lastClick.current = event
-        }}
         data-sheet={sheet ? "" : undefined}
         className={cn(
           "material-dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl shadow-black/20 ring-1 ring-foreground/10 outline-none sm:max-w-sm",
