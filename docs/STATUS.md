@@ -49,7 +49,7 @@ _Remove this part once both are done._
 1. Khaled gives his verdict on PR #73, then does the test in PR #86 (above). Sign-in waits for #73.
 2. **Make a new Supabase token for GitHub** (`docs/runbook.md`, first section, steps 2 and 3): the old one is refused since 2026-12-28 (« Invalid access token »), so nothing can be sent to `cio-dev`.
 3. The school is working on Supabase Pro (IT). Once yes: `docs/supabase-pro-checklist.md`.
-4. Look at the two counselor mockups (`docs/mockups/ajouter-rendez-vous.html`, `annuler-journee.html`): A or B for each. Before `[B]` step 4.
+4. ~~The two counselor mockups~~: version A for both (2026-12-30, `docs/decisions.md`).
 5. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
 6. Give the Monday of one Q1 week of 2026-2027, and ask the school whether Q1/Q2 keep alternating through holidays. Only « Compatible » waits for it, and it is optional in the pilot.
 7. When IT answers (table below): put the Google key into `cio-prod` (`docs/runbook.md`, « Sign-in »), and add the subdomain to the Netlify site. Still to tell IT: resetting the owner account's password stops the app's e-mails once they are connected.
