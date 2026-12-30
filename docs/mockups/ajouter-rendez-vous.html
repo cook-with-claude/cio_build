@@ -60,13 +60,13 @@ svg{display:block;flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentC
 .orange{background:#c2461b;color:#fff}
 .danger{background:var(--destructive-bg);color:var(--destructive-text)}
 .round{width:44px;flex-shrink:0;border-radius:999px;padding:0;box-shadow:0 1px 3px rgb(0 0 0/.1),0 1px 2px -1px rgb(0 0 0/.1)}
-@media(hover:hover){
+:where(.has-mouse){
   .primary:hover:enabled{background:var(--primary-hover)}.outline:hover,.ghost:hover{background:var(--muted)}
   .orange:hover{background:color-mix(in oklch,#c2461b,black 12%)}
   .danger:hover:not([aria-disabled=true]){background:color-mix(in oklab,var(--destructive) 20%,transparent)}
 }
 @media(prefers-reduced-motion:no-preference){
-  @media(hover:hover){.btn:hover:enabled:not([aria-disabled=true]){scale:1.03}.cell:hover:enabled{scale:1.02}}
+  :where(.has-mouse){.btn:hover:enabled:not([aria-disabled=true]){scale:1.03}.cell:hover:enabled{scale:1.02}}
   .btn:active:enabled:not([aria-disabled=true]),.cell:active:enabled{scale:.96;transition-duration:.1s}
 }
 .badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;border-width:1px;border-color:transparent;font-size:12px;line-height:16px;letter-spacing:.01em;font-weight:500;white-space:nowrap}
@@ -113,7 +113,7 @@ main{display:flex;flex-direction:column;gap:16px;padding-top:16px;padding-bottom
 .dayhead h3{font-weight:500;line-height:19.25px}
 .dayact{position:relative;display:inline-flex;align-items:center;gap:4px;text-align:left;color:var(--primary);font-size:12px;line-height:16px;letter-spacing:.01em;font-weight:500;text-underline-offset:4px;border-radius:4px}
 .dayact svg{width:12px;height:12px}
-@media(hover:hover){.dayact:hover{text-decoration:underline}}
+:where(.has-mouse){.dayact:hover{text-decoration:underline}}
 .slot{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px}.slot+.slot{border-top-width:1px}
 .slot.lunch{background:color-mix(in oklab,var(--muted) 60%,transparent)}
 .slot time{width:48px;flex-shrink:0;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
@@ -128,7 +128,7 @@ main{display:flex;flex-direction:column;gap:16px;padding-top:16px;padding-bottom
 .cell.requested{border:1px solid var(--cpf-yellow);background:color-mix(in oklab,var(--highlight) 60%,transparent)}
 .cell .shut{width:14px;height:14px;margin-left:auto;opacity:.8}.cell span{max-width:100%}.cell .n{display:flex;align-items:center;gap:6px;font-weight:500;width:100%}.cell .xs{width:100%}
 .lunch .cell{border:0;color:var(--muted-foreground)}
-@media(hover:hover){.cell.closed:hover:enabled{border-color:color-mix(in oklab,var(--primary) 40%,transparent);background:var(--accent);color:var(--accent-foreground)}.cell.open:hover:enabled{background:color-mix(in oklab,var(--success) 20%,transparent)}.cell.booked:hover{background:var(--primary-hover)}.cell.requested:hover{background:var(--highlight)}}
+:where(.has-mouse){.cell:hover:enabled{box-shadow:0 1px 3px rgb(0 0 0/.1),0 1px 2px -1px rgb(0 0 0/.1)}.cell.protected:hover:enabled{border-color:color-mix(in oklab,var(--foreground) 30%,transparent)}.cell.closed:hover:enabled{border-color:color-mix(in oklab,var(--primary) 40%,transparent);background:var(--accent);color:var(--accent-foreground)}.cell.open:hover:enabled{border-color:color-mix(in oklab,var(--success) 60%,transparent);background:color-mix(in oklab,var(--success) 20%,transparent)}.cell.booked:hover{background:var(--primary-hover)}.cell.requested:hover{background:var(--highlight)}}
 
 /* Dialogs (sheet from the bottom on phones) */
 dialog{position:fixed;inset:auto 0 0 0;width:100%;max-width:100%;max-height:90svh;margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;border-radius:26.4px 26.4px 0 0;background:var(--popover);color:var(--foreground);box-shadow:0 0 0 1px color-mix(in oklab,var(--foreground) 10%,transparent),0 25px 50px -12px rgb(0 0 0/.2)}
@@ -161,7 +161,7 @@ dialog[open]{animation:sheet .52s var(--spring)}dialog[open]::backdrop{animation
 .list li+li{border-top-width:1px}.list li>*{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;text-align:left}
 .list time{width:44px;flex-shrink:0;font-weight:500;font-variant-numeric:tabular-nums}.list .g{flex:1;min-width:0}
 .scroll{max-height:38svh;overflow-y:auto}
-@media(hover:hover){.list button:hover{background:var(--accent)}}
+:where(.has-mouse){.list button:hover{background:var(--accent)}}
 dialog.full{inset:0;height:100svh;max-height:100svh;border-radius:0}
 .full .in{height:100%;grid-template-rows:auto minmax(0,1fr) auto;padding-top:16px}.full .in::before{display:none}
 .full .body{overflow-y:auto;margin:0 -16px;padding:3px 16px 16px;display:flex;flex-direction:column;gap:16px}
@@ -267,6 +267,10 @@ let cells, day, scenario = 'ok', place = 'A'
 const cell = (d, t) => cells[d][t] ?? (cells[d][t] = { kind: 'closed' })
 const booked = (d) => TIMES.filter((t) => cell(d, t).b).map((t) => ({ d, t, ...cell(d, t) }))
 const cancellable = (d) => booked(d).filter((x) => !started(d, x.t))
+
+// Hover effects start once a real mouse moves, as in the app (src/main.jsx):
+// some touchscreen laptops tell the browser they have no mouse.
+addEventListener('pointermove', function seen(e) { if (e.pointerType === 'mouse') { document.documentElement.classList.add('has-mouse'); removeEventListener('pointermove', seen) } })
 
 // ---------- Page ----------
 function shell({ title, a, b, scenarios, toolbar }) {
