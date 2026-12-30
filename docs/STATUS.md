@@ -23,7 +23,7 @@ _Remove this part once both are done._
 - **Phase 2, building the real V1. Milestone M1, sign-in and data** (`docs/roadmap.md`), almost finished: the database side is on `main` (tables and access rules, time rules, booking and cancelling, sign-in and roles, all the counselor's actions, sudden closures, what the students' screens read, the outbox and the timed job's first step), each part reviewed by Codex. Nothing on screen yet.
 - **The proviseur gave his formal go** on 2026-12-18. Pilot: **second half of January 2027**; the school sets the launch date. Christmas break: 19 Dec → 3 Jan.
 - **The demo is frozen** at https://cio-cpf.vercel.app (`demo-final`). Never delete that deployment in Vercel.
-- **`cio-dev`** (development database, ref `mjouwweswljgunggnnjs`, fake data only) holds everything on `main` **except two migrations** (`20261224000000_student_reads.sql`, PR #60; `20261226000000_outbox_and_tick.sql`, PR #74), sent when Nadim asks. Nobody can sign in there yet: it needs its own Google key, separate from production's. The Supabase token that lets GitHub send migrations to it is refused since 2026-12-28 and must be replaced (`docs/runbook.md`, first section). If « Keep cio-dev awake » turns red on GitHub, resume the project in the Supabase dashboard.
+- **`cio-dev`** (development database, ref `mjouwweswljgunggnnjs`, fake data only) holds everything on `main` **except two migrations** (`20261224000000_student_reads.sql`, PR #60; `20261226000000_outbox_and_tick.sql`, PR #74), sent when Nadim asks. Nobody can sign in there yet: it needs its own Google key, separate from production's. The Supabase token that lets GitHub send migrations to it was replaced on 2026-12-30 and works; renew it by 2027-03-22 (`docs/runbook.md`, first section). If « Keep cio-dev awake » turns red on GitHub, resume the project in the Supabase dashboard.
 - **The school's accounts exist** (2026-12-25, CPF owner account): the production Supabase project `cio-prod` (Frankfurt, free plan, empty: no migrations sent, and the free plan pauses it after quiet days) and the Netlify site (free plan, empty, never published). Their addresses are in `CLAUDE.local.md`.
 - **Never with real students before the e-mails exist (M4):** cancelling a whole day, and closing the school. Nobody would be told.
 
@@ -47,7 +47,7 @@ _Remove this part once both are done._
 
 ## Next, for Nadim
 1. Khaled gives his verdict on PR #73, then does the test in PR #86 (above). Sign-in waits for #73.
-2. **Make a new Supabase token for GitHub** (`docs/runbook.md`, first section, steps 2 and 3): the old one is refused since 2026-12-28 (« Invalid access token »), so nothing can be sent to `cio-dev`.
+2. ~~A new Supabase token for GitHub~~: done and tested on 2026-12-30. **Renew it by Monday 2027-03-22** (`docs/runbook.md`, first section): it stops on 2027-03-30.
 3. The school is working on Supabase Pro (IT). Once yes: `docs/supabase-pro-checklist.md`.
 4. ~~The two counselor mockups~~: version A for both (2026-12-30, `docs/decisions.md`).
 5. Two-step sign-in (2FA) on your Supabase account; Khaled on his accounts too.
