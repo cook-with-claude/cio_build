@@ -20,6 +20,8 @@ export default function CounselorToolbar({
   onSettingsChange,
   theme,
   onThemeChange,
+  shortcut,
+  onShortcutChange,
   onCopyPreviousWeek,
 }) {
   return (
@@ -65,6 +67,8 @@ export default function CounselorToolbar({
               onChange={onSettingsChange}
               theme={theme}
               onThemeChange={onThemeChange}
+              shortcut={shortcut}
+              onShortcutChange={onShortcutChange}
             />
           </div>
         </div>

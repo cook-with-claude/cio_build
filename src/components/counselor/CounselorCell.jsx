@@ -96,8 +96,7 @@ export default function CounselorCell({
       ref={pulseRef}
       type="button"
       disabled={disabled}
-      // Ctrl + click (⌘ on a Mac): « Temps protégé », whatever the tool.
-      onClick={(event) => onToggle(event.ctrlKey || event.metaKey ? 'protected' : tool)}
+      onClick={onToggle}
       aria-label={`${dayLabel}, ${formatTime(time)} : ${look.label}. ${blockHint ? `${blockHint} ` : ''}${hint}`}
       className={cn(
         // h-11 on a computer too: a booked cell needs two lines, and all cells
