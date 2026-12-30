@@ -14,6 +14,7 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 
 ## 2026-12-30: Codex by hand for now, and Supabase Pro before the pilot
 - **Codex checkpoints stay done by hand until Khaled's test in the cloud (PR #86) is finished** (Nadim). If the results are good, they move to the cloud; decided then.
+- **Until then, a Codex review on GitHub (`@codex review`) never counts for a checkpoint** (Nadim). Khaled tests two cloud ways, the ping and the set time: one is adopted if it works well and really runs the best model at the right effort.
 - **Supabase Pro is needed before the pilot** (Nadim), for the backups and so that the project never pauses. IT is working on it. Replaces the pilot on the free plan. The school pays, never the builders.
 
 ## 2026-12-27: the model for Codex reviews
