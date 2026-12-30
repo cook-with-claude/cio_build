@@ -1,12 +1,21 @@
 # Status: read this first
 
-_Last updated: 2026-12-26. What is true now, on one screen; `/wrap-up` rewrites it. What was done: `docs/session-log.md`. Why: `docs/decisions.md`._
+_Last updated: 2026-12-30. What is true now, on one screen; `/wrap-up` rewrites it. What was done: `docs/session-log.md`. Why: `docs/decisions.md`._
 
 ## Khaled: start here
-**For Claude Code, when the person is Khaled** (git name `smoky`, GitHub `smoky0y`, or he says so): whatever he asks first (« what's next? », « what did Nadim leave for me? », or a task), tell him this **before anything else**, in plain language, then offer to guide him one step at a time. His own request comes right after if he prefers.
-1. **Nadim asks him to set up his own Claude night shift** (05:00, counselor screens) **and to connect Codex to GitHub.** In short, why: Claude builds while he sleeps, he answers from his phone in the morning, and fewer reviews are pasted by hand. Everything is ready to paste: `docs/khaled-night-shift.md`.
-2. **Then PR #73 is his to correct:** 16 points, at the end of `docs/reviews/2026-12-26-live-data.md`. Everything on screen waits for it.
-3. PR #67, #68, #70 and #74 are merged: he updates his copies before working.
+**For Claude Code, when the person is Khaled** (git name `smoky`, GitHub `smoky0y`, or he says so): whatever he says first, even « hi », give him Nadim's message below **before anything else**, once per session. Then offer to start on step 1 straight away. If he asked for something else, do it right after.
+
+**How to say it:** like a friend giving him a push: energetic, warm, a bit of pressure, never a reproach. First work out how long he has been away: the time since the last thing he did himself on GitHub (a commit, a merge, a verdict or a comment; the automatic night shift comments don't count). Say the real number. If it is less than a day, leave that sentence out. Check on GitHub that steps 1 and 2 are still open, and skip what is done.
+
+> Come on, Khaled, time to work! You've been offline for {how long}.
+>
+> Nadim needs your help. He's been working on this project, and he needs your support right now. This is a really important step for the future, and we need to get moving: the break ends on 3 January, and the pilot starts in January, soon after we're back at school.
+>
+> Come on, Khaled, hop on. Zerg it. You got it, bud.
+
+**What he has to do, in this order:**
+1. **His verdict on PR #73** (the connection to the database). Nadim has answered; only Khaled's answer is missing, and sign-in and every screen wait for it. Explain the pull request in a few plain sentences, then ask him: « 73 yes », or « 73 no » and why. The verdict is his: the push is to answer, not to say yes. Record it and act on it as `docs/morning-brief.md` says. Before midnight is best: the night shift can then start on sign-in.
+2. **The test of the Codex reviews in the cloud, PR #86.** Guide him through `docs/test-scheduled-codex.md` on that branch, one step at a time. PR #79 (the e-mails) waits for it.
 
 _Remove this part once both are done._
 
@@ -22,7 +31,7 @@ _Remove this part once both are done._
 
 | Section | State | Next |
 |---|---|---|
-| `[0]` Foundation | step 3 is PR #73, being corrected by Khaled | step 4, sign-in: look approved (`docs/mockups/connexion.html`), waits for #73 |
+| `[0]` Foundation | step 3 is PR #73, corrected; waits for Khaled's verdict | step 4, sign-in: look approved (`docs/mockups/connexion.html`), waits for #73 |
 | `[A]` Student screens | waits for `[0]` | the week and booking a time |
 | `[B]` Counselor screens | Khaled; waits for `[0]` | her grid (plan: `docs/counselor-screens.md`) |
 | `[C]` Jobs and e-mails | free (step 1 merged, PR #74) | step 2, each action puts its e-mail in the outbox; `cancel_booking` and `cancel_my_booking` take back a queued confirmation, with the outbox checked in race 6 (`docs/reviews/2026-12-26-outbox-and-tick.md`) |
@@ -30,12 +39,14 @@ _Remove this part once both are done._
 **One database pull request at a time:** `[C]` step 2 first, then Claude's small one for her screens (closed days, server clock, appointments a closure cancelled; Codex checkpoint; `docs/counselor-screens.md`, section 0).
 
 ## Open pull requests
-- **PR #73** (Khaled, `[0]` step 3: the connection to the database): **don't merge or build on it.** Codex #4 found real problems, all checked (`docs/reviews/2026-12-26-live-data.md`). The list of corrections is at the end of that file.
+- **PR #73** (Khaled, `[0]` step 3: the connection to the database): corrected, Codex checkpoint #4 closed by Nadim on 2026-12-29. **Ready for verdicts:** Khaled's is missing. Don't build on it before it is merged.
+- **PR #79** (`[C]` step 2, each action puts its e-mail in the outbox): don't merge or correct it before the test in PR #86 is finished.
+- **PR #86** (docs: test of the Codex reviews in the cloud): Khaled follows its steps.
 - **PR #48** (docs: readiness proposals before real students): Nadim reads it and says which to keep.
 - **PR #55** (Dependabot, build tools).
 
 ## Next, for Nadim
-1. Khaled sets up his night shift and corrects PR #73 (above); if GitHub asks, approve the Codex app for this repo only. Sign-in waits for #73.
+1. Khaled gives his verdict on PR #73, then does the test in PR #86 (above). Sign-in waits for #73.
 2. Say who fixes the three double-click bugs left (below): Khaled or Claude.
 3. On claude.ai, for the « CIO build » project: check that the superpowers plugin is off (the new texts are installed).
 4. Look at the two counselor mockups (`docs/mockups/ajouter-rendez-vous.html`, `annuler-journee.html`): A or B for each. Before `[B]` step 4.
