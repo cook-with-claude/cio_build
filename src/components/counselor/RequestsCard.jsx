@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatLongDate, formatTime } from '@/lib/dates'
 import { bookingTopic } from '@/lib/topics'
-import { ignoreRestOfDoubleClick } from './doubleClick'
+import { ignoreRestOfDoubleClick } from '@/lib/doubleClick'
 
 // Pending requests (approval mode), answered in one click each.
 // requests: [{ booking, slot, student }]

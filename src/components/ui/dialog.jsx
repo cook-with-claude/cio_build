@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
+import { ignoreRestOfDoubleClick } from "@/lib/doubleClick"
 import { useSheetDrag } from "@/lib/useSheetDrag"
 
 function Dialog({
@@ -67,6 +68,11 @@ function DialogContent({
   // keep the element in state: the drag hook attaches once it exists.
   const [node, setNode] = React.useState(null)
   const closeRef = React.useRef(null)
+  // Once closed, the rest of a double-click on ✕ must not reach the page behind.
+  const lastClick = React.useRef(null)
+  React.useEffect(() => () => {
+    if (lastClick.current) ignoreRestOfDoubleClick(lastClick.current)
+  }, [])
   const setRefs = React.useCallback(
     (el) => {
       // Anchor the scale to the trigger (still focused at this point).
@@ -96,6 +102,9 @@ function DialogContent({
       <DialogPrimitive.Content
         ref={setRefs}
         data-slot="dialog-content"
+        onClickCapture={(event) => {
+          lastClick.current = event
+        }}
         data-sheet={sheet ? "" : undefined}
         className={cn(
           "material-dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl shadow-black/20 ring-1 ring-foreground/10 outline-none sm:max-w-sm",

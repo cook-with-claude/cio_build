@@ -56,7 +56,7 @@ _Remove this part once both are done._
 8. **Khaled tested the Codex reviews and proposes options: tell Nadim, and ask for an answer.** `docs/options-khaled-found.md` (his proposal, not a decision).
 
 ## Not to forget when building
-- **Before the pilot:** test on `cio-dev` that pausing the project really closes the app (`docs/runbook.md`, « Cut all access »).
+- **Before moving to Supabase Pro:** write and test another way to cut all access. The pause button exists only on the free plan (`docs/runbook.md`, « Cut all access »).
 - **M3:** disable her buttons while the server answers: the double-click protection only lasts half a second.
 - **M2:** signed out after 30 days without opening the app, built before any real booking can be read.
 - **Any time, small:** the « 60 taps in a row » test of `45_student_reads` counts 50 ids but not which ones stay; check that the newest do (review of PR #60).

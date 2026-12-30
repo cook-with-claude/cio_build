@@ -21,7 +21,7 @@ import { dayBookingBlock, weekSlotMinutes } from '@/lib/rules'
 import BookingDetailsDialog from './BookingDetailsDialog'
 import CounselorCell from './CounselorCell'
 import CounselorToolbar from './CounselorToolbar'
-import { ignoreRestOfDoubleClick } from './doubleClick'
+import { ignoreRestOfDoubleClick } from '@/lib/doubleClick'
 import RequestsCard from './RequestsCard'
 import UpcomingDialog from './UpcomingDialog'
 
