@@ -2,6 +2,13 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-30: the counselor's two mockups, and a shortcut
+- **« Ajouter un rendez-vous »: version A,** a third choice next to « Temps protégé », then the time in the calendar (Nadim; `docs/mockups/ajouter-rendez-vous.html`).
+- **« Annuler les rendez-vous de la journée »: version A,** a link under the day's name (Nadim; `docs/mockups/annuler-journee.html`).
+- **Three differences from `demo-final` are kept on her side** (Nadim, rule 8): « Cette semaine » under the week's title; after she cancels an appointment, the window closes and a short message says so; a « Fermer » or « Retour » button in the appointment's window.
+- **Boxes and buttons react to the mouse like in the demo,** everywhere (Nadim).
+- **Ctrl + click on a slot makes it « Temps protégé »** (Nadim). A first-time tour will show it to her (`docs/roadmap.md`, Parked).
+
 ## 2026-12-27: the model for Codex reviews
 - **Wherever the ChatGPT model can be chosen, it is GPT-6.3 Astra, at High effort or more** (Nadim). Where that is possible, and how: `docs/codex-review.md`, « The model ». Replaces « best model » (2026-12-26); Extra High stays for the checkpoints run by hand.
 
