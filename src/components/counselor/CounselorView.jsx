@@ -204,7 +204,7 @@ export default function CounselorView({
               dayLabel={formatLongDate(date)}
               disabled={date < today}
               blockHint={block ? bookingBlockHint(block, date, settings, state.closedDays) : null}
-              onToggle={() => actions.toggleCell(date, time, tool)}
+              onToggle={(kind) => actions.toggleCell(date, time, kind)}
               onOpenBooking={() => setOpenBookingId(cell.booking.id)}
             />
           )
