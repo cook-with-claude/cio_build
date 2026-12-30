@@ -2,6 +2,10 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-30: Codex by hand for now, and Supabase Pro before the pilot
+- **Codex checkpoints stay done by hand until Khaled's test in the cloud (PR #86) is finished** (Nadim). If the results are good, they move to the cloud; decided then.
+- **Supabase Pro is needed before the pilot** (Nadim), for the backups and so that the project never pauses. IT is working on it. Replaces the pilot on the free plan. The school pays, never the builders.
+
 ## 2026-12-27: the model for Codex reviews
 - **Wherever the ChatGPT model can be chosen, it is GPT-6.3 Astra, at High effort or more** (Nadim). Where that is possible, and how: `docs/codex-review.md`, « The model ». Replaces « best model » (2026-12-26); Extra High stays for the checkpoints run by hand.
 

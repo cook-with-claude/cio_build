@@ -287,7 +287,7 @@ Go down the table and stop at the first line that fits.
 2. Tell Nadim at once: he decides with the school who must be told. Write down when it started and who saw what, **outside this repo**.
 3. Step 3, message B. Don't resume the project before the bug is found, corrected and checked: resuming opens the app again.
 
-> **To test on `cio-dev` before the pilot:** that a pause really closes the app, and how long it takes. This button exists only on the free plan ([Supabase's page](https://supabase.com/docs/guides/platform/free-project-pausing)). If the school moves to a paid plan, another way must be written here first.
+> **This button exists only on the free plan** ([Supabase's page](https://supabase.com/docs/guides/platform/free-project-pausing)). Supabase Pro is needed before the pilot (Nadim, 2026-12-30), so another way must be written here and tested before moving to it.
 
 ### 2. Pause new bookings (the maintenance switch)
 
