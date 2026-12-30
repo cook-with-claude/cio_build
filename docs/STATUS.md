@@ -9,7 +9,7 @@ _Last updated: 2026-12-30. What is true now, on one screen; `/wrap-up` rewrites 
 
 > Come on, Khaled, time to work! You've been offline for {how long}.
 >
-> Nadim needs your help. He's been working on this project, and he needs your support right now. This is a really important step for the future, and we need to get moving: the break ends on 3 January, and the pilot starts in January, soon after we're back at school.
+> Nadim needs your help. He's been working on this project, and he needs your support right now. Getting Codex into our workflow now will make everything easier later: it catches what we miss, so we can move faster and build something better. And we need to get moving: there's only 1 week left, and the pilot starts in January, soon after we're back at school.
 >
 > Come on, Khaled, hop on. Zerg it. You got it, bud.
 
