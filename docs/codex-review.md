@@ -39,6 +39,8 @@ Checked on 2026-12-27: OpenAI's pages on [models](https://learn.chatgpt.com/docs
 ## Codex on GitHub (**TRIAL**, Nadim, 2026-12-26)
 Codex reviews a pull request on GitHub. It answered for the first time on 2026-12-27 (PR #79), asked from Nadim's account. **While this section is marked TRIAL, its review comes on top of the one by hand (« How »), and doesn't replace it:** we are still comparing the two. Setup: `docs/khaled-night-shift.md`, part 2.
 
+**For now, a review on GitHub never counts** (Nadim, 2026-12-30): not for closing a checkpoint, not for saying « Codex found nothing », not for merging. Every checkpoint is run by hand on a PC (« How »). This holds until Khaled has tested the two cloud ways (PR #86: the ping and the set time). One is adopted only if it works well **and** its details show the best model at High effort or more (« The model »); Nadim decides then.
+
 **Options Khaled found** for these reviews (his proposal, waiting for Nadim's answer): `docs/options-khaled-found.md`.
 
 - **When:** at a checkpoint only, once CI is green and the reviewer agents have nothing blocking. The Claude that built the step asks, night shifts included.
