@@ -63,6 +63,7 @@ There is no server of our own to run or update. The browser talks only to Netlif
 4. **Zero maintenance (rule 5).** Every timed job catches up by itself after a missed run. Nothing has to be run by hand during the year, apart from the yearly school-calendar update (as today).
 5. **Same screens (rule 8).** The data layer changes underneath, and the look stays.
 6. **Few moving parts.** No server of our own, no live-push (Realtime), no queue product. New libraries: only `@supabase/supabase-js` (in the app) and the Supabase CLI (a dev tool).
+7. **Each part knows only what it must** (Nadim, 2026-12-30). The student side and the counselor side never use each other; shared components use neither; the state (`src/state/`) never uses a screen; the rules, helpers and data (`src/lib/`, `src/data/`) use neither screens nor state. `src/App.jsx` alone puts the two sides together. `src/boundaries.test.js` turns a pull request red if one of these is crossed: move the shared piece out, don't loosen the list.
 
 ---
 
