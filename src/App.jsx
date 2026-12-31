@@ -1,24 +1,24 @@
 import { useEffect, useState } from 'react'
-import { flushSync } from 'react-dom'
-import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import AppHeader from '@/components/AppHeader'
 import DemoClock from '@/components/DemoClock'
 import DemoLevelSelect from '@/components/DemoLevelSelect'
 import DemoSheet from '@/components/DemoSheet'
-import Logo from '@/components/Logo'
 import RoleSwitch from '@/components/RoleSwitch'
 import CounselorSide from '@/components/counselor/CounselorSide'
 import StudentSide from '@/components/student/StudentSide'
 import { DEMO_STUDENTS } from '@/data/mockData'
 import { useDemoStore } from '@/state/useDemoStore'
+import { useShownWeek } from '@/state/useShownWeek'
 import { useTheme } from '@/state/useTheme'
 import { useIsPhone } from '@/lib/useIsPhone'
 import { nowInBeirut, startOfWeek } from '@/lib/dates'
 
-// The frame shared by both sides (header, demo controls, toasts) and what they
-// have in common: the clock, the role, the week shown, the data and the theme.
+// The demo (the live app is LiveApp.jsx): the frame shared by both sides
+// (header, demo controls, toasts) and what they have in common: the clock, the
+// role, the week shown, the data and the theme.
 // What each side shows is in StudentSide.jsx and CounselorSide.jsx.
 export default function App() {
   // Demo-only: a simulated { date, time } replaces the real Beirut clock when set.
@@ -30,23 +30,13 @@ export default function App() {
   // Demo-only: the student side acts as a Terminale, Première or Seconde student.
   const [demoLevel, setDemoLevel] = useState('terminale')
   const studentId = DEMO_STUDENTS[demoLevel]
-  const [weekStart, setWeekStart] = useState(currentWeek)
+  const [weekStart, goToWeek, setWeekStart] = useShownWeek(currentWeek)
   const [state, actions] = useDemoStore()
   // Light/dark look: set in the counselor's Réglages, applies to both sides (see theme.js).
   const [theme, setTheme, dark] = useTheme()
   // Counselor side: the "Prochains rendez-vous" window. Kept here, so opening
   // it also reads the clock again.
   const [showUpcoming, setShowUpcoming] = useState(false)
-
-  // Once the page is scrolled, the header gets a soft shadow so it reads as
-  // floating above the calendar.
-  const [scrolled, setScrolled] = useState(false)
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 4)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
 
   // When the (demo) clock passes a cutoff, requests still waiting for that day
   // are declined automatically (see declineExpiredRequests). Runs only when
@@ -55,21 +45,6 @@ export default function App() {
   useEffect(() => {
     actions.declineExpiredRequests({ date: nowDate, time: nowTime })
   }, [actions, nowDate, nowTime])
-
-  // Apple experiment: a week change slides in from the side of the arrow
-  // pressed and the old week leaves the other way (spatial consistency).
-  // View Transitions are built into the browser; without them, it just switches.
-  function goToWeek(target) {
-    if (target === weekStart) return
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!document.startViewTransition || reduce) {
-      setWeekStart(target)
-      return
-    }
-    document.documentElement.dataset.weekDir = target > weekStart ? 'next' : 'previous'
-    const transition = document.startViewTransition(() => flushSync(() => setWeekStart(target)))
-    transition.finished.finally(() => delete document.documentElement.dataset.weekDir)
-  }
 
   // If the screen shows "this week", keep showing it when the demo date moves.
   function changeDemoNow(next) {
@@ -96,51 +71,19 @@ export default function App() {
     // A short delay, so tooltips don't flash while the mouse crosses the grid.
     <TooltipProvider delayDuration={300}>
       <div className="min-h-svh">
-        {/* Apple experiment: a translucent material; the page scrolls under it.
-            Once scrolled, a soft edge fade replaces a hard shadow. */}
-        <header className="glass-bar pt-safe sticky top-0 z-20">
+        <AppHeader
+          phone={isPhone}
+          badge={<Badge variant="secondary" className="mt-0.5">Démo · données fictives</Badge>}
+        >
           {isPhone ? (
-            // Phone: one slim row; the demo-only controls wait behind « Démo ».
-            <div className="px-safe flex items-center gap-2.5 py-2">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-[0.7rem] bg-card shadow-sm ring-1 ring-foreground/10">
-                <Logo className="size-6" />
-              </div>
-              <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.015em]">
-                Rendez-vous d’orientation
-              </span>
-              <DemoSheet role={role} onRoleChange={setRole}>
-                {demoClock(true)}
-              </DemoSheet>
-            </div>
+            // Phone: the demo-only controls wait behind « Démo ».
+            <DemoSheet role={role} onRoleChange={setRole}>
+              {demoClock(true)}
+            </DemoSheet>
           ) : (
-            <div className="px-safe mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 py-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-[0.8rem] bg-card shadow-sm ring-1 ring-foreground/10">
-                  <Logo className="size-7" />
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-[1.05rem] leading-tight font-semibold tracking-[-0.015em]">Rendez-vous d’orientation</span>
-                  <Badge variant="secondary" className="mt-0.5">Démo · données fictives</Badge>
-                </div>
-              </div>
-              <RoleSwitch role={role} onChange={setRole} />
-            </div>
+            <RoleSwitch role={role} onChange={setRole} />
           )}
-          {/* The four CPF colours, as on the school website. */}
-          <div className="grid h-1 grid-cols-4" aria-hidden="true">
-            <div className="bg-cpf-blue" />
-            <div className="bg-cpf-orange" />
-            <div className="bg-cpf-green" />
-            <div className="bg-cpf-yellow" />
-          </div>
-          <div
-            aria-hidden="true"
-            className={cn(
-              'pointer-events-none absolute inset-x-0 top-full h-4 bg-gradient-to-b from-foreground/[0.06] to-transparent opacity-0 transition-opacity duration-300',
-              scrolled && 'opacity-100',
-            )}
-          />
-        </header>
+        </AppHeader>
 
         {/* Extra room at the bottom, so the phone browser's bar (and the
             bounce of pull-to-refresh) never hides the last row, plus the

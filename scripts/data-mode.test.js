@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { resolveConfig } from 'vite'
+import { build, resolveConfig } from 'vite'
 
-import { checkDataMode, checkLiveValues } from './data-mode.mjs'
+import { checkDataMode, checkLiveFiles, checkLiveValues, pageDescription } from './data-mode.mjs'
 
 // Made-up values: only their shape matters.
 const URL_OK = 'https://example.supabase.co'
@@ -38,7 +38,8 @@ test('on GitHub Actions, a build without VITE_DATA is a demo check run', () => {
 
 test('on GitHub Actions, VITE_DATA still wins and every other check applies', () => {
   const build = (env) => () => checkDataMode({ command: 'build', env: { GITHUB_ACTIONS: 'true', ...env } })
-  assert.throws(build(live), /sign-in/)
+  assert.equal(build(live)(), 'live')
+  assert.throws(build({ ...live, NETLIFY: 'true' }), /Netlify/)
   assert.throws(build({ VITE_DATA: 'live' }), /VITE_SUPABASE_URL/)
   assert.throws(build({ VITE_DATA: 'prod' }), /"demo" or "live"/)
   assert.throws(build({ NETLIFY: 'true' }), /Netlify/)
@@ -125,11 +126,29 @@ test('live values: a missing or wrong key stops, without printing it', () => {
   }
 })
 
-test('live is checked first, then refused until sign-in exists', () => {
+test('live is checked, then refused on Netlify until the app is ready', () => {
   for (const command of ['build', 'serve']) {
     assert.throws(() => checkDataMode({ command, env: { VITE_DATA: 'live' } }), /VITE_SUPABASE_URL/)
-    assert.throws(() => checkDataMode({ command, env: live }), /sign-in \(foundation step 4\)/)
+    assert.throws(() => checkDataMode({ command, env: { ...live, NETLIFY: 'true' } }), /not possible on Netlify yet/)
+    assert.equal(checkDataMode({ command, env: live }), 'live')
   }
+})
+
+test('the files of a live site: no part of the demo, no secret key', () => {
+  const chunk = (modules, code = '') => ({ 'index.js': { modules, code } })
+  const used = { renderedLength: 10 }
+  assert.doesNotThrow(() => checkLiveFiles(chunk({ '/x/src/LiveApp.jsx': used, '/x/src/App.jsx': { renderedLength: 0 } }, "startsWith('sb_secret_')")))
+  for (const file of ['App.jsx', 'data/mockData.js', 'state/useDemoStore.js', 'preview/main.jsx']) {
+    assert.throws(() => checkLiveFiles(chunk({ [`/x/src/${file}`]: used })), new RegExp(file))
+  }
+  for (const holds of [{ code: 'a="sb_secret_abc12345"' }, { source: 'sb_secret_abc12345' }]) {
+    assert.throws(() => checkLiveFiles({ 'index.js': holds }), (error) => /index\.js/.test(error.message) && !error.message.includes('abc12345'))
+  }
+})
+
+test('only the demo says it is one', () => {
+  assert.match(pageDescription('demo'), /démo/)
+  assert.doesNotMatch(pageDescription('live'), /démo|fictives/)
 })
 
 test('a wrong VITE_DATA is not printed back', () => {
@@ -162,4 +181,32 @@ test('vite.config.js passes the variables on and defines VITE_DATA', async () =>
   assert.equal(await resolveWith('serve', { VITE_DATA: '' }), '"demo"')
   assert.equal(await resolveWith('build', { VITE_DATA: '', GITHUB_ACTIONS: 'true' }), '"demo"')
   await assert.rejects(resolveWith('serve', { VITE_DATA: 'demo', NETLIFY: 'true' }), /Netlify/)
+})
+
+// Both sites, really built (in memory).
+test('the live site holds nothing of the demo, and the demo still builds', async () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const buildWith = async (values) => {
+    const names = ['VITE_DATA', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'NETLIFY', 'NODE_ENV']
+    const before = names.map((name) => [name, process.env[name]])
+    try {
+      delete process.env.NETLIFY
+      Object.assign(process.env, values)
+      const { output } = await build({ root, configFile: `${root}vite.config.js`, logLevel: 'silent', build: { write: false } })
+      return output
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
+  }
+  const pages = (output) => output.map(({ fileName }) => fileName).filter((name) => name.endsWith('.html')).sort()
+  const text = (output) => output.map((file) => String(file.code ?? file.source)).join('\n')
+  const liveSite = await buildWith(live)
+  assert.deepEqual(pages(liveSite), ['index.html'])
+  assert.doesNotMatch(text(liveSite), /Élève Test|\(démo/)
+  const demoSite = await buildWith({ VITE_DATA: 'demo' })
+  assert.deepEqual(pages(demoSite), ['ecrans-connexion.html', 'index.html'])
+  assert.match(text(demoSite), /Élève Test 1/) // the check above looks for the right thing
 })

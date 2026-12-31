@@ -1,0 +1,173 @@
+// Who is signed in on this device (docs/foundation.md 4). No React here: see
+// useSession.js.
+//
+// The browser's storage decides, never the library's events: they can be missed
+// (a tab asleep while another one signs out), repeated (at each return to the
+// tab), or say « nobody » when only the network is gone. Each one is only a
+// signal to read the storage again.
+//
+//   { status: 'starting' }
+//   { status: 'signedOut', reason, busy }
+//   { status: 'signedIn', account, visit }   visit: a new number each time
+//
+// reason: null, 'left' (they signed out), 'expired', 'notSchool', 'testers',
+// 'failed' or 'offline'. busy: Google is opening.
+
+import { createApi } from '../lib/api.js'
+import { readReturn } from '../lib/signInReturn.js'
+
+// The library's errors that say nothing about the session: no network, or
+// another tab renewed it first.
+const TRANSIENT = ['AuthRetryableFetchError', 'AuthRefreshDiscardedError']
+const isTransient = (error) => TRANSIENT.includes(error?.name)
+
+const browserEnv = {
+  href: () => window.location.href,
+  origin: () => window.location.origin,
+  cleanAddress: () => window.history.replaceState(null, '', '/'),
+  isOnline: () => navigator.onLine,
+  setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
+  // The moments when another tab, or the same page kept by the browser, may have
+  // changed who is signed in.
+  onWake(callback) {
+    window.addEventListener('storage', callback)
+    window.addEventListener('pageshow', callback)
+    document.addEventListener('visibilitychange', callback)
+  },
+}
+
+// `makeClient(storage)` is called once, by start(): the client reads the address
+// bar as soon as it exists. `storage`: sessionStorageOn().
+export function createSession({ makeClient, storage, env = browserEnv, leavingMs = 15000 }) {
+  let client = null
+  let state = { status: 'starting' }
+  let ready = false // the return from Google has been dealt with
+  let visits = 0
+  let leaving = 0 // number of the last departure for Google
+  const listeners = new Set()
+
+  function set(next) {
+    state = next
+    listeners.forEach((listener) => listener())
+  }
+  const signedOut = (reason, busy = false) => set({ status: 'signedOut', reason, busy })
+
+  // Follows the storage. `reason`: why nobody is signed in, when it is known.
+  function check(reason) {
+    if (!ready) return
+    const kept = storage.read()
+    if (kept) {
+      storage.open()
+      if (state.status === 'signedIn' && state.account === kept.account) return
+      set({ status: 'signedIn', account: kept.account, visit: (visits += 1) })
+    } else if (state.status !== 'signedOut') {
+      storage.close()
+      signedOut(reason ?? (state.status === 'signedIn' ? 'expired' : null))
+    }
+  }
+
+  // Signs out this device: at once and whatever the network does, then the server
+  // and the other tabs are told.
+  async function end(reason) {
+    const kept = storage.read()
+    storage.erase()
+    signedOut(reason)
+    const { auth } = client
+    await Promise.allSettled([auth.signOut({ scope: 'local' }), kept && auth.admin.signOut(kept.token, 'local')])
+  }
+
+  // The token of this visit's account for one request. null: this visit is over,
+  // or someone else is signed in. Throws when only the network is missing.
+  // `stale`: the server has just refused this one, so it is renewed.
+  async function accessToken({ account, visit }, { stale } = {}) {
+    const isOver = () => state.status !== 'signedIn' || state.visit !== visit
+    if (isOver()) return null
+    let { data, error } = await client.auth.getSession()
+    if (isOver()) return null
+    if (stale && data.session?.access_token === stale) {
+      ;({ data, error } = await client.auth.refreshSession())
+      if (isOver()) return null
+    }
+    const { session } = data
+    // Renewing takes whatever is stored: another tab may have changed account.
+    if (session && session.user?.id !== account) {
+      check()
+      return null
+    }
+    if (session) return session.access_token
+    const kept = storage.read()
+    if (kept?.account !== account) {
+      check()
+      return null
+    }
+    if (!error) return kept.token // another tab has just written it
+    if (isTransient(error)) throw error
+    // Refused, though the library may keep a session it thinks still valid: on a
+    // shared phone, the next one would open the app as this student.
+    end('expired')
+    return null
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    getSnapshot: () => state,
+
+    async start() {
+      if (client) return
+      const back = readReturn(env.href())
+      const hadLeft = storage.hasLeft()
+      client = makeClient(storage)
+      client.auth.onAuthStateChange(() => check())
+      env.onWake((event) => {
+        // Back from Google's page with the browser's arrow: the button works again.
+        if (event?.type === 'pageshow' && state.busy) signedOut(state.reason)
+        check()
+      })
+      if (!back) {
+        ready = true
+        check()
+        return
+      }
+      await client.auth.initialize()
+      env.cleanAddress()
+      storage.forgetLeaving()
+      ready = true
+      // A link someone wrote says nothing: only a sign-in started here does.
+      check(hadLeft ? back.reason : null)
+    },
+
+    async signIn() {
+      if (state.status !== 'signedOut' || state.busy) return
+      if (!env.isOnline()) return signedOut('offline')
+      const mine = (leaving += 1)
+      signedOut(null, true)
+      const giveUp = (reason) => mine === leaving && state.busy && signedOut(reason)
+      env.setTimeout(() => giveUp(null), leavingMs)
+      const { error } = await client.auth
+        .signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: `${env.origin()}/`,
+            // Always ask: on a shared phone, Google would reopen the last account.
+            queryParams: { prompt: 'select_account' },
+          },
+        })
+        .catch((failure) => ({ error: failure }))
+      if (error) giveUp('failed')
+    },
+
+    // Back to the plain sign-in screen.
+    dismiss: () => state.status === 'signedOut' && !state.busy && signedOut(null),
+
+    // `visit`: ends only this one, so a late answer never signs out the next.
+    end: async (reason, visit) => {
+      if (state.status === 'signedIn' && (visit === undefined || visit === state.visit)) await end(reason)
+    },
+
+    // One api per visit: an old button can't act for the next student.
+    apiFor: (visit) => createApi(client, { accessToken: (options) => accessToken(visit, options) }),
+  }
+}
