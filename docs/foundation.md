@@ -69,7 +69,7 @@ Not in `api.js`: `move_booking` (after the pilot), `app_status` (M5, gap 11).
 | `kind` | How it is recognised | Meaning |
 |---|---|---|
 | `refused` | HTTP 400, `code: "P0001"`, and `message` is on our list of codes | The server said no. Nothing was written |
-| `signedOut` | HTTP 401, or the code `not_signed_in` | Back to the sign-in screen |
+| `signedOut` | HTTP 401, the code `not_signed_in`, or HTTP 403 with `42501` (the database took this account's rights away) | Back to the sign-in screen |
 | `noAnswer` | no network, our 15 s limit passed, or HTTP 5xx | **We don't know** if it was written |
 
 Anything else is `refused` with the code `unknown`. PostgREST's status codes: [its error page](https://docs.postgrest.org/en/stable/references/errors.html).
@@ -105,12 +105,17 @@ One file, `src/lib/errorMessages.js`: `errorSentence(code, action)`. It looks fo
 | `timetable_invalid`, `bad_request`, `request_id_required`, unknown | Une erreur est survenue. Rien n’a été modifié. Merci de réessayer. |
 | `noAnswer`, reading | Connexion interrompue. Les informations affichées ne sont peut-être plus à jour. |
 | `noAnswer`, acting | as CS 6: « Nous vérifions… », then « merci de vérifier… » |
+| `changed_meanwhile` | see `CHANGED_MEANWHILE` in `errorMessages.js` |
 
 **Two sentences:** `not_school_day`, `session_started`, `day_past` (CS 6), and `slot_not_available` (student and counselor).
 
 ### Sending again
 - **One id per click**, `crypto.randomUUID()`, made by the store when the click happens, kept in memory only. The same click sent again keeps it, with the same values; a new click gets a new one.
-- **A refusal is never sent again** by itself.
+- **A refusal is never sent again** by itself. Some sentences end with « Le planning est à jour »: if `stale` is true (the reload failed), the screen must show the « reading » sentence instead of that promise.
+- **A lost action ends in one of three ways:** done (what was asked is there: a success), changed meanwhile (`ApiError`, kind `changed`, code `changed_meanwhile`), or unknown (the `noAnswer` is thrown). The sentence for « changed » is a **[PROPOSAL]** that waits for Nadim (`CHANGED_MEANWHILE` in `src/lib/errorMessages.js`).
+- **It is sent again only from a current read,** never from an outdated one, and never once a newer action touched the same thing: « Supprimer », lost, must not erase a timetable saved since. For the same reason a newer action waits until the older call on the same thing is over. What is left: a request that lands after its 15 s timeout, and a newer action made in another tab or on another device just before the second try (`docs/reviews/2026-12-28-live-data-second.md`, B3). Only the server could refuse them. **[PROPOSAL]** send the version of the timetable that was on screen (a small migration, Codex checkpoint).
+- **Two taps on the same button are one,** unless an opposite tap came between them (close, open, close): the third is thrown as `busy`, never said done.
+- **A meeting whose retry comes back « cancelled »** was recorded, then cancelled: thrown as `changed`, never recorded anew by itself.
 - **After `noAnswer`:** reload first. Then, **once**, with the same id:
   - safe to send again as is: `book_slot`, `choose_my_class`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `add_in_person_booking`, `copy_previous_week`, `undo_copy`, `cancel_day`;
   - only if what was clicked still looks as before the click: `set_cell`, `open_day`, `close_day`, `update_settings`, and the timetable, saved or removed (ARCH:436, CS 1);
@@ -132,14 +137,20 @@ One file, `src/lib/errorMessages.js`: `errorSentence(code, action)`. It looks fo
 | `src/state/useSession.js` | signed in or not, and the role | `[0]` |
 | `src/lib/api.js`, `errorMessages.js`, `serverClock.js` | sections 1 and 2 | `[0]`; sentences may be added by either side in a small `[0]` pull request |
 
-Both return `[state, actions]` like the demo store. Actions keep their names, return a Promise, and throw an `ApiError`.
+Both return `[state, actions]` like the demo store. Actions keep their names, return a Promise, and throw an `ApiError` (kind `refused`, `signedOut`, `noAnswer`, `changed`, or `busy`: the same button with something else while the first runs); the screen turns its code into a sentence with `errorSentence`.
 
-**Shape added to the demo's:** `status: 'loading' | 'ready' | 'error'`, `stale: true` when the last reload failed, `now: { date, time }`, `daysOff: { [date]: label }`, `busy: { [action]: true }`. `messages` goes.
+**One store per account:** `useStudentStore(api, account)`, `useCounselorStore(api, weekStart, account)`. `account` is the signed-in user's id, still to be passed at step 4, with one `createApi(client, { accessToken })` per account. All are required: without them the hooks and `createApi` throw. A new account gets a new store, even with the same Supabase client.
+
+**Shape added to the demo's:** `status: 'loading' | 'ready' | 'error' | 'signedOut' | 'noAccess'`, `stale: true` when the last reload failed, `now: { date, time }`, `daysOff: { from, to, labels: { [date]: label } }`, `busy: { [action]: true }`. `messages` goes. At `signedOut` and `noAccess` (the account lost its role) the data is dropped at once; the app asks `my_role()` again and makes a new store.
+
+**What step 4 must do with `accessToken`:**
+- Answer `null` as soon as the session is over, the role is lost or someone else signs in: a tap still waiting for its token is then not sent.
+- **Renew before giving up.** The library decides when to renew with the phone's own clock, so a slow phone can send a token the server already calls expired. Today one 401 ends the store for good. On a 401, ask once for a renewed token and send again (nothing ran), and end the store only if that fails.
 
 ### What loads, and when
-- **Student:** profile, settings, bookable slots, bookings, days off, timetable. Changing week loads nothing, except days off for a week outside the loaded range.
+- **Student:** profile, settings, bookable slots, bookings, days off, timetable. Changing week loads nothing. Asked at once too when the clock passes a waiting request's cutoff, in case she has just moved the hour.
 - **Counselor:** settings, `counselorSlots` and `counselorBookings` from the earlier of today and (Monday on screen − 7 days), days off, `counselorDays` once it exists.
-- **When:** at opening, when the tab comes back, after each action (yes, no or no answer), when she changes week, and every 60 s while the tab is visible. Days off, profile and timetable: at opening and when the tab comes back.
+- **When:** at opening, when the tab comes back, after each action (yes, no or no answer), when she changes week, and every 60 s while the tab is visible. The timetable and the student's days off: at opening and when the tab comes back. Her days off and the student's profile: at every reload, so each minute.
 
 ### An old answer after a newer one
 Each load takes a number. An answer is kept only if:
@@ -157,6 +168,9 @@ Nothing makes two reads show the same instant: PR #60 kept two answers, and leav
 | a time with a `booking_id` that isn't in the bookings | reload once at once; meanwhile that time is unavailable |
 | a free time inside their own appointment (50 minutes granted in between) | the same |
 | a booking still `pending` on a day that reads `closed` | the same. Shown as is, the card has **no cancel button** (`MyBookingCard.jsx:202-228`) |
+| an active booking on a day off (the school has just closed it, which cancels it) | the same |
+| an active booking the settings call past the hour, on a day the server still holds open, or an hour that isn't the last load's | the same: she has just moved it |
+| the hour passes during the reload | once more, twice at most |
 | an active booking with no time in the list | show it with its own date and times |
 
 Still disagreeing after that reload: keep the booking's version, and wait for the next one. Hers: CS 1.
@@ -170,7 +184,7 @@ Still disagreeing after that reload: keep the booking's version, and wait for th
 - **No Q1/Q2 reference yet:** `slotFits` with no `anchor` crashes (`timetable.js:77-78`). `slotFitsStudent` must answer `undefined` until there is one.
 
 ### The server's clock
-- Offset = server's Beirut time − the phone's Beirut time (`nowInBeirut`), measured at each load, halfway between question and answer. Every `now` in the screens = phone + offset. This also corrects a phone with an out-of-date time zone.
+- Offset = the server's instant − the phone's, measured at each load, halfway between question and answer. Every `now` in the screens = phone + offset, **then** converted to Beirut time, so it stays right while the clocks change. A phone with an out-of-date time zone gets its zone error added to the offset, also measured at each load.
 - `now` comes with its offset (`2027-01-11T10:00:00.000+02:00`), so the hour that happens twice a year is clear too: read it with `new Date(now)` (REV-60 S3, settled).
 - `now` moves by itself, every 15 s: today `App.jsx` reads it only when something else redraws the page, so a page left open would keep « Disponible » past the cutoff.
 - For her: the phone's clock until `counselor_days` exists (gap 1).
@@ -189,7 +203,7 @@ A small function in `vite.config.js`, with tests, **stops the build** when:
 | `VITE_DATA` is missing or anything else, in `npm run build` | no silent default (`npm run dev`: demo) |
 | `demo` on Netlify (`NETLIFY` is always `true` there, [docs](https://docs.netlify.com/build/configure-builds/environment-variables/)) | the real site can never show fake data |
 | `live` without an `https://` address, or with a key that doesn't start with `sb_publishable_` | wrong or empty key |
-| **any** `VITE_` value containing `sb_secret_` or starting with `eyJ` | secret key, or an old-style key that can't be told apart by eye ([Supabase, API keys](https://supabase.com/docs/guides/getting-started/api-keys)) |
+| **any** `VITE_` value containing `sb_secret_`, `eyJ` at its start or after a prefix (`Bearer eyJ…`), or a whole old-style key anywhere | secret key, or an old-style key that can't be told apart by eye ([Supabase, API keys](https://supabase.com/docs/guides/getting-started/api-keys)) |
 
 After a `live` build, CI searches `dist/` for a fake name from `mockData.js`, and for `sb_secret_` followed by a key (the library itself contains the bare prefix). Either one: red.
 
