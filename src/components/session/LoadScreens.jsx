@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { LoaderCircle, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useIsOnline } from '@/lib/useIsOnline'
+import { cn } from '@/lib/utils'
 import Gate, { GATE_BUTTON, GateText } from './Gate'
 
 const APPEARS_AFTER = 300 // ms: a fast load never flashes a spinner
@@ -20,7 +21,13 @@ function RetryButton({ onRetry, variant = 'default' }) {
     return () => clearTimeout(timer)
   }, [busy, onRetry])
   return (
-    <Button variant={variant} className={GATE_BUTTON} disabled={busy} onClick={() => setBusy(true)}>
+    // aria-disabled, not disabled: the keyboard stays on it.
+    <Button
+      variant={variant}
+      className={cn(GATE_BUTTON, 'aria-disabled:cursor-default aria-disabled:opacity-60')}
+      aria-disabled={busy}
+      onClick={() => setBusy(true)}
+    >
       {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <RotateCw aria-hidden="true" />}
       {busy ? 'Nouvel essai…' : 'Réessayer'}
     </Button>
@@ -35,7 +42,13 @@ const SignOutLink = ({ onSignOut }) =>
     </Button>
   )
 
-export function OfflineScreen({ takesFocus, onRetry, onSignOut }) {
+// `retriesAlone`: when the network comes back, no tap is needed.
+export function OfflineScreen({ takesFocus, retriesAlone, onRetry, onSignOut }) {
+  useEffect(() => {
+    if (!retriesAlone) return
+    window.addEventListener('online', onRetry)
+    return () => window.removeEventListener('online', onRetry)
+  }, [retriesAlone, onRetry])
   return (
     <Gate>
       <GateText title="Pas de connexion à Internet" takesFocus={takesFocus}>
@@ -60,9 +73,13 @@ export function UnavailableScreen({ takesFocus, onRetry, onSignOut }) {
   )
 }
 
-// The first load failed: whose fault?
+// The first load failed: whose fault? Without a network since then, never the
+// app's: when it comes back, load again rather than say « indisponible ».
 export function LoadFailedScreen(props) {
-  return useIsOnline() ? <UnavailableScreen {...props} /> : <OfflineScreen {...props} />
+  const isOnline = useIsOnline()
+  const [wasOffline, setWasOffline] = useState(!isOnline)
+  if (!isOnline && !wasOffline) setWasOffline(true)
+  return wasOffline ? <OfflineScreen takesFocus retriesAlone {...props} /> : <UnavailableScreen takesFocus {...props} />
 }
 
 // `since`: when the wait began (ms), so that several loads in a row are one wait
@@ -77,7 +94,7 @@ export function LoadingScreen({ since, onRetry, onSignOut }) {
     return () => clearTimeout(timer)
   }, [since, waited])
 
-  if (!isOnline) return <OfflineScreen onRetry={onRetry} onSignOut={onSignOut} />
+  if (!isOnline) return <OfflineScreen takesFocus onRetry={onRetry} onSignOut={onSignOut} />
   const isLong = waited >= LONG_AFTER
   return (
     <Gate>

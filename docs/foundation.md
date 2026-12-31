@@ -289,7 +289,7 @@ The photo in the mockup is the 870 × 653 copy from the CPF's website: ask the s
 | Sign-in | no session. Logo, one sentence, one button, help link |
 | Loading | a session exists, first load. As in the mockup; appears after 300 ms so it doesn't flash |
 | Error, nothing loaded | « Impossible de charger vos informations. » + « Réessayer » |
-| Reload failed | the page stays, with a discreet line: « Informations peut-être plus à jour ». No toast every 60 s |
+| Reload failed | the page stays, with a discreet line: « Ces informations ne sont peut-être plus à jour. ». No toast every 60 s |
 | Signed out during use | sign-in screen with its sentence |
 | « Se déconnecter » | hers in Réglages; the student's in the header [PROPOSAL] |
 
@@ -299,6 +299,10 @@ The photo in the mockup is the 870 × 653 copy from the CPF's website: ask the s
 - **Where Google's key is removed:** from the server's answer, not only before writing, or the library would still send it to the other tabs.
 - **`expires_at`** is worked out again on the phone's clock: a phone one hour fast would otherwise renew its key at every request.
 - **The hook's refusal** comes back as `error_description`, after `?` and after `#`, as the source said (tried with the real sign-in server).
+- **Signing out** doesn't call the library's `signOut()`: it waits for a renewal still running, then signs out whoever has signed in since. The app erases the storage itself and tells the server with the key it had.
+- **Not solved here, for pull request 5:** signing out with an ended key (offline for more than an hour) doesn't end the session on the server, which refuses that key. The renewal key is erased from the phone, but only the 30-day limit will end that session.
+- **[PROPOSAL] The « Content-Security-Policy »** (above) before real students sign in, not only at M5's end: the keys are in the browser's storage.
+- **For `[A]` and `[B]` step 1:** notifications are cleared at each change of visit. One raised afterwards, by a late answer, must not name anyone.
 - **Left out until they have somewhere to go:** the link « La page de Google ne s’ouvre pas ? » and the built-in browser screen (`[A]` step 4; the detection is in `src/lib/inAppBrowser.js`), the class picker (`[A]` step 1), « C’est demandé après 30 jours… » (pull request 5), the maintenance screen (M5).
 
 ### The package

@@ -28,8 +28,8 @@ export default function LiveApp({ session }) {
   const [last, setLast] = useState({ screen, takesFocus: false })
   if (last.screen !== screen) setLast({ screen, takesFocus: !last.screen.startsWith('starting') })
   useEffect(() => {
-    if (status === 'signedOut') toast.dismiss() // they may name a student
-  }, [status])
+    toast.dismiss() // they may name the student before
+  }, [status, visit])
 
   return (
     // A short delay, so tooltips don't flash while the mouse crosses the grid.
@@ -46,7 +46,7 @@ export default function LiveApp({ session }) {
       )}
       {/* A new visit starts from nothing, even with the same account. */}
       {status === 'signedIn' && (
-        <SignedIn key={visit} session={session} account={account} visit={visit} opened={visit === 1 ? opened : null} />
+        <SignedIn key={visit} session={session} account={account} visit={visit} opened={last.takesFocus ? null : opened} />
       )}
       <Toaster
         position="bottom-center"
@@ -62,7 +62,7 @@ export default function LiveApp({ session }) {
 // Nothing of either side is drawn before the server has said which one.
 function SignedIn({ session, account, visit, opened }) {
   const phone = useIsPhone()
-  const [since] = useState(() => opened ?? Date.now())
+  const [since, setSince] = useState(() => opened ?? Date.now())
   const [api] = useState(() => session.apiFor({ account, visit }))
   // `round`: goes up when the account has lost its role, to ask again.
   const [round, setRound] = useState(0)
@@ -72,7 +72,7 @@ function SignedIn({ session, account, visit, opened }) {
     let dropped = false
     askWho(api).then((answer) => {
       if (dropped) return
-      if (answer.over) session.end(answer.over, visit)
+      if ('over' in answer) session.end(answer.over, visit)
       else setWho({ ...answer, round })
     })
     return () => {
@@ -93,8 +93,9 @@ function SignedIn({ session, account, visit, opened }) {
   // Once: an account the server calls a student and refuses as one would turn in
   // circles.
   const onNoAccess = useCallback(() => {
-    if (round === 0) setRound(1)
-    else setWho({ round, failed: true })
+    if (round > 0) return setWho({ round, failed: true })
+    setSince(Date.now())
+    setRound(1)
   }, [round])
 
   if (who?.round !== round) return <LoadingScreen since={since} onRetry={retry} onSignOut={frame.onSignOut} />

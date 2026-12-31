@@ -67,13 +67,13 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   }
 
   // Signs out this device: at once and whatever the network does, then the server
-  // and the other tabs are told.
+  // is told (the other tabs see the storage change). Never auth.signOut(): it waits
+  // for a renewal still running, then signs out whoever is there by then.
   async function end(reason) {
     const kept = storage.read()
     storage.erase()
     signedOut(reason)
-    const { auth } = client
-    await Promise.allSettled([auth.signOut({ scope: 'local' }), kept && auth.admin.signOut(kept.token, 'local')])
+    if (kept) await client.auth.admin.signOut(kept.token, 'local').catch(() => {})
   }
 
   // The token of this visit's account for one request. null: this visit is over,
@@ -82,6 +82,7 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   async function accessToken({ account, visit }, { stale } = {}) {
     const isOver = () => state.status !== 'signedIn' || state.visit !== visit
     if (isOver()) return null
+    const before = storage.read()?.token
     let { data, error } = await client.auth.getSession()
     if (isOver()) return null
     if (stale && data.session?.access_token === stale) {
@@ -100,7 +101,7 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       check()
       return null
     }
-    if (!error) return kept.token // another tab has just written it
+    if (kept.token !== before) return kept.token // another tab renewed it first
     if (isTransient(error)) throw error
     // Refused, though the library may keep a session it thinks still valid: on a
     // shared phone, the next one would open the app as this student.
@@ -123,7 +124,10 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       client.auth.onAuthStateChange(() => check())
       env.onWake((event) => {
         // Back from Google's page with the browser's arrow: the button works again.
-        if (event?.type === 'pageshow' && state.busy) signedOut(state.reason)
+        if (event?.type === 'pageshow' && event.persisted && state.busy) {
+          storage.forgetLeaving()
+          signedOut(state.reason)
+        }
         check()
       })
       if (!back) {
@@ -135,8 +139,9 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       env.cleanAddress()
       storage.forgetLeaving()
       ready = true
-      // A link someone wrote says nothing: only a sign-in started here does.
-      check(hadLeft ? back.reason : null)
+      // Only a sign-in started here may name a reason: anyone can write a link. The
+      // others (storage blocked, or emptied by another tab) still get an answer.
+      check(hadLeft ? back.reason : 'failed')
     },
 
     async signIn() {
@@ -160,7 +165,11 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
     },
 
     // Back to the plain sign-in screen.
-    dismiss: () => state.status === 'signedOut' && !state.busy && signedOut(null),
+    dismiss() {
+      if (state.status !== 'signedOut' || state.busy) return
+      if (state.reason === 'offline' && !env.isOnline()) return
+      signedOut(null)
+    },
 
     // `visit`: ends only this one, so a late answer never signs out the next.
     end: async (reason, visit) => {

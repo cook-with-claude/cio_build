@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@/index.css'
 import LiveApp from '@/LiveApp'
@@ -17,6 +17,11 @@ export default function Preview() {
     window.history.replaceState(null, '', `#${id}`)
     setShown({ id, session: createFakeSession(id) })
   }
+  useEffect(() => {
+    const follow = () => show(idInAddress())
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [])
   return (
     <>
       <LiveApp key={shown.id} session={shown.session} />

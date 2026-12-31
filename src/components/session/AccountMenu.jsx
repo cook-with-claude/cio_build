@@ -22,7 +22,7 @@ export default function AccountMenu({ name, detail, onSignOut }) {
           align="end"
           sideOffset={8}
           collisionPadding={16}
-          className="z-50 w-66 rounded-2xl bg-popover p-1.5 text-sm text-popover-foreground shadow-[0_10px_30px_rgb(0_0_0/0.18)] ring-1 ring-foreground/10 outline-none"
+          className="z-50 w-66 max-w-[calc(100vw-2rem)] rounded-2xl bg-popover p-1.5 text-sm text-popover-foreground shadow-[0_10px_30px_rgb(0_0_0/0.18)] ring-1 ring-foreground/10 outline-none"
         >
           <DropdownMenu.Label className="mb-1.5 border-b px-2.5 pt-2 pb-2.5">
             <span className="block font-semibold break-words">{name}</span>

@@ -74,8 +74,13 @@ test('fetch: a page that isn’t the sign-in server’s is a lost network; a rea
   const page = (status) => clientFetch(async () => new Response('<html>', { status }))
   for (const status of [200, 401, 403, 503]) await assert.rejects(page(status)(URLS.renewal), TypeError)
   await assert.rejects(page(200)(URLS.exchange), TypeError)
-  const refusal = clientFetch(async () => json(400, { error_code: 'refresh_token_not_found' }))
-  assert.equal((await refusal(URLS.renewal)).status, 400)
+  for (const body of [{ code: 400, error_code: 'refresh_token_not_found' }, { code: 'refresh_token_not_found' }]) {
+    assert.equal((await clientFetch(async () => json(400, body))(URLS.renewal)).status, 400)
+  }
+  // JSON, but from the host or a filter.
+  for (const [status, body] of [[200, {}], [400, { code: 400 }], [402, { code: 'x' }], [403, { error: 'x' }], [408, { code: 'x' }], [500, { code: 'x' }], [400, null]]) {
+    await assert.rejects(clientFetch(async () => json(status, body))(URLS.renewal), TypeError, `${status}`)
+  }
 })
 
 test('fetch: every other request is left alone', async () => {

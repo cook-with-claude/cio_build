@@ -16,7 +16,7 @@ const OPENING = (
 export default function SignedOutScreen({ reason, busy, takesFocus, onSignIn, onDismiss }) {
   const google = <GoogleButton busy={busy} onClick={onSignIn} />
 
-  if (reason === 'offline') return <OfflineScreen takesFocus={takesFocus} onRetry={onDismiss} />
+  if (reason === 'offline') return <OfflineScreen takesFocus={takesFocus} retriesAlone onRetry={onDismiss} />
 
   if (reason === 'notSchool') {
     return (
@@ -66,7 +66,7 @@ export default function SignedOutScreen({ reason, busy, takesFocus, onSignIn, on
         <p>Connectez-vous avec votre compte Google du CPF.</p>
       </GateText>
       {google}
-      <p className="text-sm leading-5 text-muted-foreground md:text-[15px] md:leading-[23px]">
+      <p className="text-sm leading-5 text-muted-foreground md:text-[0.9375rem] md:leading-[1.4375rem]">
         La connexion reste active sur cet appareil. S’il est partagé, déconnectez-vous après usage.
       </p>
       {busy && OPENING}

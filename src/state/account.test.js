@@ -19,9 +19,10 @@ test('the role comes from the server, with the name to show', async () => {
 
 test('an account that can’t stay signed in', async () => {
   assert.deepEqual(await ask(new ApiError('refused', 'not_school_account')), { over: 'notSchool' })
-  assert.deepEqual(await ask(new ApiError('refused', 'no_profile')), { over: 'expired' })
+  // Deleted: the sign-in screen, without « vos rendez-vous sont conservés ».
+  assert.deepEqual(await ask(new ApiError('refused', 'no_profile')), { over: null })
   assert.deepEqual(await ask(new ApiError('signedOut', 'not_signed_in')), { over: 'expired' })
-  assert.deepEqual(await ask('student', null), { over: 'expired' })
+  assert.deepEqual(await ask('student', null), { over: null })
   assert.deepEqual(await ask('student', new ApiError('signedOut', 'not_signed_in')), { over: 'expired' })
 })
 

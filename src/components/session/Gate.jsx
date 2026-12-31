@@ -12,7 +12,7 @@ export default function Gate({ children }) {
       className="flex min-h-svh flex-col items-center justify-center bg-secondary bg-cover bg-center px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-8 dark:bg-[#667] dark:bg-blend-multiply"
       style={{ backgroundImage: `url(${campus})` }}
     >
-      <main className="relative flex w-full max-w-[560px] flex-col gap-5 overflow-hidden rounded-3xl bg-card px-6 pt-11 pb-7 text-center text-card-foreground shadow-[0_16px_50px_rgb(0_0_0/0.28)] md:gap-6.5 md:px-16 md:pt-15 md:pb-10">
+      <main className="relative flex w-full max-w-[35rem] flex-col gap-5 overflow-hidden rounded-3xl bg-card px-6 pt-11 pb-7 text-center text-card-foreground shadow-[0_16px_50px_rgb(0_0_0/0.28)] md:gap-6.5 md:px-16 md:pt-15 md:pb-10">
         <ColourBand className="absolute inset-x-0 top-0 h-1.5" />
         <Logo className="mx-auto size-23 md:size-31" />
         {children}
@@ -33,11 +33,11 @@ export function GateText({ title, takesFocus, children }) {
       <h1
         ref={heading}
         tabIndex={-1}
-        className="text-[28px] leading-[34px] font-semibold tracking-[-0.022em] text-balance text-primary outline-none md:text-[38px] md:leading-[44px]"
+        className="text-[min(1.75rem,8vw)] leading-[1.2143] font-semibold tracking-[-0.022em] text-balance text-primary outline-none md:text-[2.375rem] md:leading-[1.1579]"
       >
         {title}
       </h1>
-      <div className="flex flex-col gap-1.5 text-base leading-6 text-muted-foreground md:text-lg md:leading-[27px]">{children}</div>
+      <div className="flex flex-col gap-1.5 text-base leading-6 text-muted-foreground md:text-lg md:leading-[1.6875rem]">{children}</div>
     </div>
   )
 }

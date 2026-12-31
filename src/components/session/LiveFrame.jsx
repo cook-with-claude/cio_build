@@ -32,7 +32,7 @@ export default function LiveFrame({ status, stale, name, detail, frame, children
             Les créneaux affichés ne sont peut-être plus à jour.
           </Note>
         ) : (
-          stale && <Note icon={CloudOff} title="Informations peut-être plus à jour" />
+          stale && <Note icon={CloudOff} title="Ces informations ne sont peut-être plus à jour." />
         )}
         {children()}
       </main>

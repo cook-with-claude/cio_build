@@ -11,7 +11,8 @@ export const SESSION_KEY = 'cio-session'
 const isOurs = (key) => key.startsWith(SESSION_KEY)
 const isLeaving = (key) => key.endsWith('-code-verifier')
 
-// For a browser that blocks storage: the page works until it is left.
+// For a browser that blocks storage: the page opens, but nobody can sign in (the
+// code of the sign-in is lost on the way to Google) and it says « n’a pas abouti ».
 export function memoryStorage() {
   const items = new Map()
   return {
@@ -77,31 +78,44 @@ const sessionOnly = ({ access_token, refresh_token, token_type, expires_in, user
   user: { id: user?.id },
 })
 
+// The sign-in server's own refusal always has a code: a text under `code` or
+// `error_code`, depending on the version asked for.
+const isRefusal = (status, body) =>
+  [400, 401, 403].includes(status) && [body?.code, body?.error_code].some((code) => typeof code === 'string')
+
 // fetch for the whole client. The library signs the student out when a renewal
 // is refused, so what isn't a refusal by the sign-in server must look like a lost
 // network, which it waits out: « too many requests » (the whole school may share
-// one address), or a filter's page.
-export function clientFetch(send, { now = Date.now, random = Math.random } = {}) {
+// one address), a filter's page, an error of the host. The return from Google
+// (`exchange`) is given up after a while: the screen waits for it.
+export function clientFetch(send, { now = Date.now, random = Math.random, exchangeMs = 15000 } = {}) {
   let quietUntil = 0
   return async (input, init) => {
     const url = typeof input === 'string' ? input : (input.url ?? String(input))
     if (!isTokenCall(url)) return send(input, init)
     const renewal = isRenewal(url)
     if (renewal && now() < quietUntil) throw new TypeError('too many requests')
-    const response = await send(input, init)
+    const controller = new AbortController()
+    const timer = renewal ? null : setTimeout(() => controller.abort(), exchangeMs)
+    let response
+    let body
+    try {
+      response = await send(input, renewal ? init : { ...init, signal: controller.signal })
+      body = await response
+        .clone()
+        .json()
+        .catch(() => null)
+    } finally {
+      clearTimeout(timer)
+    }
     if (renewal && response.status === 429) {
       quietUntil = now() + 30000 + random() * 60000 // not all the phones at once
       throw new TypeError('too many requests')
     }
-    const body = await response
-      .clone()
-      .json()
-      .catch(() => null)
-    if (body === null || typeof body !== 'object') {
-      if (renewal || response.ok) throw new TypeError('not the sign-in server')
+    if (!response.ok || !body?.access_token) {
+      if (response.ok || (renewal && !isRefusal(response.status, body))) throw new TypeError('not the sign-in server')
       return response
     }
-    if (!response.ok || !body.access_token) return response
     return new Response(JSON.stringify(sessionOnly(body, now())), {
       status: response.status,
       headers: { 'Content-Type': 'application/json' },
