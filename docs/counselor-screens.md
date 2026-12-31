@@ -57,7 +57,7 @@ Send **every** parameter, `null` when empty: only `update_settings` and the two 
 
 **Tests, every step:** unit tests of the conversion on real server answers (exact fields: `42_counselor.test.sql`), with fake names only (« Élève Test 1 »); `docs/definition-of-done.md`; compare with `demo-final` at 375, 390 and 1280 px, light and dark. Nobody can sign in on `cio-dev` yet (`docs/STATUS.md`), so trying it for real waits for the Google key.
 
-**PR #67** (merged on 2026-12-26) stops the second click of a double-click for half a second (`doubleClick.js`). Keep it, and still disable buttons. Three double-clicks remain (`docs/STATUS.md`): a request in the calendar (its second click can land on « Accepter »), « Fermer toute la journée » (the link becomes « Ouvrir »), and Enter twice on « Annuler ».
+**PR #67** (merged on 2026-12-26) stops the second click of a double-click for half a second (`doubleClick.js`). Keep it, and still disable buttons. PR #90 covers the rest: a request in the calendar, « Fermer toute la journée », Enter twice on « Annuler », and closing a window with ✕ or by clicking around it (the second click could change the calendar behind).
 
 ## 2. Step 1: her grid
 

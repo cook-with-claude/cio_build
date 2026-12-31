@@ -28,6 +28,7 @@ import { dayBookingBlock, weekSlotMinutes } from '@/lib/rules'
 import BookingDetailsDialog from './BookingDetailsDialog'
 import CounselorCell from './CounselorCell'
 import CounselorToolbar from './CounselorToolbar'
+import { ignoreRestOfDoubleClick } from '@/lib/doubleClick'
 import RequestsCard from './RequestsCard'
 import UpcomingDialog from './UpcomingDialog'
 
@@ -63,7 +64,11 @@ function DayAction({ icon: Icon, label, date, onClick }) {
       size="sm"
       className="h-auto justify-start gap-1 p-0 text-left text-xs whitespace-normal"
       aria-label={`${label} du ${formatLongDate(date)}`}
-      onClick={onClick}
+      onClick={(event) => {
+        // « Ouvrir » takes the place of « Fermer », and the other way round.
+        ignoreRestOfDoubleClick(event)
+        onClick()
+      }}
     >
       <Icon className="size-3" aria-hidden="true" />
       {label}
