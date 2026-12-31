@@ -6,7 +6,7 @@ _Written 2026-12-25, checked again the same day against `main` with PR #60 and #
 
 **In one sentence:** step 3 lays the pipes between the screens and the database, step 4 puts the front door on.
 
-**Where it stands:** step 3 is built in PR #73 (pull requests 1 to 3 of section 6, in one): `api.js`, the French sentences, the two stores, the clock, the build guard. Where this plan and that code differ, the code is right. **Next:** step 4. Nadim approved the version of `@supabase/supabase-js` and the look of the sign-in screens on 2026-12-26. `cio-dev` doesn't have PR #60's migration yet: it is sent there when Nadim asks.
+**Where it stands:** step 3 is built in PR #73 (pull requests 1 to 3 of section 6, in one): `api.js`, the French sentences, the two stores, the clock, the build guard. Where this plan and that code differ, the code is right. Step 4 is built too (`src/state/session.js`, `src/LiveApp.jsx`): what differs from this plan is listed at the end of section 4. **Next:** pull request 5 of section 6 (the 30 days), before any real student signs in. `cio-dev` doesn't have PR #60's migration yet: it is sent there when Nadim asks.
 
 ## 1. `src/lib/api.js`: the only file that talks to Supabase
 
@@ -139,13 +139,13 @@ One file, `src/lib/errorMessages.js`: `errorSentence(code, action)`. It looks fo
 
 Both return `[state, actions]` like the demo store. Actions keep their names, return a Promise, and throw an `ApiError` (kind `refused`, `signedOut`, `noAnswer`, `changed`, or `busy`: the same button with something else while the first runs); the screen turns its code into a sentence with `errorSentence`.
 
-**One store per account:** `useStudentStore(api, account)`, `useCounselorStore(api, weekStart, account)`. `account` is the signed-in user's id, still to be passed at step 4, with one `createApi(client, { accessToken })` per account. All are required: without them the hooks and `createApi` throw. A new account gets a new store, even with the same Supabase client.
+**One store per account:** `useStudentStore(api, account)`, `useCounselorStore(api, weekStart, account)`. `account` is the signed-in user's id, with one `createApi(client, { accessToken })` per account. All are required: without them the hooks and `createApi` throw. A new account gets a new store, even with the same Supabase client.
 
 **Shape added to the demo's:** `status: 'loading' | 'ready' | 'error' | 'signedOut' | 'noAccess'`, `stale: true` when the last reload failed, `now: { date, time }`, `daysOff: { from, to, labels: { [date]: label } }`, `busy: { [action]: true }`. `messages` goes. At `signedOut` and `noAccess` (the account lost its role) the data is dropped at once; the app asks `my_role()` again and makes a new store.
 
-**What step 4 must do with `accessToken`:**
+**What `accessToken` does (built, `src/state/session.js`):**
 - Answer `null` as soon as the session is over, the role is lost or someone else signs in: a tap still waiting for its token is then not sent.
-- **Renew before giving up.** The library decides when to renew with the phone's own clock, so a slow phone can send a token the server already calls expired. Today one 401 ends the store for good. On a 401, ask once for a renewed token and send again (nothing ran), and end the store only if that fails.
+- **Renew before giving up.** The library decides when to renew with the phone's own clock, so a slow phone can send a token the server already calls expired. On the database's 401, `api.js` asks once for a renewed token and sends again (nothing ran); the store ends only if that fails.
 
 ### What loads, and when
 - **Student:** profile, settings, bookable slots, bookings, days off, timetable. Changing week loads nothing. Asked at once too when the clock passes a waiting request's cutoff, in case she has just moved the hour.
@@ -207,7 +207,7 @@ A small function in `vite.config.js`, with tests, **stops the build** when:
 
 After a `live` build, CI searches `dist/` for a fake name from `mockData.js`, and for `sb_secret_` followed by a key (the library itself contains the bare prefix). Either one: red.
 
-- **Built differently in PR #73, nothing to do by hand:** Vercel gets `VITE_DATA=demo` from `vercel.json`, and GitHub's check run, which publishes nothing, counts as the demo. On a computer, `npm run build` needs the line in `.env.local`. `live` builds are refused until step 4.
+- **Built differently in PR #73, nothing to do by hand:** Vercel gets `VITE_DATA=demo` from `vercel.json`, and GitHub's check run, which publishes nothing, counts as the demo. On a computer, `npm run build` needs the line in `.env.local`. `live` builds are refused on Netlify until the app is ready (`scripts/data-mode.mjs`).
 - Production's address differs from `cio-dev`'s. [PROPOSAL] On Netlify, also refuse the `cio-dev` address: its reference is already public.
 - The demo's controls (role switch, clock, level, « Démo » badge) exist only in demo builds. The page's description says « démo, données fictives » (`index.html:7`): it must follow `VITE_DATA` too.
 
@@ -292,6 +292,14 @@ The photo in the mockup is the 870 × 653 copy from the CPF's website: ask the s
 | Reload failed | the page stays, with a discreet line: « Informations peut-être plus à jour ». No toast every 60 s |
 | Signed out during use | sign-in screen with its sentence |
 | « Se déconnecter » | hers in Réglages; the student's in the header [PROPOSAL] |
+
+### Built differently (step 4, 2026-12-31)
+- **Texts:** the mockup's, approved by Nadim, replace the sentences proposed above. A sign-in cancelled at Google also reads « La connexion n’a pas abouti ».
+- **« Se déconnecter »** is in the header on both sides, as in the mockup. The error screens and a long loading have it too, for a shared phone.
+- **Where Google's key is removed:** from the server's answer, not only before writing, or the library would still send it to the other tabs.
+- **`expires_at`** is worked out again on the phone's clock: a phone one hour fast would otherwise renew its key at every request.
+- **The hook's refusal** comes back as `error_description`, after `?` and after `#`, as the source said (tried with the real sign-in server).
+- **Left out until they have somewhere to go:** the link « La page de Google ne s’ouvre pas ? » and the built-in browser screen (`[A]` step 4; the detection is in `src/lib/inAppBrowser.js`), the class picker (`[A]` step 1), « C’est demandé après 30 jours… » (pull request 5), the maintenance screen (M5).
 
 ### The package
 `@supabase/supabase-js` 2.121.0 is approved (Nadim, 2026-12-26).

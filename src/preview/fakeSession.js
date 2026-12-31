@@ -60,7 +60,15 @@ export function createFakeSession(screen) {
     listeners.forEach((listener) => listener())
   }
   let settingsAsked = 0
-  const stale = { settings: () => ((settingsAsked += 1) > 1 ? lost() : soon(SETTINGS)) }
+  const stale = {
+    settings() {
+      settingsAsked += 1
+      if (settingsAsked > 1) return lost()
+      // The app reloads when the page is shown again: no need to wait a minute.
+      setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), 2000)
+      return soon(SETTINGS)
+    },
+  }
   return {
     subscribe(listener) {
       listeners.add(listener)
