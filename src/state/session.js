@@ -119,7 +119,11 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
     async start() {
       if (client) return
       const back = readReturn(env.href())
-      const hadLeft = storage.hasLeft()
+      // Only a sign-in started here is worth waiting for, and may name a reason:
+      // anyone can write a link. The others (storage blocked, or emptied by another
+      // tab) still get an answer.
+      const isOurs = back && storage.hasLeft()
+      if (back && !isOurs) env.cleanAddress()
       client = makeClient(storage)
       client.auth.onAuthStateChange(() => check())
       env.onWake((event) => {
@@ -130,18 +134,16 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
         }
         check()
       })
-      if (!back) {
+      if (!isOurs) {
         ready = true
-        check()
+        check(back ? 'failed' : null)
         return
       }
       await client.auth.initialize()
       env.cleanAddress()
       storage.forgetLeaving()
       ready = true
-      // Only a sign-in started here may name a reason: anyone can write a link. The
-      // others (storage blocked, or emptied by another tab) still get an answer.
-      check(hadLeft ? back.reason : 'failed')
+      check(back.reason)
     },
 
     async signIn() {

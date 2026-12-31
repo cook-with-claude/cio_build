@@ -46,7 +46,7 @@ export default function LiveApp({ session }) {
       )}
       {/* A new visit starts from nothing, even with the same account. */}
       {status === 'signedIn' && (
-        <SignedIn key={visit} session={session} account={account} visit={visit} opened={last.takesFocus ? null : opened} />
+        <SignedIn key={visit} session={session} account={account} visit={visit} opened={visit === 1 && !last.takesFocus ? opened : null} />
       )}
       <Toaster
         position="bottom-center"

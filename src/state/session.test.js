@@ -242,6 +242,9 @@ test('a link someone wrote: no reason of theirs, and it signs nobody out or in',
   const code = await openTab({ href: `${APP}/?code=abc`, base: browserOf('A') })
   assert.deepEqual(code.now(), { status: 'signedIn', account: 'A', visit: 1 })
   assert.equal(code.page.location.href, `${APP}/`)
+  // Nor does it make them wait for a server that doesn't answer.
+  const slow = await openTab({ href: `${APP}/?code=abc`, base: browserOf('A', { left: -10 }), server: fakeServer({ renewal: () => new Promise(() => {}) }) })
+  assert.equal(slow.now().status, 'signedIn')
   // The older kind of return, with someone else's keys in the address.
   const keys = await openTab({ href: `${APP}/#access_token=${keyOf('B', 1)}&refresh_token=r&expires_in=3600&token_type=bearer` })
   assert.equal(keys.now().status, 'signedOut')
