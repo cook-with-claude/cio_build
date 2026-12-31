@@ -20,6 +20,14 @@ for (const today of DAYS) {
     }
   })
 
+  test(`fake data shown on ${today}: every booking carries its slot's time`, () => {
+    assert.ok(bookings.length > 0)
+    for (const b of bookings) {
+      const s = slots.find((s) => s.id === b.slotId)
+      assert.deepEqual([b.date, b.start, b.end], [s.date, s.start, s.end], b.id)
+    }
+  })
+
   test(`fake data shown on ${today}: every slot fits her hours and the default length`, () => {
     const starts = daySlotTimes(initialSettings.slotMinutes)
     for (const s of slots) {

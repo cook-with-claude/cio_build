@@ -1,0 +1,285 @@
+# Codex checkpoint #4: the counselor's reads and first actions (2026-12-22)
+
+_Run by Nadim on branch `claude/project-thread-eonvud` (commit `7b6c056`), compared with `main` (`e01c5d1`), in Codex's Local mode (offline). Pasted as Codex wrote it. Claude Code's notes per finding are at the end._
+
+---
+
+Verdict — hold the merge. I found three blocking issues involving retries, counselor permissions and the clock after a lock wait.
+
+Reviewed claude/project-thread-eonvud at 7b6c056 against origin/main at e01c5d1. Four commits, eight changed files.
+
+All line numbers refer to the reviewed branch. Below, counselor_actions.sql means supabase/migrations/20261222100000_counselor_actions.sql. Other migration names are shortened similarly.
+
+## 1. Blocking issues
+
+### B1. A delayed retry can reopen protected time or undo a newer decision
+
+counselor_actions.sql:244–300,307–335,342–364
+docs/architecture.md:418–424
+
+The three grid functions have no request identifier. Sending the same instruction twice is harmless only if nothing else happens between the two calls.
+
+Concrete scenario:
+
+1. She opens Friday at 10:05 from her laptop.
+2. The database commits, but the Wi-Fi drops before the reply arrives.
+3. From her phone, she protects 10:05 for a meeting.
+4. The laptop automatically retries its original set_cell(..., 'open').
+5. Line 297 changes the protected slot back to open. A student can book it.
+
+The same problem affects open_day after she deliberately closes a time, and close_day after she deliberately reopens one.
+
+The day lock makes these actions run in order, but it cannot distinguish an old retry from a new decision.
+
+Suggested fix: Give each grid action a request ID generated once per click. Record completed requests transactionally, including actions that changed nothing. A retry must leave subsequent decisions untouched.
+
+Add tests for all three functions with an intervening change from another device. The existing immediate retries at 42_counselor.test.sql:176–183 miss this case.
+
+### B2. An account can finish a counselor action after losing its role
+
+counselor_actions.sql:34–46,256–262,317–322,351–356,401–406,491–496
+20261222000000_sign_in.sql:488–497
+
+Every counselor action checks permission before waiting for its locks. None checks again after waiting, and the counselor membership row is never locked.
+
+Concrete scenario:
+
+1. A counselor account submits a refusal.
+2. Its permission check succeeds.
+3. The request waits for another transaction holding the day lock.
+4. IT removes that account from private.counselors, following docs/runbook.md:169.
+5. The lock becomes available. The removed account can still refuse the appointment and receive the booking response.
+
+This conflicts with rules 2 and 9. It also differs from book_slot, which checks the caller again under lock at 20261221000000_book_slot.sql:414–418.
+
+Suggested fix: Keep the initial permission check, then validate the current membership and school domain under appropriate locks before making the decision. Coordinate those locks with role removal so revocation and an authorized write have a defined order.
+
+Test removal while each type of action is waiting. 42_counselor.test.sql:477–482 tests only calls started after removal.
+
+### B3. Opening a slot can wait past midnight after checking the date
+
+counselor_actions.sql:107–125,261–282,321–332
+41_booking_races.test.sql:859–879
+
+set_cell and open_day read the clock before calling private.week_slot_minutes. That helper takes another transaction lock at line 117.
+
+Concrete scenario:
+
+- Tuesday at 23:59:59.5 Beirut time, she opens a Tuesday slot.
+- Another transaction holds the week's lock while preparing Wednesday.
+- Tuesday's date check passes.
+- The function waits until Wednesday at 00:00:01, then creates a slot on yesterday's grid.
+
+The new slot also receives the earlier created_at timestamp.
+
+The existing race tests separately exercise waiting for the week lock and crossing midnight while waiting for the day lock. Neither combines the two conditions that trigger this bug.
+
+Suggested fix: Acquire the necessary week lock before reading the clock on paths that create slots. Keep the documented day-before-week lock order. Add a midnight race holding only the week lock, for both functions. Expect day_past and no new slot.
+
+## 2. Should fix
+
+### S1. The race tests can delete unrelated local test data
+
+41_booking_races.test.sql:10–13,162–172,198,913,919
+supabase/README.md:40
+
+The new cleanup deletes every slot on four dates in February and March 2027, regardless of who created it. It runs before and after the tests, through a committed connection.
+
+An unrelated protected slot on 2 February disappears permanently from that local database. The final assertion checks only the fixed a9000000- identifiers, so it cannot detect leftover randomly generated slots.
+
+This contradicts the documented promise to remove fixtures by exact ID.
+
+Fix: Record the IDs generated by the race actions and clean up only those. Refuse to start if unrelated fixtures would interfere. Verify that a pre-existing unrelated slot survives.
+
+### S2. The cancellation response cannot reliably tell her whether a time is still open
+
+counselor_actions.sql:156–174,473–475,500–502
+20261220000000_main_tables.sql:189
+docs/architecture.md:493
+
+The planned screen will tell her that a slot is still open when the student cancelled first.
+
+However, slot_id records whether the original slot row still exists. It says nothing about whether that slot is now protected or occupied.
+
+For example, a student cancels, another student books the freed time, and her old cancellation request arrives. It returns the original, non-null slot_id, even though the time is taken again.
+
+The reverse also happens when a slot is deleted and recreated with a new ID.
+
+Fix: Preserve the current behavior of leaving subsequent bookings untouched. Reload availability before displaying the message, or return the current availability explicitly. Cover both slots of a 50-minute appointment.
+
+### S3. Approving an existing request doesn't check whether its day became a holiday
+
+counselor_actions.sql:405–409,428–461
+20261220100000_time_rules.sql:55–66
+
+answer_request checks the cutoff but never calls private.is_school_day.
+
+If a pending request and its two open slots remain on a date subsequently marked as a closure, the function can still grant 50 minutes before the cutoff.
+
+The reference-data generator currently blocks calendar changes once the bookings table exists (scripts/reference-data.mjs:273–280). That limits the immediate exposure. The future closure procedure is also intended to cancel existing bookings automatically.
+
+Fix: Add a defensive school-day check before approving or extending a request. Test a newly declared closure with an existing pending appointment, alongside the grid closure tests at 42_counselor.test.sql:225–236.
+
+### S4. The slots read can use two different dates during one call
+
+counselor_actions.sql:186–204
+20261221000000_book_slot.sql:41–59
+
+The default-date calculation calls the volatile private.now_local() inside the query's row filter. It can be evaluated separately for different rows.
+
+A read spanning midnight could include only some of yesterday's slots.
+
+Fix: Compute the starting date once in a local variable, as counselor_bookings already does at lines 217–228.
+
+There is also a documentation discrepancy. Both reads omit the settings lock required by docs/architecture.md:414. Clarify the intended exception for read-only functions or implement the documented behavior.
+
+### S5. Some tests can pass without performing the action they claim to check
+
+42_counselor.test.sql:42–54,245–250,269–270,281–285
+
+pg_temp.call catches database errors and returns them as ordinary text. Several tests discard that result.
+
+The clearest example is line 269. If reopening 10:30 fails entirely, line 270 still passes because the longer request remains dropped. The test therefore doesn't establish that dropping is permanent after a successful reopening.
+
+Fix: Assert that every setup call returns done, verify the resulting grid, then check the booking. In this example, also try accept_long and expect not_requested.
+
+### S6. Several important races and cutoff cases remain untested
+
+41_booking_races.test.sql:738–908
+42_counselor.test.sql:292–394
+
+| Missing case | Expected result |
+|---|---|
+| Counselor accepts 50 minutes while the student cancels, both orders | Cancelled appointment, zero holds, correct availability of both slots |
+| Counselor refuses while the student cancels, both orders | One final outcome, no contradictory second action |
+| Two counselor accounts cancel with different close_slot choices | First effective cancellation determines the result |
+| Whole-day closing commits before a student books | Booking refused, no remaining hold |
+| accept_long waits specifically for the second slot across cutoff | request_expired, no second hold |
+| Custom cutoff and a previously recorded closure after the hour moves later | No late approval or extension |
+| Approval off, confirmed appointment with an unanswered extension at cutoff | Confirmed at normal length, extension dropped |
+| Linked counselor whose domain is subsequently disallowed | All seven functions refuse access |
+
+Race 23 covers two cancellations, with the student acting first. It does not cover answering against cancellation.
+
+Race 26 proves that the actions wait for settings, but it never changes a setting while holding the lock.
+
+### S7. The longer-request rule is implemented in two places
+
+counselor_actions.sql:129–148
+20261221000000_book_slot.sql:545–557
+docs/architecture.md:478
+
+The new helper determines whether extensions are still possible by examining available slots. The existing student booking function independently finds and drops affected extensions.
+
+Both currently cover their respective paths. Future walk-ins, calendar busy times and copying introduce more ways for these implementations to diverge.
+
+Fix: Consolidate the rule in the shared helper and use it from the student booking path through a new migration. Keep the existing merged migration unchanged.
+
+### S8. The passing JavaScript tests still enforce older counselor behavior
+
+src/state/useDemoStore.js:49–50,123–130,250–266
+src/state/useDemoStore.test.js:61–69,331–344
+
+I reproduced three differences locally.
+
+| Behavior | Current demo JavaScript | New SQL |
+|---|---|---|
+| Empty 07:45 when opening a day | Open | Protected |
+| Unanswered request at cutoff | Refused | Automatically confirmed |
+| Second slot of a granted appointment | Existing selector treats it as free | Held |
+
+The demo is deliberately frozen, and live counselor screens are scheduled for M3. These are integration risks for that step.
+
+Fix: Add tests for the live data conversion and selectors before reusing the demo helpers. In particular, the counselor's grid must recognize both occupied slots from one booking.
+
+## 3. Questions about intent
+
+### Q1. Should the counselor receive students' permanent account IDs?
+
+counselor_actions.sql:163–173
+42_counselor.test.sql:438–445
+docs/architecture.md:295,475
+
+The revised design describes name and class. The function also returns student_id, and the test requires it.
+
+Unsure whether the live store genuinely needs the permanent account identifier now that each booking contains its student's details. I recommend removing it unless there is a specific screen requirement.
+
+### Q2. Should she continue receiving the longer-time explanation after the request has been dropped?
+
+counselor_actions.sql:170–176
+42_counselor.test.sql:438–445
+docs/v1-scope.md:96–105
+
+The current test explicitly expects the student's longer-request free text even after the extension was automatically dropped at cutoff.
+
+Rule 2 permits storing that explanation. Unsure whether she needs to keep receiving it once she can no longer grant the extension.
+
+### Q3. Which decision wins when two devices change the same empty cell differently?
+
+docs/architecture.md:415,432
+counselor_actions.sql:286–297
+
+The design says a competing set_cell leaves the newly created cell as it finds it. The implementation changes its kind if the second device requested a different state.
+
+For two genuinely separate clicks, I recommend rejecting a stale conflicting edit and refreshing the grid, particularly when one device protected the time.
+
+## 4. What I checked and found fine
+
+- Access control. All seven public functions check the caller. The role comes from the linked account ID and the configured domain. No caller-supplied role is trusted. counselor_actions.sql:34–46,533–557, sign_in.sql:461–498. The in-flight revocation issue remains in B2.
+- Database permissions. Fixed empty search paths, explicit execution grants, private helpers inaccessible to browser roles, no new direct table access. 21_access_rules.test.sql:97–125, 31_time_rules.test.sql:144–176.
+- Student ownership. Student cancellation checks both booking ID and caller ID before and after locking. book_slot.sql:610–626.
+- Booking rules. The database enforces the two-calendar-day cutoff, same-week restriction, horizon, school calendar, Terminale restriction, topic list, free-text limits and one upcoming appointment. time_rules.sql:42–153, book_slot.sql:437–519.
+- Grid protection. Lunch and invalid starts are excluded, empty 07:45 is protected, existing choices are preserved by open_day, and occupied slots survive close_day. counselor_actions.sql:267–299,326–335,360–364.
+- Concurrent booking and granting 50 minutes. Both paths take the day lock. The hold primary key and deferred checks provide further protection. I found no lock cycle in the reviewed student-versus-counselor paths. book_slot.sql:396–406, counselor_actions.sql:79–99,428–450, main_tables.sql:280–285,360–398.
+- Cutoff behavior. Exact cutoff counts as closed. Pending requests read as automatically accepted at normal length, and a waiting extension reads as dropped. The counselor's answers correctly use the day's final cutoff independently of the student's same-week restriction.
+- Cancellation. Both holds are released for a 50-minute appointment. Closing removes both held slots. An appointment cannot be cancelled once it starts. counselor_actions.sql:500–526.
+- Public repository. I found no new secrets, real student records, service keys, session notes or unrestricted text fields in the diff.
+
+### Tests and verification
+
+| Check | Result |
+|---|---|
+| git log origin/main..HEAD | Four commits, ending at 7b6c056 |
+| git diff origin/main...HEAD | Eight changed files reviewed |
+| git diff --check origin/main...HEAD | Passed |
+| npm test | 450 passed, 0 failed, 0 skipped |
+| npm run lint | Passed, four existing warnings |
+| Additional offline JavaScript checks | All 66 SQL reference slot starts matched JavaScript. Eleven date checks passed, including weekend cutoff, horizon, summer time and year-end |
+| Additional demo behavior checks | Reproduced the three differences in S8 |
+| Database tests and Advisors | Not run. Docker Desktop was not running, and no Docker engine was running in WSL |
+
+The database findings are based on inspection of the migrations, triggers and tests. I could not independently reproduce the reported 1,084 database test passes.
+
+I stayed offline, made no file changes and created no branches. The working tree remains clean.
+
+Recommendation — resolve B1–B3 before merging, then run the database suite with the additional race cases.
+
+---
+
+## Claude Code's notes per finding (2026-12-22)
+
+Each finding was checked in the code before any change. The migration was on no hosted database, so it was corrected in place. Proof, on Nadim's PC: `npm run test:db` 1191/1191 on a freshly rebuilt database (1084 before), race tests included; Advisors INFO only; `npm test` 450/450; lint 0 errors; build OK. Each new protection was removed in turn: every time, a test turned red.
+
+**Blocking**
+- **B1: real.** « Sending it twice changes nothing » was only true if nothing happened in between. Each click on her grid now carries a request id, kept in `private.grid_requests`, even when it changed nothing; a retry does nothing. A refused click isn't kept, and an id used for another action is refused. Answers and cancellations don't need it: a booking never leaves « refused » or « cancelled ». Tests: the exact scenario for the three functions.
+- **B2: real.** The caller is checked again once every lock is taken, with her line in `private.counselors` locked until the end. It is in the two shared lock helpers, so the five actions all get it. Tests: race 32, a removal while each of the five waits, and a removal that waits for an action.
+- **B3: real.** An action that may create a slot takes the week lock before reading the clock. Tests: race 31, holding only that lock across midnight, for a time and for a whole day.
+
+**Should fix**
+- **S1: real.** The race file now checks, before writing anything, that the days where her actions open slots or close a whole day are empty, and stops otherwise. Checked by hand: an unrelated protected slot survives.
+- **S2: real, no code change.** The comments and the architecture claimed too much. The screen must reload her slots before saying a time is open; written for M3.
+- **S3: real, small.** Not reachable today, but one line: on a day that is no longer a school day, a request can only be refused.
+- **S4: real.** The first day is worked out once. The reads take no lock on purpose (one snapshot per call); the architecture now says so.
+- **S5: real.** Every setup click is now checked, and « 50 min » is tried after the slot is open again.
+- **S6: real.** All eight cases added (races 28 to 32, `42_counselor`). No bug found by them. Race 31 also changes the cutoff hour while an answer waits.
+- **S7: real, later.** Both copies of the rule are tested and agree. Using one means replacing the whole of `book_slot` in a new migration; M4 replaces it anyway for the e-mails, so it is done then (architecture 8.1).
+- **S8: real, for M3.** The demo stays frozen; the tests to write first are listed in architecture 8.1.
+
+**Questions**
+- **Q1:** removed. Nothing she does needs the student's account id.
+- **Q2 (Nadim decides):** done as the privacy rule suggests: the reason for a longer time is no longer sent once it is declined. Easy to undo.
+- **Q3 (Nadim decides):** the last click wins, as built. Recommendation: keep it. Codex's version would refuse her click whenever a screen is out of date, so it adds work for her. The architecture said two things; corrected.
+
+**After the fixes: `code-reviewer` and `security-privacy-auditor`** found nothing blocking. Fixed from their reports: a click number reused for another action was answered « done » without doing it (now `bad_request`); the race file could still remove unrelated slots on 22 and 25 January; the year-end deletion of her clicks goes by the date of the click. Written for M3: a click lost on its way out (not only its reply) can't be recognised by the server, so the app reloads the grid after a network error.
+
+**Nadim's answers (2026-12-22):** Q2: the reason is no longer sent once the longer time is declined; Q3: her last click wins. Both as built. Recorded in `docs/decisions.md`.

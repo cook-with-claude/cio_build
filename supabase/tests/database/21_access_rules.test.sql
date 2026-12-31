@@ -2,8 +2,8 @@
 -- checkpoint #2; docs/architecture.md section 6).
 -- Signed-in users may read their own profile, their own timetable and the
 -- settings; nothing else, and they write nothing directly (every change will go
--- through a server function). Signed-out visitors get nothing. Counselor reads
--- come with the counselor role (sign-in step, Codex #3).
+-- through a server function). Signed-out visitors get nothing. The counselor
+-- reads through her own functions only (42_counselor).
 -- Fake data only (rule 6).
 -- Run with: npm run test:db (needs Docker and a started database).
 begin;
@@ -13,10 +13,14 @@ select plan(29);
 
 -- --- Fake data, written as the owner ----------------------------------------------
 
+-- (Written past sign-in, whose triggers are switched off for this statement
+-- only: 50_sign_in tests them.)
+set local session_replication_role = replica;
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000a', 'eleve.test1@example.test'),
   ('00000000-0000-4000-8000-00000000000b', 'eleve.test2@example.test'),
   ('00000000-0000-4000-8000-00000000000c', 'sans.profil@example.test');
+set local session_replication_role = origin;
 
 insert into public.profiles (id, email, full_name, class_name, level, class_year) values
   ('00000000-0000-4000-8000-00000000000a', 'eleve.test1@example.test', 'Élève Test 1', 'Terminale B', 'terminale', '2026-2027'),
@@ -90,8 +94,11 @@ select results_eq(
   'row-level security policies: only these four, all read-only, all for signed-in users'
 );
 
-select is_empty(
-  $$ select p.oid::regprocedure::text
+select results_eq(
+  $$ select p.oid::regprocedure::text collate "default",
+            has_function_privilege('anon', p.oid, 'execute'),
+            has_function_privilege('authenticated', p.oid, 'execute'),
+            has_function_privilege('service_role', p.oid, 'execute')
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private')
@@ -99,8 +106,31 @@ select is_empty(
              or has_function_privilege('authenticated', p.oid, 'execute')
              or has_function_privilege('service_role', p.oid, 'execute'))
         and not exists (select 1 from pg_depend d
-                         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e') $$,
-  'no browser role can run any function in public or private yet (they come with the next steps)'
+                         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+      order by 1 $$,
+  $$ values ('add_in_person_booking(date,time without time zone,text,text,uuid)', false, true, false),
+            ('answer_request(uuid,text)', false, true, false),
+            ('book_slot(uuid,text,text,text,text,uuid)', false, true, false),
+            ('cancel_booking(uuid,boolean)', false, true, false),
+            ('cancel_day(date,uuid)', false, true, false),
+            ('cancel_my_booking(uuid,text)', false, true, false),
+            ('choose_my_class(text)', false, true, false),
+            ('close_day(date,uuid)', false, true, false),
+            ('copy_previous_week(date,uuid)', false, true, false),
+            ('counselor_bookings(date)', false, true, false),
+            ('counselor_slots(date)', false, true, false),
+            ('delete_my_timetable(uuid)', false, true, false),
+            ('list_bookable_slots()', false, true, false),
+            ('list_classes()', false, true, false),
+            ('list_days_off(date,date)', false, true, false),
+            ('my_bookings()', false, true, false),
+            ('my_role()', false, true, false),
+            ('open_day(date,uuid)', false, true, false),
+            ('save_my_timetable(jsonb,uuid)', false, true, false),
+            ('set_cell(date,time without time zone,text,uuid)', false, true, false),
+            ('undo_copy(uuid)', false, true, false),
+            ('update_settings(uuid,integer,time without time zone,boolean)', false, true, false) $$,
+  'only signed-in users can run a function, and only these (each checks the caller)'
 );
 
 select ok(
@@ -126,9 +156,9 @@ select results_eq($$ select student_id from public.timetables $$,
 select results_eq($$ select count(*)::int from public.settings $$, $$ values (1) $$,
   'student A reads the settings');
 select throws_ok($$ select * from public.bookings $$, '42501', null,
-  'student A can''t read the bookings table directly (only through my_bookings(), later)');
+  'student A can''t read the bookings table directly (only through my_bookings())');
 select throws_ok($$ select * from public.slots $$, '42501', null,
-  'student A can''t read the slots table (only « Disponible » slots, through list_bookable_slots(), later)');
+  'student A can''t read the slots table (only « Disponible » slots, through list_bookable_slots())');
 select throws_ok($$ select * from public.slot_holds $$, '42501', null,
   'student A can''t read which slots are held');
 select throws_ok($$

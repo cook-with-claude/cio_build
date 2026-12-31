@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { addDays, formatWeekRange, isSchoolDay, startOfWeek, weekDays } from '@/lib/dates'
+import { addDays, formatWeekRange, isSchoolDayWith, startOfWeek, weekDays } from '@/lib/dates'
 import { readTimetableFile } from '@/lib/edtPdfBrowser'
 import { WEEK_TYPES, blankTimetable, countUnsure } from '@/lib/timetable'
 import TimetableGrid from './TimetableGrid'
@@ -25,13 +25,14 @@ import TimetableGrid from './TimetableGrid'
 
 // The week the Q1/Q2 question is about: this week, or during a break the
 // next week with school (a holiday week may have no type in Pronote).
-function questionWeek(today) {
+function questionWeek(today, daysOff) {
+  const isSchoolDay = (date) => isSchoolDayWith(date, daysOff)
   let monday = startOfWeek(today)
   for (let i = 0; i < 12 && !weekDays(monday).some(isSchoolDay); i++) monday = addDays(monday, 7)
   return monday
 }
 
-export default function TimetableImportDialog({ mode, initial, anchor, today, onSave, onClose }) {
+export default function TimetableImportDialog({ mode, initial, anchor, today, daysOff, onSave, onClose }) {
   const [step, setStep] = useState(mode === 'import' ? 'file' : 'check')
   const [draft, setDraft] = useState(() => (mode === 'edit' ? initial : blankTimetable()))
   const [weekType, setWeekType] = useState('Q1') // tab shown in the grid
@@ -41,7 +42,7 @@ export default function TimetableImportDialog({ mode, initial, anchor, today, on
   const fileInput = useRef(null)
 
   const unsure = countUnsure(draft)
-  const askedWeek = questionWeek(today)
+  const askedWeek = questionWeek(today, daysOff)
   const isThisWeek = askedWeek === startOfWeek(today)
 
   function showWeek(w) {

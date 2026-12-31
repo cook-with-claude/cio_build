@@ -261,8 +261,7 @@
     // },
 
     // Off: only Google sign-in with a CPF account is allowed (docs/architecture.md 4.1.3).
-    // No e-mail/password and no magic links. The Google provider is added with the
-    // sign-in step (Codex checkpoint #3); until then nobody can sign in locally.
+    // No e-mail/password and no magic links.
     "email": {
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
@@ -348,18 +347,15 @@
     //   "inactivity_timeout": "8h"
     // },
 
-    // This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
-    // "hook": {
-    //   "before_user_created": {
-    //     "enabled": true,
-    //     "uri": "pg-functions://postgres/auth/before-user-created-hook"
-    //   },
-    //   // This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-    //   "custom_access_token": {
-    //     "enabled": true,
-    //     "uri": "pg-functions://<database>/<schema>/<hook_name>"
-    //   }
-    // },
+    // Asked before an account is created: only the school's Google accounts
+    // (supabase/migrations/*_sign_in.sql). This file only sets the local stack: a
+    // hosted project's hook is switched on by hand (docs/runbook.md, « Sign-in »).
+    "hook": {
+      "before_user_created": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/private/before_user_created"
+      }
+    },
 
     // Multi-factor-authentication is available to Supabase Pro plan.
     "mfa": {
@@ -392,6 +388,16 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
+      // The only way in (docs/architecture.md 4.1.3). The id and secret of a Google
+      // OAuth client come from the environment, never from this file.
+      "google": {
+        "enabled": true,
+        "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
+        "redirect_uri": "",
+        "skip_nonce_check": false,
+        "email_optional": false
+      },
       "apple": {
         "enabled": false,
         "client_id": "",

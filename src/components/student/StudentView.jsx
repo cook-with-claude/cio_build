@@ -3,10 +3,10 @@ import { useState } from 'react'
 import MessageDialog from '@/components/MessageDialog'
 import MessageList from '@/components/MessageList'
 import WeekView from '@/components/WeekView'
-import { formatLongDate, formatTime, isSchoolDay } from '@/lib/dates'
+import { dayOffLabelWith, formatLongDate, formatTime, isSchoolDayWith } from '@/lib/dates'
 import { reminderMessage, terminaleOnlyNotice } from '@/lib/messages'
 import { levelBookingBlock, reminderMoment, weekSlotMinutes } from '@/lib/rules'
-import { studentById, upcomingBookingFor } from '@/state/useDemoStore'
+import { studentById, upcomingBookingFor } from '@/state/selectors'
 import { dayHasAvailableSlot, studentCell, studentDayNote } from './availability'
 import BookingDialog from './BookingDialog'
 import BookingRulesDisclosure from './BookingRulesDisclosure'
@@ -29,10 +29,10 @@ const DAY_NOTE_ICONS = { closed: Lock, 'same-week': Clock }
 // In the demo there is no login: the student side acts as one fake student
 // (`studentId`, picked with « Niveau de l’élève (démo) »).
 // `phone`: phone layout (see the order below). `weekNav`: on phones, the week
-// header (from App), placed under the student's booking.
+// header (from StudentSide), placed under the student's booking.
 export default function StudentView({ state, actions, weekStart, now, studentId, phone = false, weekNav = null }) {
   const { settings } = state
-  const student = studentById(studentId)
+  const student = studentById(state, studentId)
   // Première and Seconde can't book until the end of the Toussaint break:
   // they still see the slots, and this message explains why.
   const levelNotice = levelBookingBlock(student.level, now) ? terminaleOnlyNotice(now) : null
@@ -42,7 +42,7 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
   // Timetable experiment: "import" | "manual" | "edit" while its dialog is open.
   const [timetableMode, setTimetableMode] = useState(null)
 
-  const upcoming = upcomingBookingFor(state, student.id, now.date)
+  const upcoming = upcomingBookingFor(state, student.id, now)
   const myMessages = state.messages.filter((m) => m.studentId === student.id)
 
   // `reason` is only given after the cutoff (late cancellation).
@@ -95,7 +95,8 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
       slotMinutes={weekSlotMinutes(state.slots, weekStart, settings)}
       // Only list what the student can act on; the day note explains empty days.
       isTimeShown={(date, time) => studentCell(state, student.id, now, date, time).status !== 'unavailable'}
-      isDayOff={(date) => !isSchoolDay(date)}
+      isDayOff={(date) => !isSchoolDayWith(date, state.daysOff)}
+      dayOffName={(date) => dayOffLabelWith(date, state.daysOff)}
       hasDot={(date) => dayHasAvailableSlot(state, student.id, now, date)}
       renderDayExtra={(date) => {
         const note = studentDayNote(state, student.id, now, date)
@@ -169,6 +170,7 @@ export default function StudentView({ state, actions, weekStart, now, studentId,
           initial={state.timetable?.days}
           anchor={state.timetable?.anchor}
           today={now.date}
+          daysOff={state.daysOff}
           onSave={actions.setTimetable}
           onClose={() => setTimetableMode(null)}
         />

@@ -1,15 +1,27 @@
 import { ArrowRight, CalendarDays, CalendarX, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { formatWeekRange, formatWeekRangeShort } from '@/lib/dates'
+import { addDays, formatWeekRange, formatWeekRangeShort } from '@/lib/dates'
 
+// `onGoToWeek(monday)` shows another week.
 // `note` is an optional short line under the week's title, and `noteAction`
 // ({ label, onClick }) an optional button under it.
 // `compact` (student side on phones): the arrows and a one-line title share
 // one row; « Revenir à cette semaine » takes the line under the title; the
 // note and its button get the full width below the row.
-export default function WeekNav({ compact = false, ...props }) {
-  return compact ? <CompactWeekNav {...props} /> : <FullWeekNav {...props} />
+export default function WeekNav({ compact = false, weekStart, currentWeek, onGoToWeek, note, noteAction }) {
+  const Layout = compact ? CompactWeekNav : FullWeekNav
+  return (
+    <Layout
+      weekStart={weekStart}
+      isCurrentWeek={weekStart === currentWeek}
+      note={note}
+      noteAction={noteAction}
+      onPrevious={() => onGoToWeek(addDays(weekStart, -7))}
+      onNext={() => onGoToWeek(addDays(weekStart, 7))}
+      onToday={() => onGoToWeek(currentWeek)}
+    />
+  )
 }
 
 function CompactWeekNav({ weekStart, isCurrentWeek, note, noteAction, onPrevious, onNext, onToday }) {

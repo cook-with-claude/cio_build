@@ -1,5 +1,5 @@
 # V1 scope: the live app
-_Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
+_Last updated: 2026-12-25. Was the scope of the clickable demo until 2026-11-20; the demo is frozen at the git tag `demo-final`._
 
 **Labels**
 - **DECIDED**: agreed by Nadim. Build it.
@@ -7,8 +7,8 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 - **OPEN**: not decided. Ask Nadim before building. If it's needed for the demo, make it a setting.
 
 ## Phase
-- **DECIDED (2026-11-20):** phase 2 = turning the demo into the real, live V1 (real sign-in, database, e-mails). The administration agreed in principle on 2026-12-02.
-- **DECIDED (2026-12-02):** a **pilot** with the counselor in **January 2027**, then the launch (date set by the school). Milestones: `docs/roadmap.md`.
+- **DECIDED (2026-11-20):** phase 2 = turning the demo into the real, live V1 (real sign-in, database, e-mails). The administration agreed in principle on 2026-12-02; the proviseur gave his formal agreement on 2026-12-18.
+- **DECIDED (2026-12-02):** a **pilot** with the counselor in **January 2027** (target: the second half of the month; Nadim, 2026-12-17), then the launch (date set by the school). Milestones: `docs/roadmap.md`.
 - **DECIDED (2026-11-15):** the live app keeps the demo's UI/UX on phone and laptop exactly (tag `demo-final`), minus the demo-only controls (`rules.md`, rule 8).
 - Everything below marked VISION or DECIDED was built in the demo and is now built for real. Where an item says "in the demo, show it on screen", the live app sends it by e-mail (see Messages).
 
@@ -39,7 +39,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 
 ## Data retention
 - **DECIDED (dossier technique, 2026-12-02):** bookings, topics, late-cancellation reasons, longer-appointment reasons (2026-12-18) and imported timetables are **deleted at the end of the school year**. Name, class and CPF address are kept for the school year. Deletion must happen by itself (rule 5: zero maintenance).
-- **DECIDED (2026-12-03, Nadim):** the end of the school year is the last day of the official calendar (`src/data/schoolCalendar.js`). The calendar of the next year (start, end, holidays, breaks) is added every year.
+- **DECIDED (2026-12-03, Nadim):** the end of the school year is the last day of the official calendar (`src/data/schoolCalendar.js`). The deletion runs 7 days after it (Nadim, 2026-12-23). The calendar of the next year (start, end, holidays, breaks) is added every year.
 - **DECIDED (2026-12-03, Nadim):** class and level must be right for each school year: a Seconde student is in Première the next September. In the pilot the student picks their class (see Sign-in and accounts), so it is chosen again each year; with IT's units, IT's yearly update carries it.
 
 ## Hosting and accounts
@@ -49,9 +49,9 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
   - test versions go on **Vercel pull-request previews**, with fake data only;
   - the frozen demo URL is not touched.
 - **DECIDED (2026-12-02):** a **CPF subdomain** (agreed by CPF IT). **Name DECIDED (IT, 2026-12-17): `rdv-beyrouth.cpf.edu.lb`**, generic so it stays valid if other services use the app later (« orientation » was rejected). IT creates it once given the Netlify site's `….netlify.app` name.
-- **DECIDED (2026-12-02):** database, sign-in and scheduled jobs on **Supabase**. Backups: ask the school to pay for Supabase Pro; fallback: Supabase on CPF servers. No home-built backup. _(2026-12-17: IT is in contact with Supabase about Pro; not decided. The pilot runs on the free plan.)_
+- **DECIDED (2026-12-02):** database, sign-in and scheduled jobs on **Supabase**. Backups: ask the school to pay for Supabase Pro; fallback: Supabase on CPF servers. No home-built backup. _(2026-12-17: IT is in contact with Supabase about Pro; not decided. 2026-12-30: Nadim wants it before the pilot.)_
 - **DECIDED (IT, 2026-12-17):** data on a **European, GDPR-compliant server**: the production Supabase project goes in **Frankfurt (eu-central-1)**, like `cio-dev`. (A Supabase project's region can't be changed later without moving everything.)
-- **DECIDED (IT, 2026-12-17):** **one CPF account owns every service** (Supabase, Netlify, Google Cloud); its address is in `CLAUDE.local.md` only. All accounts belong to the CPF, with no bank card. **OPEN:** who holds its password and how the builders get access (asked, no answer yet).
+- **DECIDED (IT, 2026-12-17):** **one CPF account owns every service** (Supabase, Netlify, Google Cloud); its address is in `CLAUDE.local.md` only. All accounts belong to the CPF, with no bank card. The builders have access since 2026-12-21.
 - **DECIDED (2026-12-05, Nadim):** an alarm that e-mails the maintainers when the app stops working (a "dead man's switch", `docs/architecture.md` section 12), on a free outside service picked at M5 on a CPF account.
 - **DECIDED (2026-12-05, Nadim):** a maintenance switch (a calm message instead of the booking screens, changed without republishing) and a one-page outage plan in the runbook. Built at M5.
 
@@ -66,7 +66,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
 6. **VISION:** cutoff. **DECIDED (2026-12-02, Nadim):** a day's bookings close at an hour she chooses (setting « Heure limite de réservation », default **13:35**, the counselor 2026-12-18; was 15:00), **exactly 2 calendar days before**, even when that day is a weekend or a holiday: Monday → Saturday, Tuesday → Sunday, Wednesday → Monday, Thursday → Tuesday, Friday → Wednesday. Students can book during weekends and breaks. _(Decided by Nadim, 2026-12-02; was "moved back to the last school day", 2026-11-05.)_
 7. **DECIDED (2026-10-24/26):** slot length stays a setting (« Durée d'un créneau »), default 30 min. **Updated 2026-10-30 (Nadim, bell grid; confirmed by her 2026-11-03):** 15/20/25/30/45 min, default 25 min, shown « (par défaut) ».
    - Slots are generated inside each bookable window separately. Leftover time at the end of a window, when the length doesn't divide it evenly, is not a slot.
-   - A new length only applies to weeks she hasn't prepared yet. A week that already has slots or bookings keeps its length. The setting says so: « S'applique aux semaines pas encore préparées. »
+   - A new length only applies to weeks she hasn't prepared yet. A week that already has slots or bookings keeps its length. The setting says so: « S'applique aux semaines pas encore préparées. » **DECIDED (2026-12-23, Nadim):** « Copier la semaine précédente » is an exact copy, so it keeps the copied week's length, whatever the setting (to add to that sentence at M3).
 8. **DECIDED (2026-10-24/26):** her hours. The grid shows 7:30–12:00 and 12:30–15:00 every day. **Updated 2026-10-30 (Nadim, bell grid; confirmed by her 2026-11-03):** the grid follows the school bells, 7:45–15:00, and lunch is 11:55–12:25. Lunch shows as « Pause déjeuner » on her side: not clickable, never bookable.
 9. **DECIDED (2026-10-24/26):** « Vos notifications »: she is told immediately when a student cancels after the cutoff, with the reason.
 10. **DECIDED (2026-10-24/26):** « Liste définitive » _(was « Résumé de demain »; renamed 2026-11-05 by Nadim)_: a preview of the summary she receives **5 minutes after the cutoff (13:40 by default)**, once requests are settled automatically. _(15:05 decided 2026-10-26, Nadim.)_ **DECIDED (2026-11-05):** it covers every day that has just closed (**updated 2026-12-02:** one list per day, 2 days before it: Monday's on Saturday, Tuesday's on Sunday, Wednesday's on Monday, Thursday's on Tuesday, Friday's on Wednesday; none on Thursday and Friday). For each day: confirmed bookings (time, length, name, class, topic; those accepted automatically are marked so), and late cancellations. Sent to her **by e-mail and shown in the app** (Nadim, 2026-12-02). **DECIDED (2026-12-03, Nadim):** sent even when the day has nothing in it, with a short, kind « aucun rendez-vous » wording.
@@ -77,7 +77,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
     - **Where:** any free time on her grid, closed, open or protected, on a school day, from now on. The student rules (cutoff, same-week, horizon, Terminale only, one booking per student, approval mode) don't apply: she decides in person. The bell grid and lunch still do.
     - **What it changes:** the meeting appears in « Prochains rendez-vous », on her grid and in her « Liste définitive » (and, from M4b, in her Google Calendar). No e-mail and no reminder (there is no address). She can cancel it like any booking.
     - Rule 1: it costs her about as much as closing the slot (the briefing's old advice), and she gets the meeting in her list in return. Its look is approved by Nadim before it is built.
-13. **DECIDED (2026-12-18, the counselor): the 7:45 slot is closed by default, like protected time,** to give her time to arrive, settle in and launch the day's urgent work. « Ouvrir la journée » makes it « Temps protégé » instead of open; she can still open it with one click. « Copier la semaine précédente » copies whatever she had.
+13. **DECIDED (2026-12-18, the counselor): the 7:45 slot is closed by default, like protected time,** to give her time to arrive, settle in and launch the day's urgent work. « Ouvrir toute la journée » makes it « Temps protégé » instead of open; she can still open it with one click. « Copier la semaine précédente » copies whatever she had.
 
 ## Student side
 1. **VISION:** week view. Each day lists only the slots the student can book (« Disponible ») and their own booking; times that can't be booked are simply not listed. A short note explains empty days (« Réservations closes » / « Aucun créneau disponible ») and empty weeks, with a button to the next available slot. Never show her activities or other students' names. _(Changed 2026-10-26, approved by Nadim: previously every slot showed « Disponible » or « Indisponible ».)_ **DECIDED (2026-10-28):** on phones, a small dot under a day in the day picker marks days with a slot the student can book. Holidays show their name instead of slots.
@@ -87,7 +87,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
    - **Première** (they don't apply yet, but can talk about universities, majors and careers; many take the SAT): Orientation universitaire, SAT, Études à l’étranger, Choix de spécialités, Métiers, Autre.
    - **Seconde**: Orientation universitaire, Études à l’étranger, Choix de spécialités, Métiers, Autre.
 
-   With « Autre », a short text is required (25 characters max, live counter). A clear French error if they try to confirm without a topic.
+   With « Autre », a short text is required (25 characters max, live counter). **DECIDED (Nadim, 2026-12-21):** no hidden characters; emoji that carry one (❤️, ☺️, ✌️) are refused, with « Ce texte contient un caractère non accepté. » An emoji counts as one character. A clear French error if they try to confirm without a topic.
 4. **VISION:** cancel their own booking before the cutoff. **DECIDED (2026-10-24/26), late cancellation:** after the cutoff and until the session starts, the student can still cancel, but must pick a reason from a dropdown with no free text: « Malade », « Contrôle ou examen », « Conflit avec un cours », « Autre ». The slot is not reopened; it becomes closed (her free time). The counselor is notified immediately with the reason.
 5. **VISION:** confirmation and a reminder. The goal is to reduce no-shows, which the counselor herself named as a problem. Sent by e-mail. **DECIDED (2026-10-24/26):** the reminder is sent on the morning of the session at 7:00.
 6. **VISION:** the app never blocks walk-ins. Coming to the office in person stays possible, during the pilot and after the launch. A time she gives in person is recorded with « Ajouter un rendez-vous » (Counselor side, item 12; Nadim, 2026-12-08), so nobody books it online.
@@ -99,7 +99,7 @@ _Last updated: 2026-12-08. Was the scope of the clickable demo until 2026-11-20;
    - **The next slot stays bookable by other students** while she hasn't granted the longer time (Nadim). If another student books it first, the request simply becomes a normal 25-min one.
    - **Only in weeks whose slots are 25 minutes** (Nadim, 2026-12-18), so « 50 min » is always true. In other weeks the link doesn't show.
    - **She decides:** « Accepter (50 min) » (only while the next slot is still free; it then closes), « Accepter (25 min) » or « Refuser ». With approval mode off, the booking is confirmed at 25 min at once and only the longer time waits for her answer; there, « Refuser » declines **only the extra time** and the 25-min appointment stays (Nadim, 2026-12-18).
-   - **Once the longer time can't be given** (another student booked the next slot, or she closed, protected or gave it in person), the request becomes a normal 25-min one for good, even if that slot frees up later.
+   - **Once the longer time can't be given** (another student booked the next slot, or she closed, protected or gave it in person), the request becomes a normal 25-min one for good, even if that slot frees up later. She then no longer sees the reason the student gave (Nadim, 2026-12-22).
    - **The student is told the length:** every e-mail states it; when a booking already confirmed at 25 min becomes 50, a short « Votre rendez-vous passe à 50 minutes »; and the 7:00 reminder says « 50 minutes » (Nadim, 2026-12-18).
    - It stays **one** appointment: one booking, one reminder, one line in her list, one calendar event, cancelled whole.
    - **Unanswered at the cutoff → accepted at the normal length** (Nadim, option a): she gives 50 minutes only to students she chose, with zero work if she doesn't.

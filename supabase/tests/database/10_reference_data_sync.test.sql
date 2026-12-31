@@ -7,7 +7,715 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(11);
+select plan(37);
+
+-- Commit-time checks run at the end of each statement.
+set constraints all immediate;
+
+-- The import, as in the migration.
+create function pg_temp.import() returns void language plpgsql as $f$
+begin
+  execute $sync$
+do $import$
+declare
+  off          record;
+  listed       date[] := '{}';
+  grid_changes int;
+  at_moment    timestamptz;  -- the import's one clock, read once its locks are held
+  today        date;
+begin
+  -- Nobody books, cancels or opens a time meanwhile.
+  perform private.lock_settings_alone();
+  -- The days already closed for students, under the calendar they closed with.
+  at_moment := private.settle_before_import();
+  today := (at_moment at time zone 'Asia/Beirut')::date;
+
+  -- School years: add or update (stale years are removed after their days off).
+  merge into private.school_years as t
+  using (values
+    ('2026-2027', date '2026-09-14', date '2027-06-30', date '2026-11-01')
+  ) as s (name, first_day, last_day, toussaint_end)
+  on t.name = s.name
+  when matched and (t.first_day, t.last_day, t.toussaint_end) is distinct from (s.first_day, s.last_day, s.toussaint_end) then
+    update set first_day = s.first_day, last_day = s.last_day, toussaint_end = s.toussaint_end
+  when not matched then
+    insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
+
+  -- Days off from the calendar. A new one goes through private.add_holiday, which
+  -- cancels the appointments on it. A closure on the same date stays one: it
+  -- only learns the holiday's name (private.reopen_closure gives the holiday back).
+  for off in
+    select s.day, s.label, s.school_year
+      from (values
+    (date '2026-10-24', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-25', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-26', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-27', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-28', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-29', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-30', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-31', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-11-01', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-11-22', 'Fête de l’Indépendance', '2026-2027'),
+    (date '2026-12-19', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-20', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-21', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-22', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-23', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-24', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-25', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-26', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-27', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-28', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-29', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-30', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-31', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-01', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-02', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-03', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-06', 'Noël arménien', '2026-2027'),
+    (date '2027-02-09', 'Saint Maron', '2026-2027'),
+    (date '2027-02-13', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-14', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-15', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-16', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-17', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-18', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-19', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-20', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-21', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-03-09', 'Fête des professeurs', '2026-2027'),
+    (date '2027-03-10', 'Fitr', '2026-2027'),
+    (date '2027-03-25', 'Annonciation', '2026-2027'),
+    (date '2027-03-26', 'Vendredi saint', '2026-2027'),
+    (date '2027-03-29', 'Lundi de Pâques', '2026-2027'),
+    (date '2027-04-10', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-11', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-12', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-13', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-14', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-15', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-16', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-17', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-18', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-19', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-20', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-21', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-22', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-23', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-24', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-25', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-30', 'Vendredi saint orthodoxe', '2026-2027'),
+    (date '2027-05-01', 'Fête du Travail', '2026-2027'),
+    (date '2027-05-03', 'Lundi de Pâques orthodoxe', '2026-2027'),
+    (date '2027-05-16', 'Adha', '2026-2027'),
+    (date '2027-05-17', 'Adha', '2026-2027'),
+    (date '2027-05-25', 'Fête de la Résistance et de la Libération', '2026-2027'),
+    (date '2027-06-06', 'Hégire', '2026-2027'),
+    (date '2027-06-15', 'Achoura', '2026-2027')
+      ) as s (day, label, school_year)
+     order by s.day
+  loop
+    listed := listed || off.day;
+    if exists (select 1 from private.days_off t where t.day = off.day) then
+      update private.days_off t set label = off.label, school_year = off.school_year
+       where t.day = off.day and t.source = 'calendar'
+         and (t.label, t.school_year) is distinct from (off.label, off.school_year);
+      update private.days_off t
+         set holiday = off.label, label = private.closure_label(t.day, off.label)
+       where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
+    else
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year, at_moment);
+    end if;
+  end loop;
+  delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
+  update private.days_off t
+     set holiday = null, label = private.closure_label(t.day, null)
+   where t.holiday is not null and t.day <> all (listed);
+
+  -- A year taken out while bookings would be left outside every school year: its
+  -- own, or some left behind when its first or last day changed. The year-end
+  -- deletion would never find them.
+  if exists (select 1 from private.school_years y where y.name not in ('2026-2027'))
+     and exists (select 1 from public.bookings b
+                  where not exists (select 1 from private.school_years k
+                                     where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
+    raise exception 'school_year_has_bookings';
+  end if;
+  delete from private.school_years where name not in ('2026-2027');
+
+  -- Free times on days no longer in a school year: she opens them again herself if
+  -- the days come back (Nadim, 2026-12-23). Her protected time stays.
+  perform private.remove_free_times(x.date)
+    from (select distinct s.date from public.slots s
+           where s.date >= today and not private.is_school_day(s.date)) x;
+
+  -- Topics per level, in order.
+  merge into private.topics as t
+  using (values
+    ('terminale', 1::smallint, 'parcoursup', 'Parcoursup'),
+    ('terminale', 2::smallint, 'ucas', 'UCAS'),
+    ('terminale', 3::smallint, 'common-app', 'Common App'),
+    ('terminale', 4::smallint, 'aub', 'AUB'),
+    ('terminale', 5::smallint, 'aub-early', 'AUB early admission'),
+    ('terminale', 6::smallint, 'sat', 'SAT'),
+    ('terminale', 7::smallint, 'etranger', 'Études à l’étranger'),
+    ('terminale', 8::smallint, 'metiers', 'Métiers'),
+    ('terminale', 9::smallint, 'autre', 'Autre'),
+    ('premiere', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
+    ('premiere', 2::smallint, 'sat', 'SAT'),
+    ('premiere', 3::smallint, 'etranger', 'Études à l’étranger'),
+    ('premiere', 4::smallint, 'specialites', 'Choix de spécialités'),
+    ('premiere', 5::smallint, 'metiers', 'Métiers'),
+    ('premiere', 6::smallint, 'autre', 'Autre'),
+    ('seconde', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
+    ('seconde', 2::smallint, 'etranger', 'Études à l’étranger'),
+    ('seconde', 3::smallint, 'specialites', 'Choix de spécialités'),
+    ('seconde', 4::smallint, 'metiers', 'Métiers'),
+    ('seconde', 5::smallint, 'autre', 'Autre')
+  ) as s (level, position, topic, label)
+  on t.level = s.level and t.topic = s.topic
+  when matched and (t.position, t.label) is distinct from (s.position, s.label) then
+    update set position = s.position, label = s.label
+  when not matched by target then
+    insert (level, position, topic, label) values (s.level, s.position, s.topic, s.label)
+  when not matched by source then
+    delete;
+
+  -- Slot start times for each length, with their bell period.
+  merge into private.slot_starts as t
+  using (values
+    (15::smallint, time '07:45', time '07:45', time '08:40'),
+    (15::smallint, time '08:00', time '07:45', time '08:40'),
+    (15::smallint, time '08:15', time '07:45', time '08:40'),
+    (15::smallint, time '08:40', time '08:40', time '09:35'),
+    (15::smallint, time '08:55', time '08:40', time '09:35'),
+    (15::smallint, time '09:10', time '08:40', time '09:35'),
+    (15::smallint, time '09:35', time '09:35', time '10:05'),
+    (15::smallint, time '09:50', time '09:35', time '10:05'),
+    (15::smallint, time '10:05', time '10:05', time '11:00'),
+    (15::smallint, time '10:20', time '10:05', time '11:00'),
+    (15::smallint, time '10:35', time '10:05', time '11:00'),
+    (15::smallint, time '11:00', time '11:00', time '11:55'),
+    (15::smallint, time '11:15', time '11:00', time '11:55'),
+    (15::smallint, time '11:30', time '11:00', time '11:55'),
+    (15::smallint, time '12:25', time '12:25', time '12:50'),
+    (15::smallint, time '12:50', time '12:50', time '13:35'),
+    (15::smallint, time '13:05', time '12:50', time '13:35'),
+    (15::smallint, time '13:20', time '12:50', time '13:35'),
+    (15::smallint, time '13:35', time '13:35', time '14:30'),
+    (15::smallint, time '13:50', time '13:35', time '14:30'),
+    (15::smallint, time '14:05', time '13:35', time '14:30'),
+    (15::smallint, time '14:30', time '14:30', time '15:00'),
+    (15::smallint, time '14:45', time '14:30', time '15:00'),
+    (20::smallint, time '07:45', time '07:45', time '08:40'),
+    (20::smallint, time '08:05', time '07:45', time '08:40'),
+    (20::smallint, time '08:40', time '08:40', time '09:35'),
+    (20::smallint, time '09:00', time '08:40', time '09:35'),
+    (20::smallint, time '09:35', time '09:35', time '10:05'),
+    (20::smallint, time '10:05', time '10:05', time '11:00'),
+    (20::smallint, time '10:25', time '10:05', time '11:00'),
+    (20::smallint, time '11:00', time '11:00', time '11:55'),
+    (20::smallint, time '11:20', time '11:00', time '11:55'),
+    (20::smallint, time '12:25', time '12:25', time '12:50'),
+    (20::smallint, time '12:50', time '12:50', time '13:35'),
+    (20::smallint, time '13:10', time '12:50', time '13:35'),
+    (20::smallint, time '13:35', time '13:35', time '14:30'),
+    (20::smallint, time '13:55', time '13:35', time '14:30'),
+    (20::smallint, time '14:30', time '14:30', time '15:00'),
+    (25::smallint, time '07:45', time '07:45', time '08:40'),
+    (25::smallint, time '08:10', time '07:45', time '08:40'),
+    (25::smallint, time '08:40', time '08:40', time '09:35'),
+    (25::smallint, time '09:05', time '08:40', time '09:35'),
+    (25::smallint, time '09:35', time '09:35', time '10:05'),
+    (25::smallint, time '10:05', time '10:05', time '11:00'),
+    (25::smallint, time '10:30', time '10:05', time '11:00'),
+    (25::smallint, time '11:00', time '11:00', time '11:55'),
+    (25::smallint, time '11:25', time '11:00', time '11:55'),
+    (25::smallint, time '12:25', time '12:25', time '12:50'),
+    (25::smallint, time '12:50', time '12:50', time '13:35'),
+    (25::smallint, time '13:35', time '13:35', time '14:30'),
+    (25::smallint, time '14:00', time '13:35', time '14:30'),
+    (25::smallint, time '14:30', time '14:30', time '15:00'),
+    (30::smallint, time '07:45', time '07:45', time '08:40'),
+    (30::smallint, time '08:40', time '08:40', time '09:35'),
+    (30::smallint, time '09:35', time '09:35', time '10:05'),
+    (30::smallint, time '10:05', time '10:05', time '11:00'),
+    (30::smallint, time '11:00', time '11:00', time '11:55'),
+    (30::smallint, time '12:50', time '12:50', time '13:35'),
+    (30::smallint, time '13:35', time '13:35', time '14:30'),
+    (30::smallint, time '14:30', time '14:30', time '15:00'),
+    (45::smallint, time '07:45', time '07:45', time '08:40'),
+    (45::smallint, time '08:40', time '08:40', time '09:35'),
+    (45::smallint, time '10:05', time '10:05', time '11:00'),
+    (45::smallint, time '11:00', time '11:00', time '11:55'),
+    (45::smallint, time '12:50', time '12:50', time '13:35'),
+    (45::smallint, time '13:35', time '13:35', time '14:30')
+  ) as s (slot_minutes, start_time, period_start, period_end)
+  on t.slot_minutes = s.slot_minutes and t.start_time = s.start_time
+  when matched and (t.period_start, t.period_end) is distinct from (s.period_start, s.period_end) then
+    update set period_start = s.period_start, period_end = s.period_end
+  when not matched by target then
+    insert (slot_minutes, start_time, period_start, period_end) values (s.slot_minutes, s.start_time, s.period_start, s.period_end)
+  when not matched by source then
+    delete;
+  get diagnostics grid_changes = row_count;
+  -- Times already opened on the old bells would stay bookable across a new one.
+  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= today) then
+    raise exception 'bell_grid_has_slots';
+  end if;
+end
+$import$;
+$sync$;
+end
+$f$;
+create function pg_temp.short_import() returns void language plpgsql as $f$
+begin
+  execute $sync$
+do $import$
+declare
+  off          record;
+  listed       date[] := '{}';
+  grid_changes int;
+  at_moment    timestamptz;  -- the import's one clock, read once its locks are held
+  today        date;
+begin
+  -- Nobody books, cancels or opens a time meanwhile.
+  perform private.lock_settings_alone();
+  -- The days already closed for students, under the calendar they closed with.
+  at_moment := private.settle_before_import();
+  today := (at_moment at time zone 'Asia/Beirut')::date;
+
+  -- School years: add or update (stale years are removed after their days off).
+  merge into private.school_years as t
+  using (values
+    ('2026-2027', date '2026-09-14', date '2027-06-29', date '2026-11-01')
+  ) as s (name, first_day, last_day, toussaint_end)
+  on t.name = s.name
+  when matched and (t.first_day, t.last_day, t.toussaint_end) is distinct from (s.first_day, s.last_day, s.toussaint_end) then
+    update set first_day = s.first_day, last_day = s.last_day, toussaint_end = s.toussaint_end
+  when not matched then
+    insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
+
+  -- Days off from the calendar. A new one goes through private.add_holiday, which
+  -- cancels the appointments on it. A closure on the same date stays one: it
+  -- only learns the holiday's name (private.reopen_closure gives the holiday back).
+  for off in
+    select s.day, s.label, s.school_year
+      from (values
+    (date '2026-10-24', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-25', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-26', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-27', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-28', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-29', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-30', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-10-31', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-11-01', 'Vacances de mi-trimestre', '2026-2027'),
+    (date '2026-11-22', 'Fête de l’Indépendance', '2026-2027'),
+    (date '2026-12-19', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-20', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-21', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-22', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-23', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-24', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-25', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-26', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-27', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-28', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-29', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-30', 'Vacances de Noël', '2026-2027'),
+    (date '2026-12-31', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-01', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-02', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-03', 'Vacances de Noël', '2026-2027'),
+    (date '2027-01-06', 'Noël arménien', '2026-2027'),
+    (date '2027-02-09', 'Saint Maron', '2026-2027'),
+    (date '2027-02-13', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-14', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-15', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-16', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-17', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-18', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-19', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-20', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-02-21', 'Vacances d’hiver', '2026-2027'),
+    (date '2027-03-09', 'Fête des professeurs', '2026-2027'),
+    (date '2027-03-10', 'Fitr', '2026-2027'),
+    (date '2027-03-25', 'Annonciation', '2026-2027'),
+    (date '2027-03-26', 'Vendredi saint', '2026-2027'),
+    (date '2027-03-29', 'Lundi de Pâques', '2026-2027'),
+    (date '2027-04-10', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-11', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-12', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-13', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-14', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-15', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-16', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-17', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-18', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-19', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-20', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-21', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-22', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-23', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-24', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-25', 'Vacances de printemps', '2026-2027'),
+    (date '2027-04-30', 'Vendredi saint orthodoxe', '2026-2027'),
+    (date '2027-05-01', 'Fête du Travail', '2026-2027'),
+    (date '2027-05-03', 'Lundi de Pâques orthodoxe', '2026-2027'),
+    (date '2027-05-16', 'Adha', '2026-2027'),
+    (date '2027-05-17', 'Adha', '2026-2027'),
+    (date '2027-05-25', 'Fête de la Résistance et de la Libération', '2026-2027'),
+    (date '2027-06-06', 'Hégire', '2026-2027'),
+    (date '2027-06-15', 'Achoura', '2026-2027')
+      ) as s (day, label, school_year)
+     order by s.day
+  loop
+    listed := listed || off.day;
+    if exists (select 1 from private.days_off t where t.day = off.day) then
+      update private.days_off t set label = off.label, school_year = off.school_year
+       where t.day = off.day and t.source = 'calendar'
+         and (t.label, t.school_year) is distinct from (off.label, off.school_year);
+      update private.days_off t
+         set holiday = off.label, label = private.closure_label(t.day, off.label)
+       where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
+    else
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year, at_moment);
+    end if;
+  end loop;
+  delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
+  update private.days_off t
+     set holiday = null, label = private.closure_label(t.day, null)
+   where t.holiday is not null and t.day <> all (listed);
+
+  -- A year taken out while bookings would be left outside every school year: its
+  -- own, or some left behind when its first or last day changed. The year-end
+  -- deletion would never find them.
+  if exists (select 1 from private.school_years y where y.name not in ('2026-2027'))
+     and exists (select 1 from public.bookings b
+                  where not exists (select 1 from private.school_years k
+                                     where k.name in ('2026-2027') and b.date between k.first_day and k.last_day)) then
+    raise exception 'school_year_has_bookings';
+  end if;
+  delete from private.school_years where name not in ('2026-2027');
+
+  -- Free times on days no longer in a school year: she opens them again herself if
+  -- the days come back (Nadim, 2026-12-23). Her protected time stays.
+  perform private.remove_free_times(x.date)
+    from (select distinct s.date from public.slots s
+           where s.date >= today and not private.is_school_day(s.date)) x;
+
+  -- Topics per level, in order.
+  merge into private.topics as t
+  using (values
+    ('terminale', 1::smallint, 'parcoursup', 'Parcoursup'),
+    ('terminale', 2::smallint, 'ucas', 'UCAS'),
+    ('terminale', 3::smallint, 'common-app', 'Common App'),
+    ('terminale', 4::smallint, 'aub', 'AUB'),
+    ('terminale', 5::smallint, 'aub-early', 'AUB early admission'),
+    ('terminale', 6::smallint, 'sat', 'SAT'),
+    ('terminale', 7::smallint, 'etranger', 'Études à l’étranger'),
+    ('terminale', 8::smallint, 'metiers', 'Métiers'),
+    ('terminale', 9::smallint, 'autre', 'Autre'),
+    ('premiere', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
+    ('premiere', 2::smallint, 'sat', 'SAT'),
+    ('premiere', 3::smallint, 'etranger', 'Études à l’étranger'),
+    ('premiere', 4::smallint, 'specialites', 'Choix de spécialités'),
+    ('premiere', 5::smallint, 'metiers', 'Métiers'),
+    ('premiere', 6::smallint, 'autre', 'Autre'),
+    ('seconde', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
+    ('seconde', 2::smallint, 'etranger', 'Études à l’étranger'),
+    ('seconde', 3::smallint, 'specialites', 'Choix de spécialités'),
+    ('seconde', 4::smallint, 'metiers', 'Métiers'),
+    ('seconde', 5::smallint, 'autre', 'Autre')
+  ) as s (level, position, topic, label)
+  on t.level = s.level and t.topic = s.topic
+  when matched and (t.position, t.label) is distinct from (s.position, s.label) then
+    update set position = s.position, label = s.label
+  when not matched by target then
+    insert (level, position, topic, label) values (s.level, s.position, s.topic, s.label)
+  when not matched by source then
+    delete;
+
+  -- Slot start times for each length, with their bell period.
+  merge into private.slot_starts as t
+  using (values
+    (15::smallint, time '07:45', time '07:45', time '08:40'),
+    (15::smallint, time '08:00', time '07:45', time '08:40'),
+    (15::smallint, time '08:15', time '07:45', time '08:40'),
+    (15::smallint, time '08:40', time '08:40', time '09:35'),
+    (15::smallint, time '08:55', time '08:40', time '09:35'),
+    (15::smallint, time '09:10', time '08:40', time '09:35'),
+    (15::smallint, time '09:35', time '09:35', time '10:05'),
+    (15::smallint, time '09:50', time '09:35', time '10:05'),
+    (15::smallint, time '10:05', time '10:05', time '11:00'),
+    (15::smallint, time '10:20', time '10:05', time '11:00'),
+    (15::smallint, time '10:35', time '10:05', time '11:00'),
+    (15::smallint, time '11:00', time '11:00', time '11:55'),
+    (15::smallint, time '11:15', time '11:00', time '11:55'),
+    (15::smallint, time '11:30', time '11:00', time '11:55'),
+    (15::smallint, time '12:25', time '12:25', time '12:50'),
+    (15::smallint, time '12:50', time '12:50', time '13:35'),
+    (15::smallint, time '13:05', time '12:50', time '13:35'),
+    (15::smallint, time '13:20', time '12:50', time '13:35'),
+    (15::smallint, time '13:35', time '13:35', time '14:30'),
+    (15::smallint, time '13:50', time '13:35', time '14:30'),
+    (15::smallint, time '14:05', time '13:35', time '14:30'),
+    (15::smallint, time '14:30', time '14:30', time '15:00'),
+    (15::smallint, time '14:45', time '14:30', time '15:00'),
+    (20::smallint, time '07:45', time '07:45', time '08:40'),
+    (20::smallint, time '08:05', time '07:45', time '08:40'),
+    (20::smallint, time '08:40', time '08:40', time '09:35'),
+    (20::smallint, time '09:00', time '08:40', time '09:35'),
+    (20::smallint, time '09:35', time '09:35', time '10:05'),
+    (20::smallint, time '10:05', time '10:05', time '11:00'),
+    (20::smallint, time '10:25', time '10:05', time '11:00'),
+    (20::smallint, time '11:00', time '11:00', time '11:55'),
+    (20::smallint, time '11:20', time '11:00', time '11:55'),
+    (20::smallint, time '12:25', time '12:25', time '12:50'),
+    (20::smallint, time '12:50', time '12:50', time '13:35'),
+    (20::smallint, time '13:10', time '12:50', time '13:35'),
+    (20::smallint, time '13:35', time '13:35', time '14:30'),
+    (20::smallint, time '13:55', time '13:35', time '14:30'),
+    (20::smallint, time '14:30', time '14:30', time '15:00'),
+    (25::smallint, time '07:45', time '07:45', time '08:40'),
+    (25::smallint, time '08:10', time '07:45', time '08:40'),
+    (25::smallint, time '08:40', time '08:40', time '09:35'),
+    (25::smallint, time '09:05', time '08:40', time '09:35'),
+    (25::smallint, time '09:35', time '09:35', time '10:05'),
+    (25::smallint, time '10:05', time '10:05', time '11:00'),
+    (25::smallint, time '10:30', time '10:05', time '11:00'),
+    (25::smallint, time '11:00', time '11:00', time '11:55'),
+    (25::smallint, time '11:25', time '11:00', time '11:55'),
+    (25::smallint, time '12:25', time '12:25', time '12:50'),
+    (25::smallint, time '12:50', time '12:50', time '13:35'),
+    (25::smallint, time '13:35', time '13:35', time '14:30'),
+    (25::smallint, time '14:00', time '13:35', time '14:30'),
+    (25::smallint, time '14:30', time '14:30', time '15:00'),
+    (30::smallint, time '07:45', time '07:45', time '08:40'),
+    (30::smallint, time '08:40', time '08:40', time '09:35'),
+    (30::smallint, time '09:35', time '09:35', time '10:05'),
+    (30::smallint, time '10:05', time '10:05', time '11:00'),
+    (30::smallint, time '11:00', time '11:00', time '11:55'),
+    (30::smallint, time '12:50', time '12:50', time '13:35'),
+    (30::smallint, time '13:35', time '13:35', time '14:30'),
+    (30::smallint, time '14:30', time '14:30', time '15:00'),
+    (45::smallint, time '07:45', time '07:45', time '08:40'),
+    (45::smallint, time '08:40', time '08:40', time '09:35'),
+    (45::smallint, time '10:05', time '10:05', time '11:00'),
+    (45::smallint, time '11:00', time '11:00', time '11:55'),
+    (45::smallint, time '12:50', time '12:50', time '13:35'),
+    (45::smallint, time '13:35', time '13:35', time '14:30')
+  ) as s (slot_minutes, start_time, period_start, period_end)
+  on t.slot_minutes = s.slot_minutes and t.start_time = s.start_time
+  when matched and (t.period_start, t.period_end) is distinct from (s.period_start, s.period_end) then
+    update set period_start = s.period_start, period_end = s.period_end
+  when not matched by target then
+    insert (slot_minutes, start_time, period_start, period_end) values (s.slot_minutes, s.start_time, s.period_start, s.period_end)
+  when not matched by source then
+    delete;
+  get diagnostics grid_changes = row_count;
+  -- Times already opened on the old bells would stay bookable across a new one.
+  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= today) then
+    raise exception 'bell_grid_has_slots';
+  end if;
+end
+$import$;
+$sync$;
+end
+$f$;
+create function pg_temp.next_year_import() returns void language plpgsql as $f$
+begin
+  execute $sync$
+do $import$
+declare
+  off          record;
+  listed       date[] := '{}';
+  grid_changes int;
+  at_moment    timestamptz;  -- the import's one clock, read once its locks are held
+  today        date;
+begin
+  -- Nobody books, cancels or opens a time meanwhile.
+  perform private.lock_settings_alone();
+  -- The days already closed for students, under the calendar they closed with.
+  at_moment := private.settle_before_import();
+  today := (at_moment at time zone 'Asia/Beirut')::date;
+
+  -- School years: add or update (stale years are removed after their days off).
+  merge into private.school_years as t
+  using (values
+    ('2098-2099', date '2098-09-15', date '2099-06-30', date '2098-11-02')
+  ) as s (name, first_day, last_day, toussaint_end)
+  on t.name = s.name
+  when matched and (t.first_day, t.last_day, t.toussaint_end) is distinct from (s.first_day, s.last_day, s.toussaint_end) then
+    update set first_day = s.first_day, last_day = s.last_day, toussaint_end = s.toussaint_end
+  when not matched then
+    insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
+
+  -- Days off from the calendar. A new one goes through private.add_holiday, which
+  -- cancels the appointments on it. A closure on the same date stays one: it
+  -- only learns the holiday's name (private.reopen_closure gives the holiday back).
+  for off in
+    select s.day, s.label, s.school_year
+      from (values
+    (date '2098-11-02', 'Fête test', '2098-2099')
+      ) as s (day, label, school_year)
+     order by s.day
+  loop
+    listed := listed || off.day;
+    if exists (select 1 from private.days_off t where t.day = off.day) then
+      update private.days_off t set label = off.label, school_year = off.school_year
+       where t.day = off.day and t.source = 'calendar'
+         and (t.label, t.school_year) is distinct from (off.label, off.school_year);
+      update private.days_off t
+         set holiday = off.label, label = private.closure_label(t.day, off.label)
+       where t.day = off.day and t.source = 'closure' and t.holiday is distinct from off.label;
+    else
+      raise notice '%', private.add_holiday(off.day, off.label, off.school_year, at_moment);
+    end if;
+  end loop;
+  delete from private.days_off t where t.source = 'calendar' and t.day <> all (listed);
+  update private.days_off t
+     set holiday = null, label = private.closure_label(t.day, null)
+   where t.holiday is not null and t.day <> all (listed);
+
+  -- A year taken out while bookings would be left outside every school year: its
+  -- own, or some left behind when its first or last day changed. The year-end
+  -- deletion would never find them.
+  if exists (select 1 from private.school_years y where y.name not in ('2098-2099'))
+     and exists (select 1 from public.bookings b
+                  where not exists (select 1 from private.school_years k
+                                     where k.name in ('2098-2099') and b.date between k.first_day and k.last_day)) then
+    raise exception 'school_year_has_bookings';
+  end if;
+  delete from private.school_years where name not in ('2098-2099');
+
+  -- Free times on days no longer in a school year: she opens them again herself if
+  -- the days come back (Nadim, 2026-12-23). Her protected time stays.
+  perform private.remove_free_times(x.date)
+    from (select distinct s.date from public.slots s
+           where s.date >= today and not private.is_school_day(s.date)) x;
+
+  -- Topics per level, in order.
+  merge into private.topics as t
+  using (values
+    ('terminale', 1::smallint, 'parcoursup', 'Parcoursup'),
+    ('terminale', 2::smallint, 'ucas', 'UCAS'),
+    ('terminale', 3::smallint, 'common-app', 'Common App'),
+    ('terminale', 4::smallint, 'aub', 'AUB'),
+    ('terminale', 5::smallint, 'aub-early', 'AUB early admission'),
+    ('terminale', 6::smallint, 'sat', 'SAT'),
+    ('terminale', 7::smallint, 'etranger', 'Études à l’étranger'),
+    ('terminale', 8::smallint, 'metiers', 'Métiers'),
+    ('terminale', 9::smallint, 'autre', 'Autre'),
+    ('premiere', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
+    ('premiere', 2::smallint, 'sat', 'SAT'),
+    ('premiere', 3::smallint, 'etranger', 'Études à l’étranger'),
+    ('premiere', 4::smallint, 'specialites', 'Choix de spécialités'),
+    ('premiere', 5::smallint, 'metiers', 'Métiers'),
+    ('premiere', 6::smallint, 'autre', 'Autre'),
+    ('seconde', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
+    ('seconde', 2::smallint, 'etranger', 'Études à l’étranger'),
+    ('seconde', 3::smallint, 'specialites', 'Choix de spécialités'),
+    ('seconde', 4::smallint, 'metiers', 'Métiers'),
+    ('seconde', 5::smallint, 'autre', 'Autre')
+  ) as s (level, position, topic, label)
+  on t.level = s.level and t.topic = s.topic
+  when matched and (t.position, t.label) is distinct from (s.position, s.label) then
+    update set position = s.position, label = s.label
+  when not matched by target then
+    insert (level, position, topic, label) values (s.level, s.position, s.topic, s.label)
+  when not matched by source then
+    delete;
+
+  -- Slot start times for each length, with their bell period.
+  merge into private.slot_starts as t
+  using (values
+    (15::smallint, time '07:45', time '07:45', time '08:40'),
+    (15::smallint, time '08:00', time '07:45', time '08:40'),
+    (15::smallint, time '08:15', time '07:45', time '08:40'),
+    (15::smallint, time '08:40', time '08:40', time '09:35'),
+    (15::smallint, time '08:55', time '08:40', time '09:35'),
+    (15::smallint, time '09:10', time '08:40', time '09:35'),
+    (15::smallint, time '09:35', time '09:35', time '10:05'),
+    (15::smallint, time '09:50', time '09:35', time '10:05'),
+    (15::smallint, time '10:05', time '10:05', time '11:00'),
+    (15::smallint, time '10:20', time '10:05', time '11:00'),
+    (15::smallint, time '10:35', time '10:05', time '11:00'),
+    (15::smallint, time '11:00', time '11:00', time '11:55'),
+    (15::smallint, time '11:15', time '11:00', time '11:55'),
+    (15::smallint, time '11:30', time '11:00', time '11:55'),
+    (15::smallint, time '12:25', time '12:25', time '12:50'),
+    (15::smallint, time '12:50', time '12:50', time '13:35'),
+    (15::smallint, time '13:05', time '12:50', time '13:35'),
+    (15::smallint, time '13:20', time '12:50', time '13:35'),
+    (15::smallint, time '13:35', time '13:35', time '14:30'),
+    (15::smallint, time '13:50', time '13:35', time '14:30'),
+    (15::smallint, time '14:05', time '13:35', time '14:30'),
+    (15::smallint, time '14:30', time '14:30', time '15:00'),
+    (15::smallint, time '14:45', time '14:30', time '15:00'),
+    (20::smallint, time '07:45', time '07:45', time '08:40'),
+    (20::smallint, time '08:05', time '07:45', time '08:40'),
+    (20::smallint, time '08:40', time '08:40', time '09:35'),
+    (20::smallint, time '09:00', time '08:40', time '09:35'),
+    (20::smallint, time '09:35', time '09:35', time '10:05'),
+    (20::smallint, time '10:05', time '10:05', time '11:00'),
+    (20::smallint, time '10:25', time '10:05', time '11:00'),
+    (20::smallint, time '11:00', time '11:00', time '11:55'),
+    (20::smallint, time '11:20', time '11:00', time '11:55'),
+    (20::smallint, time '12:25', time '12:25', time '12:50'),
+    (20::smallint, time '12:50', time '12:50', time '13:35'),
+    (20::smallint, time '13:10', time '12:50', time '13:35'),
+    (20::smallint, time '13:35', time '13:35', time '14:30'),
+    (20::smallint, time '13:55', time '13:35', time '14:30'),
+    (20::smallint, time '14:30', time '14:30', time '15:00'),
+    (25::smallint, time '07:45', time '07:45', time '08:40'),
+    (25::smallint, time '08:10', time '07:45', time '08:40'),
+    (25::smallint, time '08:40', time '08:40', time '09:35'),
+    (25::smallint, time '09:05', time '08:40', time '09:35'),
+    (25::smallint, time '09:35', time '09:35', time '10:05'),
+    (25::smallint, time '10:05', time '10:05', time '11:00'),
+    (25::smallint, time '10:30', time '10:05', time '11:00'),
+    (25::smallint, time '11:00', time '11:00', time '11:55'),
+    (25::smallint, time '11:25', time '11:00', time '11:55'),
+    (25::smallint, time '12:25', time '12:25', time '12:50'),
+    (25::smallint, time '12:50', time '12:50', time '13:35'),
+    (25::smallint, time '13:35', time '13:35', time '14:30'),
+    (25::smallint, time '14:00', time '13:35', time '14:30'),
+    (25::smallint, time '14:30', time '14:30', time '15:00'),
+    (30::smallint, time '07:45', time '07:45', time '08:40'),
+    (30::smallint, time '08:40', time '08:40', time '09:35'),
+    (30::smallint, time '09:35', time '09:35', time '10:05'),
+    (30::smallint, time '10:05', time '10:05', time '11:00'),
+    (30::smallint, time '11:00', time '11:00', time '11:55'),
+    (30::smallint, time '12:50', time '12:50', time '13:35'),
+    (30::smallint, time '13:35', time '13:35', time '14:30'),
+    (30::smallint, time '14:30', time '14:30', time '15:00'),
+    (45::smallint, time '07:45', time '07:45', time '08:40'),
+    (45::smallint, time '08:40', time '08:40', time '09:35'),
+    (45::smallint, time '10:05', time '10:05', time '11:00'),
+    (45::smallint, time '11:00', time '11:00', time '11:55'),
+    (45::smallint, time '12:50', time '12:50', time '13:35'),
+    (45::smallint, time '13:35', time '13:35', time '14:30')
+  ) as s (slot_minutes, start_time, period_start, period_end)
+  on t.slot_minutes = s.slot_minutes and t.start_time = s.start_time
+  when matched and (t.period_start, t.period_end) is distinct from (s.period_start, s.period_end) then
+    update set period_start = s.period_start, period_end = s.period_end
+  when not matched by target then
+    insert (slot_minutes, start_time, period_start, period_end) values (s.slot_minutes, s.start_time, s.period_start, s.period_end)
+  when not matched by source then
+    delete;
+  get diagnostics grid_changes = row_count;
+  -- Times already opened on the old bells would stay bookable across a new one.
+  if grid_changes > 0 and exists (select 1 from public.slots s where s.date >= today) then
+    raise exception 'bell_grid_has_slots';
+  end if;
+end
+$import$;
+$sync$;
+end
+$f$;
 
 select set_eq(
   $$ select name, first_day, last_day, toussaint_end from private.school_years $$,
@@ -189,11 +897,13 @@ select set_eq(
 -- the closure came first); one calendar day changed by hand; one level's
 -- topics in reverse order; a slot start changed and another removed. Then
 -- the import runs again.
+insert into private.closures (closure, day, label, created_at)
+values (901, date '2026-09-14', null, now()), (902, date '2027-06-15', 'Grève', now());
 insert into private.days_off (day, label, source)
   values (date '2026-09-14', 'Fermeture exceptionnelle', 'closure');
 delete from private.days_off where day = date '2027-06-15';
 insert into private.days_off (day, label, source)
-  values (date '2027-06-15', 'Fermeture exceptionnelle', 'closure');
+  values (date '2027-06-15', 'Grève', 'closure');
 update private.days_off set label = 'Changé à la main' where day = date '2026-10-24';
 update private.topics set position = 100 - position where level = 'terminale';
 update private.slot_starts set period_end = period_end + interval '5 minutes'
@@ -201,207 +911,7 @@ update private.slot_starts set period_end = period_end + interval '5 minutes'
 delete from private.slot_starts
  where slot_minutes = 45 and start_time = time '13:35';
 
--- School years: add or update (stale years are removed after their days off).
-merge into private.school_years as t
-using (values
-    ('2026-2027', date '2026-09-14', date '2027-06-30', date '2026-11-01')
-) as s (name, first_day, last_day, toussaint_end)
-on t.name = s.name
-when matched and (t.first_day, t.last_day, t.toussaint_end) is distinct from (s.first_day, s.last_day, s.toussaint_end) then
-  update set first_day = s.first_day, last_day = s.last_day, toussaint_end = s.toussaint_end
-when not matched then
-  insert (name, first_day, last_day, toussaint_end) values (s.name, s.first_day, s.last_day, s.toussaint_end);
-
--- Days off from the calendar. A closure on the same date is left as it is.
-merge into private.days_off as t
-using (values
-    (date '2026-10-24', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-10-25', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-10-26', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-10-27', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-10-28', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-10-29', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-10-30', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-10-31', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-11-01', 'Vacances de mi-trimestre', '2026-2027'),
-    (date '2026-11-22', 'Fête de l’Indépendance', '2026-2027'),
-    (date '2026-12-19', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-20', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-21', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-22', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-23', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-24', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-25', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-26', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-27', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-28', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-29', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-30', 'Vacances de Noël', '2026-2027'),
-    (date '2026-12-31', 'Vacances de Noël', '2026-2027'),
-    (date '2027-01-01', 'Vacances de Noël', '2026-2027'),
-    (date '2027-01-02', 'Vacances de Noël', '2026-2027'),
-    (date '2027-01-03', 'Vacances de Noël', '2026-2027'),
-    (date '2027-01-06', 'Noël arménien', '2026-2027'),
-    (date '2027-02-09', 'Saint Maron', '2026-2027'),
-    (date '2027-02-13', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-14', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-15', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-16', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-17', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-18', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-19', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-20', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-02-21', 'Vacances d’hiver', '2026-2027'),
-    (date '2027-03-09', 'Fête des professeurs', '2026-2027'),
-    (date '2027-03-10', 'Fitr', '2026-2027'),
-    (date '2027-03-25', 'Annonciation', '2026-2027'),
-    (date '2027-03-26', 'Vendredi saint', '2026-2027'),
-    (date '2027-03-29', 'Lundi de Pâques', '2026-2027'),
-    (date '2027-04-10', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-11', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-12', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-13', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-14', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-15', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-16', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-17', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-18', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-19', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-20', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-21', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-22', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-23', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-24', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-25', 'Vacances de printemps', '2026-2027'),
-    (date '2027-04-30', 'Vendredi saint orthodoxe', '2026-2027'),
-    (date '2027-05-01', 'Fête du Travail', '2026-2027'),
-    (date '2027-05-03', 'Lundi de Pâques orthodoxe', '2026-2027'),
-    (date '2027-05-16', 'Adha', '2026-2027'),
-    (date '2027-05-17', 'Adha', '2026-2027'),
-    (date '2027-05-25', 'Fête de la Résistance et de la Libération', '2026-2027'),
-    (date '2027-06-06', 'Hégire', '2026-2027'),
-    (date '2027-06-15', 'Achoura', '2026-2027')
-) as s (day, label, school_year)
-on t.day = s.day
-when matched and t.source = 'calendar' and (t.label, t.school_year) is distinct from (s.label, s.school_year) then
-  update set label = s.label, school_year = s.school_year
-when not matched by target then
-  insert (day, label, source, school_year) values (s.day, s.label, 'calendar', s.school_year)
-when not matched by source and t.source = 'calendar' then
-  delete;
-
-delete from private.school_years
- where name not in ('2026-2027');
-
--- Topics per level, in order.
-merge into private.topics as t
-using (values
-    ('terminale', 1::smallint, 'parcoursup', 'Parcoursup'),
-    ('terminale', 2::smallint, 'ucas', 'UCAS'),
-    ('terminale', 3::smallint, 'common-app', 'Common App'),
-    ('terminale', 4::smallint, 'aub', 'AUB'),
-    ('terminale', 5::smallint, 'aub-early', 'AUB early admission'),
-    ('terminale', 6::smallint, 'sat', 'SAT'),
-    ('terminale', 7::smallint, 'etranger', 'Études à l’étranger'),
-    ('terminale', 8::smallint, 'metiers', 'Métiers'),
-    ('terminale', 9::smallint, 'autre', 'Autre'),
-    ('premiere', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
-    ('premiere', 2::smallint, 'sat', 'SAT'),
-    ('premiere', 3::smallint, 'etranger', 'Études à l’étranger'),
-    ('premiere', 4::smallint, 'specialites', 'Choix de spécialités'),
-    ('premiere', 5::smallint, 'metiers', 'Métiers'),
-    ('premiere', 6::smallint, 'autre', 'Autre'),
-    ('seconde', 1::smallint, 'orientation-univ', 'Orientation universitaire'),
-    ('seconde', 2::smallint, 'etranger', 'Études à l’étranger'),
-    ('seconde', 3::smallint, 'specialites', 'Choix de spécialités'),
-    ('seconde', 4::smallint, 'metiers', 'Métiers'),
-    ('seconde', 5::smallint, 'autre', 'Autre')
-) as s (level, position, topic, label)
-on t.level = s.level and t.topic = s.topic
-when matched and (t.position, t.label) is distinct from (s.position, s.label) then
-  update set position = s.position, label = s.label
-when not matched by target then
-  insert (level, position, topic, label) values (s.level, s.position, s.topic, s.label)
-when not matched by source then
-  delete;
-
--- Slot start times for each length, with their bell period.
-merge into private.slot_starts as t
-using (values
-    (15::smallint, time '07:45', time '07:45', time '08:40'),
-    (15::smallint, time '08:00', time '07:45', time '08:40'),
-    (15::smallint, time '08:15', time '07:45', time '08:40'),
-    (15::smallint, time '08:40', time '08:40', time '09:35'),
-    (15::smallint, time '08:55', time '08:40', time '09:35'),
-    (15::smallint, time '09:10', time '08:40', time '09:35'),
-    (15::smallint, time '09:35', time '09:35', time '10:05'),
-    (15::smallint, time '09:50', time '09:35', time '10:05'),
-    (15::smallint, time '10:05', time '10:05', time '11:00'),
-    (15::smallint, time '10:20', time '10:05', time '11:00'),
-    (15::smallint, time '10:35', time '10:05', time '11:00'),
-    (15::smallint, time '11:00', time '11:00', time '11:55'),
-    (15::smallint, time '11:15', time '11:00', time '11:55'),
-    (15::smallint, time '11:30', time '11:00', time '11:55'),
-    (15::smallint, time '12:25', time '12:25', time '12:50'),
-    (15::smallint, time '12:50', time '12:50', time '13:35'),
-    (15::smallint, time '13:05', time '12:50', time '13:35'),
-    (15::smallint, time '13:20', time '12:50', time '13:35'),
-    (15::smallint, time '13:35', time '13:35', time '14:30'),
-    (15::smallint, time '13:50', time '13:35', time '14:30'),
-    (15::smallint, time '14:05', time '13:35', time '14:30'),
-    (15::smallint, time '14:30', time '14:30', time '15:00'),
-    (15::smallint, time '14:45', time '14:30', time '15:00'),
-    (20::smallint, time '07:45', time '07:45', time '08:40'),
-    (20::smallint, time '08:05', time '07:45', time '08:40'),
-    (20::smallint, time '08:40', time '08:40', time '09:35'),
-    (20::smallint, time '09:00', time '08:40', time '09:35'),
-    (20::smallint, time '09:35', time '09:35', time '10:05'),
-    (20::smallint, time '10:05', time '10:05', time '11:00'),
-    (20::smallint, time '10:25', time '10:05', time '11:00'),
-    (20::smallint, time '11:00', time '11:00', time '11:55'),
-    (20::smallint, time '11:20', time '11:00', time '11:55'),
-    (20::smallint, time '12:25', time '12:25', time '12:50'),
-    (20::smallint, time '12:50', time '12:50', time '13:35'),
-    (20::smallint, time '13:10', time '12:50', time '13:35'),
-    (20::smallint, time '13:35', time '13:35', time '14:30'),
-    (20::smallint, time '13:55', time '13:35', time '14:30'),
-    (20::smallint, time '14:30', time '14:30', time '15:00'),
-    (25::smallint, time '07:45', time '07:45', time '08:40'),
-    (25::smallint, time '08:10', time '07:45', time '08:40'),
-    (25::smallint, time '08:40', time '08:40', time '09:35'),
-    (25::smallint, time '09:05', time '08:40', time '09:35'),
-    (25::smallint, time '09:35', time '09:35', time '10:05'),
-    (25::smallint, time '10:05', time '10:05', time '11:00'),
-    (25::smallint, time '10:30', time '10:05', time '11:00'),
-    (25::smallint, time '11:00', time '11:00', time '11:55'),
-    (25::smallint, time '11:25', time '11:00', time '11:55'),
-    (25::smallint, time '12:25', time '12:25', time '12:50'),
-    (25::smallint, time '12:50', time '12:50', time '13:35'),
-    (25::smallint, time '13:35', time '13:35', time '14:30'),
-    (25::smallint, time '14:00', time '13:35', time '14:30'),
-    (25::smallint, time '14:30', time '14:30', time '15:00'),
-    (30::smallint, time '07:45', time '07:45', time '08:40'),
-    (30::smallint, time '08:40', time '08:40', time '09:35'),
-    (30::smallint, time '09:35', time '09:35', time '10:05'),
-    (30::smallint, time '10:05', time '10:05', time '11:00'),
-    (30::smallint, time '11:00', time '11:00', time '11:55'),
-    (30::smallint, time '12:50', time '12:50', time '13:35'),
-    (30::smallint, time '13:35', time '13:35', time '14:30'),
-    (30::smallint, time '14:30', time '14:30', time '15:00'),
-    (45::smallint, time '07:45', time '07:45', time '08:40'),
-    (45::smallint, time '08:40', time '08:40', time '09:35'),
-    (45::smallint, time '10:05', time '10:05', time '11:00'),
-    (45::smallint, time '11:00', time '11:00', time '11:55'),
-    (45::smallint, time '12:50', time '12:50', time '13:35'),
-    (45::smallint, time '13:35', time '13:35', time '14:30')
-) as s (slot_minutes, start_time, period_start, period_end)
-on t.slot_minutes = s.slot_minutes and t.start_time = s.start_time
-when matched and (t.period_start, t.period_end) is distinct from (s.period_start, s.period_end) then
-  update set period_start = s.period_start, period_end = s.period_end
-when not matched by target then
-  insert (slot_minutes, start_time, period_start, period_end) values (s.slot_minutes, s.start_time, s.period_start, s.period_end)
-when not matched by source then
-  delete;
+select pg_temp.import();
 
 select set_eq(
   $$ select name, first_day, last_day, toussaint_end from private.school_years $$,
@@ -585,14 +1095,143 @@ select is(
 );
 select is(
   (select label || ' / ' || source from private.days_off where day = date '2027-06-15'),
-  'Fermeture exceptionnelle / closure',
-  'a second import keeps a closure on a date the calendar also lists'
+  'Grève / closure',
+  'a second import keeps a closure on a date the calendar also lists, with its own name'
+);
+select is(
+  (select holiday from private.days_off where day = date '2027-06-15'),
+  'Achoura',
+  'and tells it about the holiday it covers'
 );
 select is(
   (select count(*)::int from private.days_off where source = 'closure'),
   2,
   'a second import adds or removes no closure'
 );
+
+-- A holiday added after bookings: 2027-06-15 is a school day until the import, with a
+-- meeting on it (one given in person needs no account). The clock is set
+-- before it, inside this rolled-back transaction only.
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$ select (date '2027-06-14' - 1 + time '10:00') at time zone 'Asia/Beirut' $$;
+delete from private.closures where day = date '2027-06-15';
+delete from private.days_off where day = date '2027-06-15';
+with s as (
+  insert into public.slots (date, start_time, end_time, kind)
+  values (date '2027-06-15', time '07:45', time '07:45' + interval '15 minutes', 'open')
+  returning *),
+b as (
+  insert into public.bookings (source, slot_id, date, start_time, end_time, status, request_id)
+  select 'in_person', s.id, s.date, s.start_time, s.end_time, 'confirmed', gen_random_uuid() from s
+  returning *)
+insert into public.slot_holds (slot_id, booking_id, position) select b.slot_id, b.id, 1 from b;
+select is(private.is_school_day(date '2027-06-15'), true, 'setup: a school day with a meeting on it');
+
+select throws_ok('select pg_temp.import()', 'P0001', 'holiday_has_meetings', 'a new day off with a meeting given in person on it: refused');
+select is((select status from public.bookings where date = date '2027-06-15'), 'confirmed', 'and the meeting stays');
+select isnt((select max(l) from private.close_days(date '2027-06-15', 1, private.closure_code(date '2027-06-15', 1, null, private.now_local())) l), null, 'the day closed by hand first');
+select lives_ok('select pg_temp.import()', 'then the import goes through');
+select is((select holiday from private.days_off where day = date '2027-06-15'), 'Achoura', 'and the closure learns the holiday''s name');
+select isnt((select max(l) from private.reopen_closure((select closure from private.closures where day = date '2027-06-15')) l), null, 'the closure can be called off');
+select is(
+  (select concat_ws(' ', b.status, b.cancelled_by, (select count(*) from public.slot_holds h where h.booking_id = b.id))
+     from public.bookings b where b.date = date '2027-06-15'),
+  'cancelled school 0',
+  'the meeting is cancelled, by the school'
+);
+select is(
+  (select source from private.days_off where day = date '2027-06-15'),
+  'calendar',
+  'the day is an ordinary holiday'
+);
+select is_empty($$ select 1 from public.slots where date = date '2027-06-15' $$, 'and its open time is gone');
+
+-- New bells while a time is open (2027-06-14): refused, and nothing is changed.
+insert into public.slots (date, start_time, end_time, kind)
+values (date '2027-06-14', time '07:45', time '07:45' + interval '15 minutes', 'open');
+update private.slot_starts set period_end = period_end + interval '5 minutes'
+ where slot_minutes = 15 and start_time = time '07:45';
+update private.days_off set label = 'Changé à la main' where day = date '2026-10-24';
+select throws_ok('select pg_temp.import()', 'P0001', 'bell_grid_has_slots', 'new bells are refused while a time is open');
+select is((select label from private.days_off where day = date '2026-10-24'), 'Changé à la main', 'and nothing else was imported');
+update private.slot_starts set period_end = period_end - interval '5 minutes'
+ where slot_minutes = 15 and start_time = time '07:45';
+
+-- Two closures with no name of their own, shown under a holiday's: one the
+-- calendar no longer has, one it calls otherwise now.
+update private.closures set label = null where closure in (901, 902);
+update private.days_off set label = 'Fête déplacée', holiday = 'Fête déplacée' where day = date '2026-09-14';
+update private.days_off set label = 'Ancien nom', source = 'closure', school_year = null, holiday = 'Ancien nom'
+ where day = date '2027-06-15';
+select pg_temp.import();
+select is((select concat_ws(' / ', label, source, holiday) from private.days_off where day = date '2026-09-14'),
+  'Fermeture exceptionnelle / closure', 'a holiday that moved away: the closure stays, without its name');
+select is((select concat_ws(' / ', label, source, holiday) from private.days_off where day = date '2027-06-15'),
+  'Achoura' || ' / closure / ' || 'Achoura', 'a holiday renamed: the closure follows');
+
+-- A name someone chose stays, even when the holiday had the same one (Codex #4 S4).
+update private.closures set label = 'Grève' where closure = 901;
+update private.days_off set label = 'Grève', holiday = 'Grève' where day = date '2026-09-14';
+select pg_temp.import();
+select is((select concat_ws(' / ', label, source, holiday) from private.days_off where day = date '2026-09-14'),
+  'Grève / closure', 'a name chosen for the closure stays when the holiday of the same name moves');
+
+-- Codex #4 B3: the whole calendar loaded on a day whose next days are holidays: no list is due for them.
+delete from private.days_closed;
+delete from public.slot_holds; delete from public.bookings; delete from public.slots;
+delete from private.closures; delete from private.days_off; delete from private.school_years;
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$ select (date '2027-06-15' - 2 + time '23:00') at time zone 'Asia/Beirut' $$;
+select pg_temp.import();
+select is_empty($$ select 1 from private.days_closed $$, 'a calendar loaded for the first time records no closed day');
+
+-- Codex #4 B1: the year ends earlier by mistake, just after a day's cutoff, then is put right.
+create or replace function private.now_moment()
+returns timestamptz
+language sql
+volatile
+set search_path = ''
+as $$ select (date '2027-06-30' - 2 + time '23:00') at time zone 'Asia/Beirut' $$;
+insert into public.slots (date, start_time, end_time, kind)
+select date '2027-06-30', s.start_time, s.start_time + s.slot_minutes * interval '1 minute', case when s.n = 1 then 'open' else 'protected' end
+  from (select x.*, row_number() over (order by x.start_time) n from private.slot_starts x where x.slot_minutes = 15) s where s.n <= 3;
+-- (The third: protected before a meeting that was cancelled since; it shows as open.)
+update public.slots s set kind = 'open', before_meeting = 'protected'
+ where s.date = date '2027-06-30' and s.start_time = (select max(x.start_time) from public.slots x where x.date = s.date);
+select pg_temp.short_import();
+select is(private.is_school_day(date '2027-06-30'), false, 'setup: the last school day is out of the year');
+select pg_temp.import();
+select is(
+  (select to_char(closed_at at time zone 'Asia/Beirut', 'YYYY-MM-DD HH24:MI') from private.days_closed where day = date '2027-06-30'),
+  (select to_char(date '2027-06-30' - 2 + cutoff_time, 'YYYY-MM-DD HH24:MI') from public.settings),
+  'the day closed before the mistake stays recorded as closed at its real hour');
+select is((select string_agg(kind, ',') from public.slots where date = date '2027-06-30'), 'protected,protected',
+  'her free time there is gone, her protected time stays');
+
+-- Second pass, B2: a year can't be called anything else than its two years.
+select throws_ok($$ update private.school_years set name = '1999-2000' $$, '23514', null, 'a school year can''t be renamed');
+select throws_ok($$ update private.school_years set last_day = last_day + interval '1 year',
+  name = extract(year from first_day)::int || '-' || extract(year from last_day)::int + 1 where name = '2026-2027' $$, '23514', null, 'nor last two years, even with the name to match');
+
+-- Codex #4 B4: a year can't be taken out while it holds bookings.
+insert into public.bookings (source, date, start_time, end_time, status, cancelled_by, request_id)
+values ('in_person', date '2026-09-14', time '07:45', time '07:45' + interval '25 minutes', 'cancelled', 'counselor', gen_random_uuid());
+select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'a year that still holds bookings isn''t taken out');
+update private.school_years set first_day = first_day + 1 where name = '2026-2027';
+select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'nor one whose bookings were left before its start, when it was made to start later');
+update private.school_years set last_day = date '2027-06-28' where name = '2026-2027';
+update public.bookings set date = date '2027-06-30';
+select throws_ok('select pg_temp.next_year_import()', 'P0001', 'school_year_has_bookings', 'nor one whose bookings were left after its end, when it was made shorter');
+delete from public.bookings;
+select lives_ok('select pg_temp.next_year_import()', 'once they are deleted, it can be');
 
 select * from finish();
 rollback;

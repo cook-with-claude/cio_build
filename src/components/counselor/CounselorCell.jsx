@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatTime } from '@/lib/dates'
 import { bookingTopic } from '@/lib/topics'
 import { usePulseOnChange } from '@/lib/usePulseOnChange'
+import { ignoreRestOfDoubleClick } from '@/lib/doubleClick'
 
 // What one time cell shows on the counselor side, and the one-click action on it.
 // status: "closed" | "open" | "protected" | "booked" | "requested"
@@ -66,7 +67,11 @@ export default function CounselorCell({
       <button
         ref={pulseRef}
         type="button"
-        onClick={onOpenBooking}
+        onClick={(event) => {
+          // The details open over the calendar, maybe with « Accepter » right here.
+          ignoreRestOfDoubleClick(event)
+          onOpenBooking()
+        }}
         aria-label={`${dayLabel}, ${formatTime(time)} : ${look.label}, ${student.name}, ${student.className}${topic ? `, ${topic}` : ''}. Voir le détail.`}
         className={cn(
           // Same height as every other cell (h-11), so the rows line up across the week.

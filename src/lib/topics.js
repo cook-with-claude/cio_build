@@ -1,6 +1,8 @@
 // The topic a student must pick when booking (Nadim, 2026-11-05: mandatory).
 // With « Autre », they add a few words of their own (max 25 characters).
 
+import { charCount, isCleanText, trimText } from './text.js'
+
 // Every topic, with its label. Which ones a student sees depends on their
 // level: see TOPICS_BY_LEVEL.
 export const TOPICS = [
@@ -34,17 +36,30 @@ export const TOPICS_BY_LEVEL = {
 export const topicsFor = (level) =>
   (TOPICS_BY_LEVEL[level] ?? []).map((id) => TOPICS.find((t) => t.id === id))
 
+// Why a student asks for a longer appointment: a fixed list (docs/rules.md,
+// rule 2). The ids are those of bookings.long_reason in the database.
+export const LONG_REASONS = [
+  { id: 'plusieurs_sujets', label: 'Plusieurs sujets à aborder' },
+  { id: 'dossier', label: 'Dossier de candidature à préparer' },
+  { id: 'decision', label: 'Décision d’orientation importante' },
+  { id: 'autre', label: 'Autre' },
+]
+
 export const OTHER_TOPIC = 'autre'
 export const OTHER_TOPIC_MAX_LENGTH = 25
+
+export const BAD_TEXT_MESSAGE = 'Ce texte contient un caractère non accepté.'
 
 // Why this choice can't be booked by a student of `level`, as a French
 // message for the student, or null.
 export function topicError(topic, otherText, level) {
   if (!TOPICS_BY_LEVEL[level]?.includes(topic)) return 'Choisissez un sujet pour réserver ce créneau.'
   if (topic !== OTHER_TOPIC) return null
-  const text = (otherText ?? '').trim()
+  // Trimmed and counted as the server does (src/lib/text.js, Codex #4 S7).
+  const text = trimText(otherText)
   if (!text) return 'Précisez le sujet en quelques mots.'
-  if (text.length > OTHER_TOPIC_MAX_LENGTH) return `${OTHER_TOPIC_MAX_LENGTH} caractères maximum.`
+  if (charCount(text) > OTHER_TOPIC_MAX_LENGTH) return `${OTHER_TOPIC_MAX_LENGTH} caractères maximum.`
+  if (!isCleanText(text, OTHER_TOPIC_MAX_LENGTH)) return BAD_TEXT_MESSAGE
   return null
 }
 

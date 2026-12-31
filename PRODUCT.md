@@ -11,12 +11,12 @@ web
 - **The counselor** (« la conseillère d’orientation »). She uses it on a laptop all day to open slots and manage bookings.
 
 ## Product Purpose
-Let students book 25-minute orientation sessions online. Today they ask in person, which interrupts the student in session and puts off students who are not comfortable asking. Success: a student opens the app, sees free slots almost immediately and books in a few taps; the counselor gets no extra work.
+Let students book short orientation sessions online (the counselor sets the length). Today they ask in person, which interrupts the student in session and puts off students who are not comfortable asking. Success: a student opens the app, sees free slots almost immediately and books in a few taps; the counselor gets no extra work.
 
 ## Operating Context
 - Current phase: building the live V1 from the demo (CPF Google sign-in, database, e-mails); pilot with the counselor in January 2027. The demo is frozen at the git tag `demo-final` (https://cio-cpf.vercel.app) and is the UI/UX reference (`docs/rules.md`, rule 8).
 - Demo-only controls (Élève/Conseillère switch, demo date, student level) exist for the presentation and are not part of the real app.
-- Bookings follow fixed rules: school bell grid, cutoff 15h00 two days before, one upcoming booking, a required topic, Terminale first until the Toussaint break (`docs/rules.md`).
+- Bookings follow fixed rules: school bell grid, a cutoff two days before at the hour the counselor sets, one upcoming booking, a required topic, Terminale first until the Toussaint break (`docs/rules.md`).
 
 ## Capabilities and Constraints
 - Interface in French; code in English.

@@ -43,16 +43,17 @@ select is(
   'and its end (back to UTC+2 on 25 October 2026, the hour 23:00-00:00 seen twice)'
 );
 
--- Only now_local() reads the clock: every rule takes "now" as an argument, so
--- book_slot reads it once, after its locks, for every rule of the call.
+-- Only now_moment() reads the clock (now_local() is Beirut's time read from
+-- it, Codex #4 B2): every rule takes "now" as an argument, so book_slot reads
+-- it once, after its locks, for every rule of the call.
 select is_empty(
   $$ select p.proname
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('private', 'public')
-        and p.proname <> 'now_local'
+        and p.proname <> 'now_moment'
         and p.prosrc ~* '(now\s*\(|current_date|current_time|localtime|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday)' $$,
-  'no function but now_local reads the clock (book_slot and the tick will pass it on too)'
+  'no function but now_moment reads the clock (book_slot and the tick will pass it on too)'
 );
 
 -- --- The cutoff moment -------------------------------------------------------------
@@ -143,9 +144,11 @@ select is_empty(
   $$ select p.oid::regprocedure::text
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'private'
+      where n.nspname in ('private', 'public')
+        and not exists (select 1 from pg_depend d
+                         where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
         and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c = 'search_path=""') $$,
-  'every function in private fixes an empty search_path'
+  'every function in private and public fixes an empty search_path'
 );
 
 select results_eq(
@@ -154,7 +157,13 @@ select results_eq(
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('private', 'public') and p.prosecdef
       order by 1 $$,
-  $$ values ('bookings_holds_check'), ('slot_holds_check') $$,
+  $$ values ('add_in_person_booking'), ('answer_request'), ('before_user_created'), ('book_slot'),
+            ('bookings_holds_check'), ('calendar_guard'), ('cancel_booking'), ('cancel_day'), ('cancel_my_booking'), ('choose_my_class'),
+            ('close_day'), ('copy_previous_week'), ('counselor_bookings'), ('counselor_slots'),
+            ('delete_my_timetable'), ('identities_guard'), ('link_counselor'), ('list_bookable_slots'), ('list_classes'),
+            ('list_days_off'), ('my_bookings'), ('my_role'),
+            ('open_day'), ('save_my_timetable'), ('set_cell'), ('slot_holds_check'), ('undo_copy'), ('update_settings'),
+            ('users_delete_guard'), ('users_guard'), ('users_profile') $$,
   'only the listed functions run with the owner''s rights (security definer)'
 );
 

@@ -2,6 +2,115 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2026-12-30: the counselor's two mockups, and a shortcut
+- **« Ajouter un rendez-vous »: version A,** a third choice next to « Temps protégé », then the time in the calendar (Nadim; `docs/mockups/ajouter-rendez-vous.html`).
+- **« Annuler les rendez-vous de la journée »: version A,** a link under the day's name (Nadim; `docs/mockups/annuler-journee.html`).
+- **Three differences from `demo-final` are kept on her side** (Nadim, rule 8): « Cette semaine » under the week's title; after she cancels an appointment, the window closes and a short message says so; a « Fermer » or « Retour » button in the appointment's window.
+- **Boxes and buttons react to the mouse like in the demo,** everywhere (Nadim).
+- **« Fermer toute la journée » keeps its name** (Nadim): the tour explains that it keeps the appointments.
+- **Ctrl + click on a slot makes it « Temps protégé »,** and she can pick another key in « Réglages » (Nadim). A first-time tour will show it to her (`docs/roadmap.md`, Parked).
+- **More for her and for the students, before the pilot** (Nadim), once the screens are connected: click and drag over several slots, Ctrl + Z, printing her week (asked to the counselor by Nadim: she said yes), « Ajouter à mon agenda », and light or dark for the students. The list: `docs/roadmap.md`, Parked.
+- **Her « Réglages » get a « Raccourcis » section** listing every shortcut (Nadim); the first-time tour shows them too.
+
+## 2026-12-30: Codex by hand for now, and Supabase Pro before the pilot
+- **Codex checkpoints stay done by hand until Khaled's test in the cloud (PR #86) is finished** (Nadim). If the results are good, they move to the cloud; decided then.
+- **Until then, a Codex review on GitHub (`@codex review`) never counts for a checkpoint** (Nadim). Khaled tests two cloud ways, the ping and the set time: one is adopted if it works well and really runs the best model at the right effort.
+- **Supabase Pro is needed before the pilot** (Nadim), for the backups and so that the project never pauses. IT is working on it. Replaces the pilot on the free plan. The school pays, never the builders.
+
+## 2026-12-27: the model for Codex reviews
+- **Wherever the ChatGPT model can be chosen, it is GPT-6.3 Astra, at High effort or more** (Nadim). Where that is possible, and how: `docs/codex-review.md`, « The model ». Replaces « best model » (2026-12-26); Extra High stays for the checkpoints run by hand.
+
+## 2026-12-26: one brief for both, and two verdicts on big things
+- **Nadim and Khaled get the same brief at 09:35 (the morning recess), on the whole project,** instead of one each on his own agents (Nadim). Khaled's night shift starts nothing new after 09:00 (was 10:00).
+- **Big things need a verdict from both; small ones need one yes, from either,** whoever's agents did the work (Nadim). Both agree: Claude merges. They differ: they talk first. Verdicts are kept on GitHub.
+- **After 24 hours without the other's answer, one yes is enough,** except for the database, sign-in, students' data and the hard rules. All of it: `docs/morning-brief.md`. Replaces « each says yes for his own night shift ».
+
+## 2026-12-26: simple work doesn't wait for a review
+- **Nadim and Khaled still review each other's work, but whoever made a simple change can merge it himself** (Nadim), after the usual checks. What counts as simple: `docs/sections.md`, « Reviewing and merging ». Loosens « the reviewer merges » (2026-12-24).
+
+## 2026-12-26: two night shifts, and Codex on GitHub
+- **Khaled gets his own night shift, at 05:00 Beirut,** for the counselor screens: one step a night, coordinator and threads on Opus 5.6, threads at high effort (Nadim). Nadim's stays at 00:00, with the two other sections.
+- **Codex reviews on GitHub, with Khaled's subscription, once a test has worked** (`docs/codex-review.md`). One review; a second only for important or uncertain corrections. Claude makes the corrections, not Codex. Best model at extra-high effort if it can be chosen.
+- **Once that works, simple night work merges by itself; the rest waits for a yes from the phone** (list in `docs/codex-review.md`). Each says yes for his own night shift. Replaces, for night work, « the reviewer merges » (2026-12-24).
+
+## 2026-12-26: the look of sign-in, and answers for the next steps
+**The look** (`docs/mockups/connexion.html`, approved by Nadim):
+- **The signed-out screens are one large white panel over a photo of the school,** on phone and laptop, in the spirit of the school's Moodle. Replaces the small card of the first mockup.
+- **The photo is the courtyard, from the « Le campus » page of the CPF's website.** The school agreed to its use (told by Nadim). Nobody is visible on it. It is an exception for these screens only.
+
+**Answers** (Nadim):
+- **`@supabase/supabase-js` 2.121.0 can be installed** for sign-in.
+- **50-minute appointments are in the pilot.**
+- **« Liste définitive » on screen matches the e-mail exactly.**
+- **Claude adds the closed days and the server's clock for the counselor's screens,** in a small pull request with its own Codex checkpoint.
+- **« Annuler la journée » sent again after a lost connection cancels the whole day,** an appointment made in between included (Codex's question on PR #73).
+- **The timed job starts switched off.** The runbook has a line to switch it on, and the alarm treats « off » as a fault in production.
+- **The e-mails** (`docs/emails.md`, questions 1 to 4): students can't reply; they are told that an unanswered request is accepted automatically; the counselor's « demandes en attente » leaves at 8:00 every day, only if something waits; no e-mail when only the extra 25 minutes are refused.
+
+## 2026-12-25: the server remembers each timetable tap
+- **Each tap on « Enregistrer » or « Supprimer » (the student's timetable) leaves a random id, which button, and when** (Nadim, on PR #60; found by Codex, B2), so a tap sent again never undoes a newer one. Added to the list of stored data (`docs/rules.md`, rule 2), with its limits.
+
+## 2026-12-25: the app's name and logo are provisional
+- **The CPF has not validated a name or a logo; both can change to suit the school** (Nadim, told to IT). He proposes **« RDV-CIO »** in place of « Rendez-vous d'orientation ». The app's screens keep the current name until the CPF answers.
+- **The production Supabase project and the Netlify site are created now, on the free plans, with the CPF owner account** (Nadim), without waiting for the school's answer on Supabase Pro.
+
+## 2026-12-25: one exception to the lock on merged migrations
+- **A calendar file with a wrong day, already on `main` but never sent to any project, may be deleted,** on Nadim's word only (Nadim; found by Khaled's review of PR #63). Its name goes on a short list in `scripts/merged-migrations.mjs`, in the same pull request. Everything else stays locked.
+- **« Liste définitive » keeps a request declined at the cutoff, even if the counselor then closes that slot** (Nadim, on PR #65): she still sees that the student had asked.
+
+## 2026-12-24: goals and limits rather than steps
+After reading Anthropic's guides for Claude Opus 5.6 (Nadim):
+- **Instructions for Claude give the goal, the limits and the proof expected,** and list steps only where the order matters. The night shift's texts are rewritten that way (`docs/cloud-project.md`).
+- **The superpowers plugin is off for this project,** on Nadim's PC and in the cloud (there, Nadim turns it off himself: `docs/STATUS.md`). It forbids building before a design is approved; here, Claude writes the plan in the pull request, then goes.
+- **A migration already on `main` is locked by a program,** no longer only by a written rule (`scripts/merged-migrations.mjs`, before Claude's edits and in CI).
+
+## 2026-12-24: shorter instructions for Claude
+- **`CLAUDE.md` and the routines keep only what protects something or can't be found in the repo** (Nadim). Numbers and lists live in `docs/rules.md` only: copies had gone stale.
+
+## 2026-12-24: three sections side by side
+- **After a short foundation, the pilot is built in three sections at the same time:** student screens, counselor screens, jobs and e-mails (Nadim). The six rules that keep them apart are in `docs/sections.md`. Replaces "one step at a time, each waiting for the last merge".
+- **A Codex checkpoint blocks its own section and what needs it, not the whole project** (Nadim). Replaces "don't start the next step" of 2026-12-02. Nothing is merged before its findings are handled, as before.
+- **The night shift builds up to two steps a night,** in two different sections (Nadim). Replaces one step a night, and stopping whenever an earlier pull request was open.
+- **Nadim and Khaled review each other's pull requests, and the reviewer merges** (Nadim). If the other is away, Nadim merges after the same checks. Codex stays at the checkpoints.
+- **Khaled takes the counselor screens; Nadim and the night shift take the other two** (Nadim; to confirm with Khaled).
+
+## 2026-12-23: Codex checkpoint #4 answers (the closure line and the calendar import)
+Nadim's answers to the questions of `docs/reviews/2026-12-23-closure-line.md`:
+- **When a school year gets shorter, the counselor's free times on the days taken out are removed, and don't come back by themselves** (Q2). If the days come back, she opens them again, so nothing becomes bookable without her choosing it. Her protected time stays.
+- **The name of a closure comes from a fixed list** (Q3): « Fermeture exceptionnelle », « Grève », « Intempéries ». Students read it, so nobody can type a person's name or a private reason.
+- **A second, short Codex pass on the fixes before PR #57 is merged:** they changed much of the code Codex had read.
+
+After that second pass (`docs/reviews/2026-12-23-closure-line-second-pass.md`):
+- **The year-end deletion waits 7 days after the last day of school,** so a mistake in the calendar can be corrected before every account and booking is erased. The data stays one week longer.
+- **PR #57 is merged once the reviewers and GitHub's checks are green,** with no third Codex pass.
+
+## 2026-12-23: Codex checkpoint #4 answers (the rest of the counselor's actions)
+Nadim's answers to the questions of `docs/reviews/2026-12-23-counselor-day-and-settings.md`:
+- **« Copier la semaine précédente » into an empty week is an exact copy: it keeps the copied week's slot length** (Q1), even if she has changed « Durée d'un créneau » since. As in the demo. Her settings will say so (M3).
+- **When she cancels a meeting given in person and closes its time, a time she had protected before is protected again** (Q2), so « Ouvrir toute la journée » doesn't offer it to students.
+- **A holiday moved back to a school day follows the cutoff hour in force** (Q3), like any other day.
+
+## 2026-12-22: Codex checkpoint #4 answers (the counselor's first actions)
+Nadim's answers to the questions of `docs/reviews/2026-12-22-counselor-actions.md`:
+- **Once a longer appointment can no longer be given, she no longer sees the reason the student gave for it** (Q2). She sees it while the request waits, and once she has given the 50 minutes.
+- **When two of her devices change the same time, her last click wins** (Q3). The app doesn't refuse a click because a screen was out of date: that would be extra work for her.
+
+## 2026-12-22: Codex checkpoint #3 answers (sign-in)
+Nadim's answers to the questions of `docs/reviews/2026-12-22-sign-in.md`:
+- **A sign-in lasts until 30 days without opening the app** (Q2), like Moodle and Pronote, which only ask again after a long time. Someone who uses the app stays signed in. Not built yet: with the sign-in screen (M2), before any real booking can be read. Replaces "a session never ends" (`docs/architecture.md` 4.1, point 5).
+- **A student whose class is corrected keeps their appointment** (Q3), even one the right class could not have booked. It is rare, and the counselor can cancel it. No change: the database already does this.
+- **The two builders' first names may stay in the public docs** (Q5).
+
+## 2026-12-21: Codex checkpoint #4 answers (`book_slot`)
+Nadim's answers to the questions of `docs/reviews/2026-12-21-book-slot.md`:
+- **The daily limit counts bookings, not attempts** (Q1): at most 5 successful bookings per student per 24 hours, cancelled ones included; a refused attempt sends no e-mail and isn't counted. Only the wording of the 2026-12-08 entry changes.
+- **A second tap with other choices gets the first booking back, as it is** (Q2): its real topic and length are in the answer, and the screen shows what comes back.
+- **Accepted: an id of a slot deleted since gets « créneau indisponible »** where a slot still there gets the day's answer (the leftover of B5; the student only has that id from an earlier week view).
+- **Emoji that carry a hidden variation selector (❤️, ☺️, ✌️) stay refused in free text** (as `private.is_clean_text` has done since Codex #2), and the screen now says so: « Ce texte contient un caractère non accepté. » (new sentence approved).
+
+## 2026-12-21: Codex reviews offline, from the local folder
+- **Codex runs in Local mode on the project folder, with the branch checked out, and its prompt tells it to work offline** (no `gh`, no fetch, no GitHub sign-in; it compares with `origin/main`). Why: the reviewers use Codex accounts that can't sign in to the project's GitHub, and Codex kept asking. Saying no already worked, because it fell back to the copy on the PC, but that copy could be older than the pull request. So Claude Code fetches and checks that the local branch matches the PR's latest commit before each review. Written into `docs/codex-review.md` (Nadim).
+
 ## 2026-12-20: Codex checkpoint #4 answers (time rules)
 Nadim's answers to Codex's questions on the time rules (`docs/reviews/2026-12-20-time-rules.md`):
 - **Moving the cutoff hour earlier, past the moment, closes the day at once; its « Liste définitive » goes 5 minutes later** (Q1). Example: hour 15:00; at 14:00 on Monday she picks 13:35: Wednesday closes at 14:00 and its list is due at 14:05 (not the overdue 13:40). `update_settings` records it in `private.days_closed`; moving the hour back afterwards doesn't reopen it. Completes « a closed day stays closed » (architecture decision 19).
@@ -118,7 +227,7 @@ CPF IT answered our e-mail of the same day in writing (reply to all, administrat
 - **The timetable follows the account** (Nadim, replaces choice 9's "on the device"): saved with the student's account so a timetable imported on a laptop is there on the phone. Only the class / no class grid; only the student can read it, not the counselor; deleted at year end. Allowed by `docs/rules.md` (2026-10-30).
 - **A student can book again from the end of their session** (Q10, Nadim).
 - **Before they can book, students still see the slots** (Q11, Nadim): Première/Seconde before Toussaint, an account with no known class (should not happen; safety net), and a student who already holds a booking, with their own booking on top.
-- **The remaining design choices approved** (Nadim): 8, 10, 12–16, 18–20 as recommended in `docs/architecture.md` section 17, including the limit of 5 booking attempts per student per 24 hours.
+- **The remaining design choices approved** (Nadim): 8, 10, 12–16, 18–20 as recommended in `docs/architecture.md` section 17, including the limit of 5 bookings per student per 24 hours (successful bookings, cancelled ones included; refused attempts don't count: wording fixed 2026-12-21).
 - **Production dashboard: CPF IT only** (Q8, Nadim). The builders work on the development project with fake data.
 - **The counselor has several sign-in accounts** (Nadim): her own CPF account and the CIO office's shared addresses, all acting as the one counselor. Real addresses only in `CLAUDE.local.md`. Replaces "exactly one account" (choice 7).
 - **Bookings go into her existing work calendar** (Nadim), not a separate « Rendez-vous CIO » calendar (replaces choice 21's proposal). Events are created private, so people she shares with see only « Occupé ». **Both her work and personal calendars are read, free/busy only**, close to immediately (every minute).

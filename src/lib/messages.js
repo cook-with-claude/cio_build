@@ -3,7 +3,7 @@
 // In the demo they are shown on screen; no e-mail is sent.
 // Tone: polite, "vous", and never blames anyone (docs/rules.md).
 
-import { formatLongDate, formatTime } from './dates.js'
+import { formatLongDate, formatTime, timeToMinutes } from './dates.js'
 import { firstVisibleDate, lockMoment, openToAllLevelsFrom } from './rules.js'
 import { bookingTopic } from './topics.js'
 
@@ -131,7 +131,11 @@ export function reminderMessage({ student, slot, booking }) {
 
 // --- Messages to the counselor ---------------------------------------------
 
-const who = (student) => `${student.name} (${student.className})`
+// A meeting given in person has no class.
+const who = (student) => (student.className ? `${student.name} (${student.className})` : student.name)
+
+// One line of « Liste définitive »: its time, then what there is to say.
+const listLine = (slot, ...parts) => `• ${[formatTime(slot.start), ...parts].filter(Boolean).join(' · ')}`
 
 // Sent to her as soon as a student cancels after the cutoff.
 export function lateCancellationNotice({ student, slot, reason }) {
@@ -157,15 +161,22 @@ const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 // that has just locked (one day per list since 2026-12-02: Monday's on
 // Saturday, Tuesday's on Sunday; `days` keeps a list shape).
 // days: [{ date, confirmed, declined, lateCancellations }] (see cutoffSummary
-// in useDemoStore.js); confirmed/declined: [{ slot, student, booking }],
+// in state/selectors.js); confirmed/declined: [{ slot, student, booking }],
 // lateCancellations: [{ slot, student, reason }], each sorted by time.
-export function summaryMessage({ days }) {
+// `live`: the live app's text, which is the e-mail's (liveSummaryMessage).
+export function summaryMessage({ days, live }) {
+  if (live) return liveSummaryMessage(days[0])
   // `none` agrees with the title: « aucun » / « aucune ».
   const section = (title, none, items, line) =>
     items.length ? [`${title} (${items.length}) :`, ...items.map(line)] : [`${title} : ${none}.`]
   const bookingLine = ({ slot, student, booking }) => {
     const topic = bookingTopic(booking)
-    return `• ${formatTime(slot.start)} · ${student.name} · ${student.className}${topic ? ` · ${topic}` : ''}`
+    return listLine(
+      slot,
+      student.name,
+      student.className,
+      topic,
+    )
   }
   return {
     subject: `Liste définitive des rendez-vous du ${dateList(days.map((d) => d.date))}`,
@@ -175,9 +186,49 @@ export function summaryMessage({ days }) {
       ...section('Rendez-vous confirmés', 'aucun', confirmed, bookingLine),
       ...section('Demandes refusées automatiquement', 'aucune', declined, bookingLine),
       ...section('Annulations tardives', 'aucune', lateCancellations, ({ slot, student, reason }) =>
-        `• ${formatTime(slot.start)} · ${student.name} · ${student.className} · ${reasonLabel(reason)}`,
+        listLine(slot, student.name, student.className, reasonLabel(reason)),
       ),
     ]),
+  }
+}
+
+// A meeting in person whose name she left empty (state/counselorState.js).
+const NO_NAME = 'Rendez-vous en personne'
+
+// The live list, word for word the e-mail of docs/emails.md 9 (Nadim,
+// 2026-12-26): always one day, and an empty section isn't shown. The site's
+// address, the e-mail's last line, isn't repeated on the site itself.
+function liveSummaryMessage({ date, confirmed, lateCancellations }) {
+  const day = formatLongDate(date)
+  const bookingLine = ({ slot, student, booking }) =>
+    listLine(
+      slot,
+      `${timeToMinutes(slot.end) - timeToMinutes(slot.start)} min`,
+      student.name,
+      booking.source === 'in_person' ? student.name !== NO_NAME && 'en personne' : student.className,
+      bookingTopic(booking),
+      booking.autoAccepted && 'accepté automatiquement',
+    )
+  const lateLine = ({ slot, student, reason }) =>
+    listLine(slot, student.name, student.className, reasonLabel(reason))
+  const late = lateCancellations.length
+    ? [`Annulations tardives (${lateCancellations.length}) :`, ...lateCancellations.map(lateLine)]
+    : []
+  return {
+    subject: `Liste définitive : ${day}`,
+    body: confirmed.length
+      ? [
+          'Bonjour,',
+          `${confirmed.length} rendez-vous le ${day} :`,
+          ...confirmed.map(bookingLine),
+          ...late,
+          'Les réservations pour ce jour sont closes. Vous pouvez encore annuler un rendez-vous sur le site ; l’élève qui a réservé en ligne reçoit un e-mail.',
+        ]
+      : [
+          'Bonjour,',
+          `Aucun rendez-vous le ${day}. Les réservations pour ce jour sont closes : vous n’avez rien à faire.`,
+          ...late,
+        ],
   }
 }
 
