@@ -588,9 +588,17 @@ select is(pg_temp.remove(106), 'done', 'a minute later, once more');
 reset role;
 select is(pg_temp.taps('b2') || ' / ' || (pg_temp.taps('09') like '101 save'), '105 delete, 106 delete / true', 'the older ids are gone, B''s only');
 set local role authenticated;
-select is((select string_agg(distinct pg_temp.remove(n), ',') from generate_series(201, 260) n), 'done', '60 taps in a row are all accepted');
+-- One second apart: taps at the same instant would have no « newest ».
+create function pg_temp.remove_after(seconds int, tap int) returns text language plpgsql as $f$
+begin
+  perform pg_temp.at((timestamp '2027-01-19 09:01' + seconds * interval '1 second')::text);
+  return pg_temp.remove(tap);
+end
+$f$;
+select is((select string_agg(distinct pg_temp.remove_after(n, 200 + n), ',') from generate_series(1, 60) n), 'done', '60 taps in a row are all accepted');
 reset role;
-select is((select count(*)::int from private.timetable_requests where student_id = '00000000-0000-4000-8000-0000000000b2'), 50, 'but only 50 ids are kept');
+select is((select array_agg(right(request_id::text, 12)::int order by request_id) from private.timetable_requests where student_id = '00000000-0000-4000-8000-0000000000b2'),
+  array(select generate_series(211, 260)), 'but only the newest 50 ids are kept');
 set local role authenticated;
 select pg_temp.at('2027-01-12 09:00');
 
