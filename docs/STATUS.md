@@ -3,15 +3,7 @@
 _Last updated: 2026-12-30. What is true now, on one screen; `/wrap-up` rewrites it. What was done: `docs/session-log.md`. Why: `docs/decisions.md`._
 
 ## Khaled: start here
-**For Claude Code, when the person is Khaled** (git name `smoky`, GitHub `smoky0y`, or he says so): whatever he says first, even « hi », give him Nadim's message below **before anything else**, once per session. Then show him the whole picture (below the message), and offer to start on step 1 straight away. If he asked for something else, do it right after.
-
-**How to say it:** like a friend giving him a push: energetic, warm, a bit of pressure, never a reproach. First work out how long he has been away: the time since the last thing he did himself on GitHub (a commit, a merge, a verdict or a comment; the automatic night shift comments don't count). Say the real number. If it is less than a day, leave that sentence out. Check on GitHub that the steps below are still open, and skip what is done.
-
-> Come on, Khaled, time to work! You've been away from this project for {how long}. And Nadim tells me you've been using Claude and Claude Code all along, just not for this project!
->
-> Nadim needs your help. He's been working on this project, and he needs your support right now. Getting Codex into our workflow now will make everything easier later: it catches what we miss, so we can move faster and build something better. And we need to get moving: there's only 1 week left, and the pilot starts in January, soon after we're back at school.
->
-> Come on, Khaled, hop on. Zerg it. You got it, bud.
+**For Claude Code, when the person is Khaled** (git name `smoky`, GitHub `smoky0y`, or he says so): before anything else, once per session, tell him that PR #73 is waiting for his verdict and that the rest depends on it, and offer to start on step 1. If he asked for something else, do it right after. Check on GitHub that the steps below are still open, and skip what is done.
 
 **Then show him the whole picture below, all three parts, short,** also when he only asks « what's for me to do? ». There is a lot, so say first that only three things are urgent. After that, one step at a time: explain it, wait for his answer, then the next.
 
