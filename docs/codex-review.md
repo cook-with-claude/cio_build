@@ -1,6 +1,6 @@
 # Second-AI review (Codex)
 
-**Why:** Claude writes the code and Claude's reviewer agents check it. They share the same blind spots. A different AI (usually Codex, run by Nadim or Khaled) reviews at the important steps to catch what Claude missed. _(Nadim, 2026-12-02)_
+**Why:** Claude writes the code and Claude's reviewer agents check it. They share the same blind spots. A different AI (usually Codex, run by Claude Code from the terminal of Nadim's or Khaled's PC) reviews at the important steps to catch what Claude missed. _(Nadim, 2026-12-02)_
 
 ## When: the 8 checkpoints
 1. Technical design (`docs/architecture.md`), before any code.
@@ -12,15 +12,15 @@
 7. Before the pilot (after `/ship-check`).
 8. Before the launch (after `/ship-check`).
 
-Claude Code stops at each one, says "Codex checkpoint", and waits. **Only that section waits**, with anything that needs its work; the others go on (Nadim, 2026-12-24, `docs/sections.md`).
+At each one Claude Code says "Codex checkpoint", runs the review itself (« How »), and builds nothing on that work before the findings are handled. A session in the cloud can't run it: it gives the filled-in prompt in the pull request and stops there. **Only that section waits**, with anything that needs its work; the others go on (Nadim, 2026-12-24, `docs/sections.md`).
 
 ## The model: always GPT-6.3 Astra, at High effort or more
-_(Nadim, 2026-12-27.)_ Wherever the ChatGPT model can be chosen, take **GPT-6.3 Astra**, never below **High**; **Extra High** for a checkpoint. If Codex no longer offers it, take the strongest model it has and tell Nadim.
+_(Nadim, 2026-12-27.)_ Wherever the ChatGPT model can be chosen, take **GPT-6.3 Astra**, at **High**. **Extra High** only for the two reviews of the whole app, before the pilot and before the launch. **Never fast mode:** it uses up the plan's allowance much quicker. _(Effort and speed: Nadim, 2027-01-01.)_ If Codex no longer offers it, take the strongest model it has and tell Nadim.
 
 | Where | Can we choose? | How |
 |---|---|---|
-| Codex app (by hand) | **Yes** | Under the box where you type: the model and reasoning control. If you see a « Power » slider, open **Advanced**. Pick GPT-6.3 Astra, then Extra High. |
-| Codex in a terminal | **Yes** | Type `/model`, pick GPT-6.3 Astra, then Extra High. Needs version 0.177.1 or later. |
+| Codex app (by hand) | **Yes** | Under the box where you type: the model and reasoning control. If you see a « Power » slider, open **Advanced**. Pick GPT-6.3 Astra, then High; fast mode off. |
+| Codex in a terminal | **Yes** | In the command (« How »). Or type `/model`, pick GPT-6.3 Astra, then High; `/fast off`. Needs version 0.177.1 or later. |
 | `@codex review` on GitHub | **Not that we know** | OpenAI's pages show no such setting and don't say which model runs. If a choice ever appears in [the code review settings](https://chatgpt.com/settings/code-review), set it as above. |
 
 - **Look at the control before pasting each checkpoint prompt.** Astra's own default effort is the lowest one (Light).
@@ -39,7 +39,7 @@ Checked on 2026-12-27: OpenAI's pages on [models](https://learn.chatgpt.com/docs
 ## Codex on GitHub (**TRIAL**, Nadim, 2026-12-26)
 Codex reviews a pull request on GitHub. It answered for the first time on 2026-12-27 (PR #79), asked from Nadim's account. **While this section is marked TRIAL, its review comes on top of the one by hand (« How »), and doesn't replace it:** we are still comparing the two. Setup: `docs/khaled-night-shift.md`, part 2.
 
-**For now, a review on GitHub never counts** (Nadim, 2026-12-30): not for closing a checkpoint, not for saying « Codex found nothing », not for merging. Every checkpoint is run by hand on a PC (« How »). This holds until Khaled has tested the two cloud ways (PR #86: the ping and the set time). One is adopted only if it works well **and** its details show the best model at High effort or more (« The model »); Nadim decides then.
+**For now, a review on GitHub never counts** (Nadim, 2026-12-30): not for closing a checkpoint, not for saying « Codex found nothing », not for merging. Every checkpoint is run on a PC (« How »). This holds until Khaled has tested the two cloud ways (PR #86: the ping and the set time). One is adopted only if it works well **and** its details show the best model at High effort or more (« The model »); Nadim decides then.
 
 **Options Khaled found** for these reviews (his proposal, waiting for Nadim's answer): `docs/options-khaled-found.md`.
 
@@ -48,7 +48,7 @@ Codex reviews a pull request on GitHub. It answered for the first time on 2026-1
 - **One review.** Claude checks each finding in the code or with a test, corrects the real ones, says why it leaves the others, and saves the review and its answers in `docs/reviews/`. Codex never changes the code: the one that writes isn't the one that checks.
 - **A second, only on the corrections,** if a blocking finding made Claude rewrite an important part, if a correction touches the database rules, sign-in or students' data, or if Claude isn't sure of it. Never a third: ask Nadim or Khaled.
 - **No answer, or no usage left:** say so in the morning brief and wait. Never count it as a review.
-- **Still by hand, in full,** with GPT-6.3 Astra at Extra High: sign-in (checkpoint 3), before the pilot (7) and before the launch (8). GitHub reviews only report the most serious problems.
+- **Still by hand, in full,** on a PC (« How »): sign-in (checkpoint 3), before the pilot (7) and before the launch (8). GitHub reviews only report the most serious problems.
 
 ### Merging night work
 Who says yes, and what to check before merging: `docs/morning-brief.md`.
@@ -56,11 +56,18 @@ Who says yes, and what to check before merging: `docs/morning-brief.md`.
 **Once the trial is over, tests, small fixes and internal code merge by themselves,** after the same checks. Until then they need one yes. Everything else always needs its verdicts.
 
 ## How
-1. Claude Code pushes the work to its branch (after Nadim's OK) and gives Nadim the branch name. On the reviewer's PC, Claude Code (or the reviewer) downloads the latest code (`git fetch`), checks out the branch (`git switch <branch>`) and checks that its last commit is the pull request's latest one, so Codex never reviews an old copy.
-2. Nadim or Khaled opens Codex in Local mode on the project folder, sets **GPT-6.3 Astra, Extra High**, and pastes the prompt below (by-hand version), filling in the brackets.
-3. Save Codex's answer as `docs/reviews/YYYY-MM-DD-<topic>.md` (copy-paste is fine).
-4. Back in Claude Code: "Codex review is in `docs/reviews/…`, go through it". Claude checks each finding in the code or with a test, fixes the real ones, and explains any it disagrees with. Nadim decides the disagreements.
-5. Merge only after that.
+_Claude Code does all of it, on Nadim's or Khaled's PC; no copy-paste between the two AIs (Nadim, 2027-01-01)._
+1. Claude Code downloads the latest code (`git fetch`), checks out the branch in its own folder (a worktree, without `CLAUDE.local.md`) and checks that its last commit is the pull request's latest one, so Codex never reviews an old copy.
+2. It fills in the prompt below (by-hand version), saves it in a temporary file, and runs Codex on it, in the background:
+   ```
+   codex exec --ignore-user-config -c 'approval_policy="never"' --web-search disabled -m gpt-6.3-astra --effort high -s workspace-write -C <folder> -o <answer file> - < <prompt file>
+   ```
+   `--ignore-user-config` leaves out that PC's own settings, fast mode included. On Windows, add `-c 'windows.sandbox="elevated"'`. Codex can write in that folder only, without the network.
+   - **One review at a time:** the plan's allowance renews every 5 hours.
+   - **An empty answer, or a usage limit, is not a review.** Wait for the allowance to renew and run it again; never buy credits.
+3. It saves the answer, in full, as `docs/reviews/YYYY-MM-DD-<topic>.md`, with the model and the effort.
+4. Claude checks each finding in the code or with a test, fixes the real ones, and explains any it disagrees with. Nadim decides the disagreements.
+5. It runs the tests again, pushes, updates the pull request, and tells Nadim if all is good. **Nadim merges** (who says yes: `docs/morning-brief.md`).
 
 ## The prompt
 One prompt for both ways, so that the answers can be compared. Only the « where » paragraph changes. Whoever fills it in replaces every [BRACKET]; the more precise « Look hardest at » is, the better the review. The repo is public: no real names in it.
