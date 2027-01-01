@@ -106,6 +106,32 @@ export function nextSchoolDay(dateStr, years = SCHOOL_YEARS) {
   return null
 }
 
+// --- Days off from the server --------------------------------------------
+// The live app reads them (list_days_off, docs/architecture.md 8.4), closures
+// included: `daysOff` = { from, to, labels: { [date]: label } }. Inside
+// [from, to] the labels decide; outside it, or without a list (the demo), the
+// bundled calendar above.
+const covers = (daysOff, dateStr) => Boolean(daysOff) && daysOff.from <= dateStr && dateStr <= daysOff.to
+
+export function dayOffLabelWith(dateStr, daysOff) {
+  return covers(daysOff, dateStr) ? (daysOff.labels[dateStr] ?? null) : dayOffLabel(dateStr)
+}
+
+export function isSchoolDayWith(dateStr, daysOff) {
+  if (!covers(daysOff, dateStr)) return isSchoolDay(dateStr)
+  const day = toUtcDate(dateStr).getUTCDay()
+  return day >= 1 && day <= 5 && !daysOff.labels[dateStr]
+}
+
+export function nextSchoolDayWith(dateStr, daysOff) {
+  const listed = SCHOOL_YEARS.at(-1).lastDay
+  const last = daysOff && daysOff.to > listed ? daysOff.to : listed
+  for (let d = addDays(dateStr, 1); d <= last; d = addDays(d, 1)) {
+    if (isSchoolDayWith(d, daysOff)) return d
+  }
+  return null
+}
+
 export function timeToMinutes(time) {
   const [h, m] = time.split(':').map(Number)
   return h * 60 + m

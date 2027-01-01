@@ -24,7 +24,8 @@ import { dayRows } from '@/lib/rules'
 // hides rows (the student side only lists what they can act on).
 // `showLunch` adds the « Pause déjeuner » row (counselor side only).
 // `isDayOff(date)` marks holidays: the day shows its name (« Vacances de
-// Noël ») instead of rows. `hasDot(date)` puts a dot under the day in the
+// Noël ») instead of rows; `dayOffName(date)` gives that name (by default,
+// the bundled calendar's). `hasDot(date)` puts a dot under the day in the
 // phone day picker (the student side marks days with a free slot).
 // `alignRows` gives all five day headers the same height on a computer, so
 // the time rows line up across the week (counselor side).
@@ -38,6 +39,7 @@ export default function WeekView({
   isTimeShown,
   showLunch,
   isDayOff,
+  dayOffName = dayOffLabel,
   hasDot,
 }) {
   const days = weekDays(weekStart)
@@ -141,7 +143,7 @@ export default function WeekView({
               {isDayOff?.(date) ? (
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <CalendarOff className="size-3 shrink-0" aria-hidden="true" />
-                  {dayOffLabel(date)}
+                  {dayOffName(date)}
                 </span>
               ) : (
                 renderDayExtra?.(date)

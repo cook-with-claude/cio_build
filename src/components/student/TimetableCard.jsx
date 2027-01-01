@@ -58,7 +58,8 @@ export default function TimetableCard({ timetable, weekStart, onImport, onManual
     )
   }
 
-  const type = weekTypeOn(weekStart, timetable.anchor)
+  // No week named yet: no week-type line.
+  const type = timetable.anchor && weekTypeOn(weekStart, timetable.anchor)
 
   return (
     <Card size="sm">
@@ -72,19 +73,21 @@ export default function TimetableCard({ timetable, weekStart, onImport, onManual
               <p className="flex items-center gap-2 font-medium">
                 Votre emploi du temps <Badge variant="outline">Bêta</Badge>
               </p>
-              <p className="flex flex-wrap items-center gap-x-2 text-sm">
-                <span>
-                  Semaine affichée : <span className="font-semibold">semaine {type}</span>
-                </span>
-                <Button
-                  variant="link"
-                  className="h-11 px-0 md:h-auto"
-                  onClick={() => onWeekType({ weekStart, type: otherWeekType(type) })}
-                >
-                  <Repeat aria-hidden="true" />
-                  C’est une semaine {otherWeekType(type)}
-                </Button>
-              </p>
+              {type && (
+                <p className="flex flex-wrap items-center gap-x-2 text-sm">
+                  <span>
+                    Semaine affichée : <span className="font-semibold">semaine {type}</span>
+                  </span>
+                  <Button
+                    variant="link"
+                    className="h-11 px-0 md:h-auto"
+                    onClick={() => onWeekType({ weekStart, type: otherWeekType(type) })}
+                  >
+                    <Repeat aria-hidden="true" />
+                    C’est une semaine {otherWeekType(type)}
+                  </Button>
+                </p>
+              )}
             </div>
           </div>
           <div className={phone ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2 sm:flex-row'}>
