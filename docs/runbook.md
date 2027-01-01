@@ -373,7 +373,7 @@ One e-mail, from Nadim or Khaled. **Never a student's name in it.**
 3. Then each failed e-mail is sent again, or dropped if it's too late to be useful. **The alarm rings until none is left.** _The exact lines will be written here at M4, with the table they use. Don't invent one._
 4. The counselor's list didn't leave? It's also in the app, on her screen.
 
-**Bad new version (from M5).** Keep bookings paused (step 2). How to go back to the version before isn't decided yet: it is a proposal, « R3 », in [pull request #48](https://github.com/nadim-abdulmalak/cio_build/pull/48). **Never correct the database by hand:** a correction is a new migration.
+**Bad new version (from M5).** Keep bookings paused (step 2), then « Undo a bad release », at the end of this page.
 
 **Anything else, or not sure:** leave bookings paused and ask for a developer (or Claude Code), with what you saw in step 1. A day of pause costs little.
 
@@ -406,3 +406,38 @@ One e-mail, from Nadim or Khaled. **Never a student's name in it.**
 ### 6. Write it down (5 minutes, the same day)
 
 In `docs/session-log.md`, five lines: when it started and ended; what people saw; the cause; what repaired it; what would stop it from happening again. **The repo is public: no name, no address, no screenshot, no copied log.** If a step of this page was wrong or missing, correct the page too.
+
+## Undo a bad release
+
+_Written 2027-01-01 from [Netlify's documentation](https://docs.netlify.com/deploy/manage-deploys/manage-deploys-overview/) (roadmap, R3). **Not rehearsed yet:** nothing is published, so no button below has been clicked. Nadim rehearses it once before the pilot (end of this section). Until then, treat the button names as approximate._
+
+Think of a shop window: the previous display is still in the back room, and one click puts it back. **But the window and the stockroom are separate:** putting the old website back changes nothing in the database.
+
+**1. Pause bookings first** if appointments could be wrong (« Pause new bookings », above).
+
+**2. Did that release also change the database?** Look at its pull requests on GitHub: a file in `supabase/migrations/` means yes.
+
+| | Do |
+|---|---|
+| **No** | Go to 3 |
+| **Yes** | **Don't put the old website back before a developer (or Claude Code) has checked that it works with the new database.** If it does, go to 3. If not, stay paused and repair with a new migration |
+
+**3. Put the previous website back**
+
+1. Netlify › the site › **Deploys**. The list is newest first; the one online says « Published ».
+2. Open the last one that worked, **from production** (not a « Deploy preview »), and click **Publish deploy**.
+3. Success: it now says « Published ». Open the real address in a private window: the old version is there. A page already open must be reloaded.
+4. The next production release would replace it. If Netlify is set to publish automatically, click **Lock to stop auto publishing** on the same page until the correction is ready. (We publish only on purpose, so it should already be off.)
+
+**4. Come back** with « Come back », step 5 above, then correct the bug in a pull request as usual.
+
+**The database is never rolled back by a button.** A correction is a new migration, tested in CI, sent the usual way. Restoring a backup is the last resort: everything booked or cancelled since is lost, and it is the school's and Nadim's decision.
+
+### The rehearsal (once, before the pilot, by Nadim)
+Before any student uses the site. It costs one more publish (15 credits out of 300).
+
+1. Version A is online. Publish a version B with a small visible difference.
+2. Start a timer and do step 3 above. **Goal: under 5 minutes** until A is back.
+3. Check in Netlify that going back used no credit.
+4. Publish B again if it is the one to keep. That may count as a new publish: look at the credits.
+5. Write the time in `docs/session-log.md`, correct the button names here, and delete the « Not rehearsed yet » note.

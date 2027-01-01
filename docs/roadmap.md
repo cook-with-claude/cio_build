@@ -63,6 +63,7 @@ _Every item below is a **[PROPOSAL]**: nothing here is decided or built. Nadim a
 None of the five is a feature students see, so none of them changes what V1 does (`docs/v1-scope.md`). Two parts do need Nadim's order under the usual rules, and each step below says which: 2a adds a small server table, and 2b or a load-test tool would add an outside service or library.
 
 ### R1. Human test on real phones (item 1)
+_The script is drafted: `docs/school/test-telephones.md` (2027-01-01)._
 - **Where:** after M3 (both sides run on real data), before the M5 gate, so its fixes are in before Codex checkpoint #7. It needs both sides on real data, so it can't come before M3 is done: with the Christmas break going to M1 and M2, that is likely mid-January, about a week before the pilot. Book the volunteers in the first school week (from 4 January) so they are ready.
 - **What:** Claude writes a one-page test script in French with five short tasks: sign in, pick your class, book a slot, cancel it, and open the link from WhatsApp and from Instagram. Testers do it on **their own phones**, with no help, while someone watches and notes where they get stuck. That person doesn't explain anything, because a student at home has nobody to ask.
 - **Who tests:** Khaled plus 3 to 5 volunteer students, with at least two Android phones (one of them old or cheap) and two iPhones. The counselor isn't asked (rule 1). Her side is covered by the pilot briefing.
@@ -79,6 +80,7 @@ None of the five is a feature students see, so none of them changes what V1 does
 - **Who does what:** Nadim picks 2a or 2b. Claude builds it, and Nadim and Khaled receive the alarm (the alarm's address list, M5).
 
 ### R3. A rollback written down and rehearsed (item 3)
+_Written 2027-01-01: `docs/runbook.md`, « Undo a bad release ». Left: the rehearsal, and the reverse migrations._
 - **Where:** M5, before the pilot's `/ship-check`.
 - **What:** a "Undo a bad release" section in `docs/runbook.md`, with the clicks, in three parts:
   - **The website (Netlify):** go back to the previous production version in the Netlify dashboard. Netlify's docs say a rollback to a previous production deploy **costs no credits** (checked 2026-12-21, docs.netlify.com, "How credits work"). It's like the "undo" button on a document: the old version comes back as it was.
@@ -98,6 +100,7 @@ None of the five is a feature students see, so none of them changes what V1 does
 - **Who does what:** Claude writes the script and reads the results. Nadim starts the run.
 
 ### R5. The school's written OK on the data (item 5)
+_The sheet is drafted: `docs/school/fiche-donnees.html` (2027-01-01). Left: Nadim checks and sends it._
 - **Where:** start now, because the school is the slowest step. Send in the first school week (from 4 January), so the answer comes back before the M5 gate. **No real student signs in until this OK is received** (to add to the M6 gate once Nadim confirms).
 - **What:** a one-page « Fiche données » in French, following `docs/brand.md`. It says what is stored (the list in rule 2, as it is today), why, who sees what (students: only their own booking; the counselor: her bookings), where (Frankfurt, EU), for how long (deleted at the end of the school year, by itself), which outside services handle it (Supabase, Netlify, Google), what Supabase's sign-in keeps by itself (decided 2026-12-04), and whom to ask to have data deleted. It closes with one question: does the school want parents informed, and how? That's the school's call, not ours.
 - **Done when:** the proviseur or the censeure replies in writing with "OK" (an e-mail is enough); the reply is kept privately (names in `CLAUDE.local.md`, never in the repo); the decision is in `docs/decisions.md`; any change the school asks for is made before the pilot. **If the data list changes after the OK, the sheet goes back to the school.**

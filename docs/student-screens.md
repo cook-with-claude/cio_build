@@ -80,7 +80,7 @@ _Written 2026-12-25 and checked again the same day against `main` with PR #60 an
 
 **Test:** the table of `v1-scope.md:112-120`; 13:34, 13:35, 13:36; a late phone; a Première before Toussaint; no class; last year's class; a strike day; a week with nothing; double and triple tap; two tabs; two students on one time; the network cut before and after the server answers; the window left open past the cutoff; 25 and 26 characters, an emoji, ❤️.
 
-**Look, Nadim first:** the class screen, the longer appointment. **Codex:** no, if nothing changes on the server.
+**Look, Nadim first:** the class screen, the longer appointment (drafted, not approved: `docs/mockups/eleve-classe-et-rendez-vous.html`). **Codex:** no, if nothing changes on the server.
 
 ## 2. Step 2: their booking and cancelling
 
@@ -108,7 +108,7 @@ No request id: sending the same cancellation again is safe, it answers with the 
 
 **Test:** each kind of cancellation one minute before, at and after the cutoff and the start; a reason chosen, then the network cut; she cancels first; she refuses at the same moment; the school closes the day; a double tap on « Oui, annuler »; booking again a minute after a session ends.
 
-**Look, Nadim first:** how a refused or cancelled appointment is told. **Codex:** no.
+**Look, Nadim first:** how a refused or cancelled appointment is told (same mockup). **Codex:** no.
 
 ## 3. Step 3: the timetable
 

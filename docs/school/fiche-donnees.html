@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- DRAFT, not sent. What to check before sending: docs/school/README.md. Print it from Chrome: one A4 page. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fiche données · Rendez-vous d’orientation</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{margin:0;background:#f8fafd;color:#101c28;font:400 9.3pt/1.34 'Geist Variable',Geist,Inter,system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;max-width:100%;min-height:296mm;margin:0 auto;background:#fff}
+.band{display:grid;grid-template-columns:repeat(4,1fr);height:1.6mm}
+main{padding:8mm 15mm 6mm}
+h1{margin:0;font-size:18pt;line-height:1.2;font-weight:600;letter-spacing:-.02em}
+h2{margin:3.2mm 0 1mm;font-size:10.5pt;font-weight:600;color:#1767b1}
+p{margin:0 0 1.2mm}.mut{color:#505c69}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:1.1mm 2mm;border-bottom:1px solid #dde4e9}
+th{font-weight:600;color:#505c69}tr>:first-child{padding-left:0;width:47%}tr>:last-child{padding-right:0}
+ul{margin:0;padding-left:4.5mm}li{margin-bottom:.5mm}
+.ask{margin-top:4mm;padding:3mm 4mm;border:1px solid #1767b1;border-radius:12px}.ask h2{margin-top:0}
+@media(max-width:640px){main{padding:24px 16px}.page{min-height:0}}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="band" aria-hidden="true"><i style="background:#0a84d0"></i><i style="background:#f26535"></i><i style="background:#198451"></i><i style="background:#fada3f"></i></div>
+<main>
+<h1>Les données des élèves</h1>
+<p class="mut">Rendez-vous d’orientation, l’application de réservation du CIO · janvier 2027</p>
+<p>L’application sert à réserver un entretien avec la conseillère d’orientation. Elle garde le minimum nécessaire, <strong>jamais de notes d’entretien</strong>, sans publicité ni suivi.</p>
+
+<h2>Ce qui est enregistré</h2>
+<table>
+<tr><th>Donnée</th><th>Pourquoi</th></tr>
+<tr><td>Nom et adresse e-mail CPF (compte Google de l’école)</td><td>Savoir qui réserve, envoyer les messages</td></tr>
+<tr><td>Classe et niveau, choisis par l’élève</td><td>Proposer les bons sujets, informer la conseillère</td></tr>
+<tr><td>Rendez-vous : date, heure, statut et sujet, choisi dans une liste (« Autre » : 25 caractères au plus)</td><td>Préparer l’entretien</td></tr>
+<tr><td>Motif d’une annulation tardive, choisi dans une liste (par exemple « Malade »)</td><td>Prévenir la conseillère</td></tr>
+<tr><td>Raison d’une demande de 50 minutes, choisie dans une liste (« Autre » : 30 caractères au plus)</td><td>Aider la conseillère à décider</td></tr>
+<tr><td>Rendez-vous donné en personne : nom saisi par la conseillère (facultatif, 40 caractères au plus), sujet facultatif</td><td>Éviter qu’un autre élève réserve la même heure</td></tr>
+<tr><td>Emploi du temps, si l’élève l’ajoute : cours ou pas cours, sans matière, professeur ni salle</td><td>Lui montrer les horaires compatibles</td></tr>
+<tr><td>Données techniques : connexions (date, adresse IP, navigateur) et numéros anonymes d’actions</td><td>Sécuriser les comptes, éviter les doublons</td></tr>
+</table>
+
+<h2>Qui voit quoi</h2>
+<ul>
+<li><strong>Un élève</strong> voit les créneaux disponibles et son propre rendez-vous, jamais ceux des autres.</li>
+<li><strong>La conseillère</strong> voit les rendez-vous : nom, classe, sujet, motif ou raison. Elle ne voit pas l’emploi du temps des élèves.</li>
+<li><strong>La maintenance</strong> donne un accès technique à la base de données. Les personnes autorisées sont à désigner par l’école.</li>
+</ul>
+
+<h2>Où, et avec quels services</h2>
+<ul>
+<li><strong>Supabase</strong> : base de données et connexion, à Francfort (Union européenne).</li>
+<li><strong>Google</strong> : connexion avec le compte CPF, et envoi des e-mails depuis une boîte de l’école.</li>
+<li><strong>Netlify</strong> : affichage du site. Aucun rendez-vous n’y est enregistré.</li>
+</ul>
+<p>Aucun échange de données avec Pronote ni Moodle : un simple lien y mène au site.</p>
+
+<h2>Combien de temps</h2>
+<p>Les données des élèves sont effacées automatiquement à la fin de l’année scolaire, 7 jours après le dernier jour de cours. Les sauvegardes de la base peuvent les garder quelques jours de plus. Les e-mails déjà envoyés restent dans les boîtes d’envoi et de réception ; l’application elle-même n’en garde pas de copie.</p>
+
+<h2>Prévu après l’essai</h2>
+<p>Inscrire les rendez-vous, avec le nom de l’élève, dans l’agenda Google professionnel de la conseillère, en événements privés.</p>
+
+<div class="ask">
+<h2>Ce que nous demandons à l’école</h2>
+<ol style="margin:0;padding-left:4.5mm">
+<li>Votre accord écrit sur cette fiche, avant qu’un élève se connecte. Un e-mail suffit.</li>
+<li>Souhaitez-vous informer les parents, et comment ?</li>
+<li>Qui peut accéder à la base de données pour la maintenance ?</li>
+<li>À qui un élève ou un parent s’adresse-t-il pour faire effacer ses données ?</li>
+</ol>
+<p class="mut" style="margin:1.5mm 0 0">Si cette liste de données change, nous vous enverrons une nouvelle fiche.</p>
+</div>
+</main>
+</div>
+</body>
+</html>
