@@ -26,7 +26,7 @@ The school has approved the project, and a pilot with the counselor is planned f
 
 ## Who builds it
 
-Two final-year students at the school: [Nadim Abdul Malak](https://github.com/cook-with-claude) and [Khaled](https://github.com/smoky0y). Both build, and each reviews the other's work.
+Two final-year students at the school: [Nadim Abdul Malak](https://github.com/nadim-abdulmalak) and [Khaled](https://github.com/smoky0y). Both build, and each reviews the other's work.
 
 ## Run it locally
 You need Node.js 24 (the version in `.nvmrc`; CI and the hosts use it too).
