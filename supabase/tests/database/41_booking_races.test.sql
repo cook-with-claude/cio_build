@@ -32,7 +32,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(400);
+select plan(404);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -840,6 +840,19 @@ select is(pg_temp.result('auth'), 'has_appointment', 'race 19: and is refused');
 select pg_temp.hang_up(array['h1', 'w1']);
 select pg_temp.open('c1', '00000000-0000-4000-9000-000000000030', '2027-01-11 10:00');
 select pg_temp.open('c2', '00000000-0000-4000-9000-000000000030', '2027-01-11 10:00');
+
+-- Race 19 again, with her cancellation: whichever moment the deletion falls on, it
+-- is refused, so the « annulé » isn't erased with the account.
+select pg_temp.exec('c1', 'begin');
+select pg_temp.send('c1', format($q$ select public.cancel_booking(%L, false)::text $q$,
+  (select id from public.bookings where student_id = '00000000-0000-4000-9000-000000000045')));
+select is(pg_temp.result('c1'), 'ok:cancelled', 'race 19: she cancels student 45 (not committed yet)');
+select pg_temp.send('w1', $q$ select private.delete_account('eleve.course45@example.test') $q$);
+select is(pg_temp.result('w1'), 'has_appointment', 'race 19: deleting the account still sees the appointment');
+select pg_temp.exec('c1', 'commit');
+select pg_temp.send('w1', $q$ select private.delete_account('eleve.course45@example.test') $q$);
+select is(pg_temp.result('w1'), 'email_waiting', 'race 19: then the e-mail that must leave');
+select is(pg_temp.mails(45), 'booking_cancelled', 'race 19: which still waits');
 
 create function pg_temp.pend(student int, slot int, long text) returns text language sql as $f$
   select pg_temp.exec('setup', format($q$

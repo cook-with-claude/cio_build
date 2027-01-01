@@ -157,16 +157,16 @@ Always `create or replace` with the same arguments: the generated calendar files
 |---|---|
 | request sent | still waiting, and the day not closed |
 | confirmed, « 50 minutes » | still confirmed, session not started |
-| refused, « annulé » | still so, session time not passed |
+| refused, « annulé » | still so, session time not passed, and the same student has no newer booking at the same date and time (Nadim, 2026-12-30) |
 | reminder | still confirmed, today, session not started |
 | late cancellation | session time not passed |
 | « Liste définitive », closure line | day not over (15:00) |
 | requests waiting | something still waits, same day |
 
 **To build with step 2's rows:**
-- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names: the right one beside each date (Nadim, 2026-12-30). « La liste que vous avez reçue » only if that list really left (how to tell: `docs/emails.md`, e-mail 12). A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`.
+- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names: the right one beside each date (Nadim, 2026-12-30). « La liste que vous avez reçue » only if that list really left (how to tell: `docs/emails.md`, e-mail 12). A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`. That count can be 0 (the account was deleted since, its bookings with it): send nothing for that day.
 - **A closure called off before its e-mails left:** the appointments stay cancelled, so never drop `closure_cancelled` or `closure_notice` for that reason. If the day is no longer off, the student gets text 7b (« Le CPF est fermé » would be false). Her line needs its own sentence: to add to `docs/emails.md`.
-- **To test:** a sender that crashed leaves its row `claimed`, so later news doesn't take it back. « Confirmé » and « passe à 50 minutes » could then leave in the wrong order.
+- **To test:** a sender that crashed leaves its row `claimed`, so later news doesn't take it back. « Confirmé » and « passe à 50 minutes » could then leave in the wrong order. Same for an « annulé » being sent when the student books that time again: if the sending fails, its next try must be dropped.
 - **The first day it is switched on,** rows can be weeks old (every action has filled the outbox since step 2): Q9.
 
 **A crash halfway:** taken but not sent → free again after 5 minutes. Sent but not ticked off → sent **twice**, a choice already made (choice 20).
@@ -237,7 +237,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 8. **An account created in July would be erased every time the job runs.** The job starts again if « anything it should have deleted is there again » (`architecture.md:618`), and an account counts as used only with a new class, booking or timetable (`:591`). A new student who signs in on 10 July can have none: a class can't be chosen before 14 days from the start (`sign_in:634`). Recommended: an account created after the last day counts as used, and « there again » looks at dated data only.
 9. **The 13-month limit against accounts in use.** « Nothing is kept more than 13 months » (`architecture.md:629`), yet an account kept by a late run can pass 13 months while in use. If it holds an appointment, the database refuses, and the whole run fails. Recommended: the limit is for bookings, times, clicks and timetables, and for accounts unused since.
 10. **Daily caps with nothing to count.** The design wants caps per person and an alert on unusual volume (`architecture.md:607`), but deletes a row once sent (`:827`). Recommended: keep sent rows 48 hours (kind and id only).
-11. **Which address?** The app writes to the address of the first sign-in, which IT may have given to someone else since (`architecture.md:657`). The database already knows the address Google gave at the last sign-in (`sign_in:154`). Q5.
+11. **Which address?** The app writes to the address of the first sign-in, which IT may have given to someone else since (`architecture.md:657`). The database already knows the address Google gave at the last sign-in (`sign_in:154`). Q5. Also settle: a former student's account deleted because their address went to someone else. The deletion waits for their « annulé » (`email_waiting`), which the new person would read.
 12. **The demo's texts still speak of automatic refusals,** replaced on 2026-12-18: `autoDeclinedMessage` and « Demandes refusées automatiquement » in `src/lib/messages.js`, and `cutoffSummary` in `src/state/selectors.js:105`. The list must not be sent with them.
 
 **Times computed in two places**

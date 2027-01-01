@@ -161,6 +161,8 @@ set search_path = ''
 as $$
 begin
   perform 1 from public.profiles p where p.id = old.id for update;
+  -- In this order: a cancellation that commits between the two looks is already
+  -- refused by the first (it still saw the appointment).
   if private.has_appointment(old.id) then
     raise exception 'has_appointment';
   end if;

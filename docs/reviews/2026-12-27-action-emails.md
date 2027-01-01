@@ -225,3 +225,13 @@ Each finding was first played as a test on the uncorrected code. The corrections
 - **Q3: as recommended.** « La liste que vous avez reçue » only if that list really left. To build with the sender.
 
 **Results:** database tests 2192/2192. 18 protections removed or broken in turn: a test turned red each time.
+
+## Claude's reviewer agents on these corrections (2027-01-01)
+`code-reviewer` and `security-privacy-auditor`, before the last Codex review. Nothing wrong in the corrected functions.
+- **`npm test` was red** after main came in: its new test lists every error code, and `email_waiting` wasn't in it. Added with the codes the app never receives.
+- **For the sender (step 3), written in `docs/jobs-and-emails.md`:** an « annulé » whose sending fails must be dropped if the student has booked that time again; her closure line may count 0 appointments; a former student's address given to someone else.
+- **A deletion that can't wait:** the way to do it is in `docs/runbook.md`.
+- **Test added:** race 19, an account deleted while she cancels its appointment.
+- **Left:** a refused deletion may leave the address in the database's own logs. Already true of `has_appointment`; the runbook keeps real students out until the logs are settled.
+
+**Results:** database tests 2204 run, 0 fail (`00_setup` counted twice: the files ran in two halves). App tests 823 pass, 0 fail, 4 skipped. Lint 0 errors, build OK.
