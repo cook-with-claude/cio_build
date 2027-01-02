@@ -1,6 +1,6 @@
 # The morning brief, and who says yes
 
-_Decided by Nadim on 2026-12-26 (`docs/decisions.md`). For the two night shifts (`docs/cloud-project.md`, `docs/khaled-night-shift.md`) and every Claude that Nadim or Khaled answers. The agents read this page on `main`: a change here needs no new text to paste._
+_Decided by Nadim on 2026-12-26, loosened on 2027-01-02 (`docs/decisions.md`). For the two night shifts (`docs/cloud-project.md`, `docs/khaled-night-shift.md`) and every Claude that Nadim or Khaled answers. The agents read this page on `main`: a change here needs no new text to paste._
 
 ## The morning
 - **00:00** Nadim's night shift. **05:00** Khaled's. Khaled's starts nothing new after 09:00, so that it is normally finished for the brief.
@@ -11,25 +11,29 @@ _Decided by Nadim on 2026-12-26 (`docs/decisions.md`). For the two night shifts 
 
 | One yes is enough, from either | Both give a verdict |
 |---|---|
-| Documentation, tests, small fixes, internal code and tools | Anything visible on screen |
-| Small questions that change nothing for a student or the counselor | Database, sign-in, students' data |
-| | E-mails and timed jobs, booking and time rules |
-| | `docs/rules.md`, GitHub workflows, a new library, anything that costs money |
-| | Any other open question, and any big change |
+| Building what is already in the agreed plan (`docs/v1-scope.md`, `docs/architecture.md`, `docs/roadmap.md`, an approved mockup), the database and sign-in included | A big new decision, or a change to the agreed plan (a new library and the GitHub workflows included) |
+| Small questions and small additions that are easy to undo | Anything that costs money, or changes a rule of `docs/rules.md` |
+| Documentation, tests, small fixes, internal code and tools | Anything hard to undo, or that touches real students' data |
 
-It doesn't matter whose agents did the work. In doubt, it needs both.
+- **Why:** a second yes on something both already agreed adds a wait, not a check. The checks are the tests, the reviewer agents, the Codex checkpoints, and trying the screens by hand. None of them is skipped.
+- It doesn't matter whose agents did the work: either of them can say yes. In doubt, it needs both.
+- **The look of the app stays Nadim's call** (`docs/rules.md`, rule 8).
+- **A build can hide a decision.** The agents list every question they met in `READY FOR VERDICTS`, small ones too. They never decide alone that there is none, nor that a big one is small.
+- **The other one is told after each merge:** one comment on the pull request, what changed and what it means for his work. If it bothers him, he says so there, and they talk.
+- Sending migrations to a shared database, publishing and tagging are not part of a yes to merge: they still need Nadim's order.
 
-**After 24 hours, one yes is enough** if the other hasn't answered. The 24 hours start at the first 09:35 brief that lists the item. **Never for:** the database, sign-in, students' data, and anything that changes a rule of `docs/rules.md` (the look of `demo-final` included, rule 8). Those always wait for both.
+**For what needs both: after 24 hours, one yes is enough** if the other hasn't answered. The 24 hours start at the first 09:35 brief that lists the item. **Never for:** money, a change to `docs/rules.md`, anything hard to undo, or real students' data. Those always wait for both.
 
 ## What the verdicts do
 
 | Verdicts | Claude |
 |---|---|
+| One yes, where one is enough | Merges, or applies the answer, then tells the other |
 | Yes and yes | Merges, or applies the recommended answer |
 | The same change asked by both | Has the change made, then asks both for a yes on the new version |
 | No and no | Doesn't merge. The reasons stay on the pull request |
 | They differ, or one suggests something else | Writes « À discuter » on the pull request and stops. They talk, then each gives a new verdict |
-| Only one answered | Waits, reminds the other in the next brief, then applies the 24 hours above |
+| Only one answered, and both are needed | Waits, reminds the other in the next brief, then applies the 24 hours above |
 
 **Before any merge,** always: CI green on the latest commit, up to date with `main`, no Codex checkpoint pending, no clash with another open pull request. If one fails, don't merge; say which one. Never merge two at the same moment: update the next one with `main` first.
 

@@ -6,7 +6,7 @@ _Written for Khaled on 2026-12-26, at Nadim's request. Once it all works, his pa
 
 ## Why it's worth it
 - **While you sleep, Claude builds one step of your section** (the counselor screens), tests it, has it reviewed and opens a pull request.
-- **At 09:35 you and Nadim get the same brief on your phones,** on the whole project: his agents' work and yours. You answer there. Small things need one yes, from either of you; big ones need both (`docs/morning-brief.md`).
+- **At 09:35 you and Nadim get the same brief on your phones,** on the whole project: his agents' work and yours. You answer there. What is already in the plan needs one yes, from either of you; big new decisions need both (`docs/morning-brief.md`).
 - **Less copy-paste:** Codex reviews on GitHub, and Claude reads the answer by itself.
 - **What stays yours:** decisions, and trying the app by hand from time to time, on a real phone and a laptop. The cloud agents run the automated tests and click through the app in a browser; only a person can say if it feels right for the counselor.
 

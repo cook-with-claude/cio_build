@@ -2,6 +2,11 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2027-01-02: one yes is enough for what is already agreed
+- **Building what is already in the agreed plan needs one yes to merge, from Nadim or Khaled,** the database and sign-in included, once the tests, the reviewer agents and the Codex checkpoint are done (Nadim). A second yes on something both already agreed adds a wait, not a check. Replaces « big things need a verdict from both » (2026-12-26).
+- **Both still decide** on a big new decision or a change to the plan, on money, on the hard rules, and on anything hard to undo or that touches real students' data. The list: `docs/morning-brief.md`.
+- **The other one is told after each merge.** The first ones: PR #79, #91 and #99.
+
 ## 2027-01-02: the sign-in screens are less round
 - **Version B: corners of about 12 px for the panel and 8 px for its buttons, Google's included** (Nadim, rule 8). Replaces the rounder corners of `docs/mockups/connexion.html`. The rest of the app keeps the corners of `demo-final`.
 
