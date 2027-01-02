@@ -21,7 +21,7 @@ Real students are minors, and Nadim can't read code. This gate only counts what 
    - the counselor account works;
    - a way to roll back to the previous version;
    - someone gets told when something breaks (errors, failed e-mails, jobs that didn't run).
-5. **Codex:** every checkpoint in `docs/codex-review.md` reached so far has a review in `docs/reviews/` with its findings handled. Then this gate itself is a checkpoint (pilot or launch): after a GO, tell Nadim to run the Codex review before shipping.
+5. **Codex:** every checkpoint in `docs/codex-review.md` reached so far has a review in `docs/reviews/` with its findings handled. Then this gate itself is a checkpoint (pilot or launch): after a GO, run the Codex review (Extra High) before shipping.
 6. **School side:** anything promised in `docs/v1-scope.md` or in the documents sent to the administration (see `CLAUDE.local.md`) that isn't done yet.
 
 ## Report
