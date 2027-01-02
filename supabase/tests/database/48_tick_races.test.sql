@@ -17,7 +17,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(42);
+select plan(49);
 
 select pg_get_functiondef('private.now_moment()'::regprocedure) as real_now_moment \gset
 
@@ -136,11 +136,13 @@ $f$;
 
 -- What there is to see: Wednesday's appointments, when it closed and when its
 -- list is due, and how many e-mails wait: confirmations, and lists for that day.
+-- Then the other kinds, if any.
 create function pg_temp.seen() returns text language sql as $f$
   select coalesce((select string_agg(concat_ws(' ', b.status, 'by=' || b.cancelled_by), ' + ' order by b.start_time) from public.bookings b where b.date = '2027-06-16'), 'no booking')
          || ' / ' || coalesce((select to_char(c.closed_at at time zone 'Asia/Beirut', 'HH24:MI') || ' ' || to_char(c.list_due_at at time zone 'Asia/Beirut', 'HH24:MI')
                                  from private.days_closed c where c.day = '2027-06-16'), 'open')
-         || ' / ' || (select count(*) filter (where o.kind = 'booking_confirmed') || ' confirmed, ' || count(*) filter (where o.day = '2027-06-16') || ' list'
+         || ' / ' || (select count(*) filter (where o.kind = 'booking_confirmed') || ' confirmed, ' || count(*) filter (where o.kind = 'final_list' and o.day = '2027-06-16') || ' list'
+                               || coalesce(' + ' || string_agg(o.kind, ' ' order by o.kind) filter (where o.kind not in ('booking_confirmed', 'final_list')), '')
                         from private.outbox o)
 $f$;
 
@@ -187,6 +189,7 @@ select pg_temp.open('late2', '13:41');
 select pg_temp.open('her', '13:36', 0);
 select pg_temp.open('her_before', '13:30', 0);
 select pg_temp.open('s1', '13:36', 1);
+select pg_temp.open('s1_tab', '13:36', 1);
 select pg_temp.open('s2', '13:36', 2);
 select pg_temp.open('s2_before', '13:30', 2);
 
@@ -260,7 +263,7 @@ select is(pg_temp.seen(), 'pending / open / 0 confirmed, 0 list', 'race 2: then 
 select pg_temp.scene();
 select is(pg_temp.meet_up('her_before', pg_temp.her($$answer_request('b4800000-0000-4000-8000-000000000001', 'refuse')$$), 'job', pg_temp.tick()),
   'ok:refused, waits, ok', 'race 3: she refuses just in time: the job waits');
-select is(pg_temp.seen(), 'refused / 13:35 13:40 / 0 confirmed, 0 list', 'race 3: refused, and no confirmation');
+select is(pg_temp.seen(), 'refused / 13:35 13:40 / 0 confirmed, 0 list + request_refused', 'race 3: refused, and no confirmation');
 select pg_temp.scene();
 select is(pg_temp.meet_up('job', pg_temp.tick(), 'her', pg_temp.her($$answer_request('b4800000-0000-4000-8000-000000000001', 'refuse')$$)),
   'ok, waits, request_expired', 'race 3: the job first: she is told it is too late');
@@ -270,21 +273,21 @@ select is(pg_temp.seen(), 'confirmed / 13:35 13:40 / 1 confirmed, 0 list', 'race
 
 select pg_temp.scene();
 select is(pg_temp.meet_up('job', pg_temp.tick(), 'her', pg_temp.her($$cancel_day('2027-06-16', #)$$)), 'ok, waits, ok', 'race 4: the job first: the cancellation waits');
-select is(pg_temp.seen(), 'cancelled by=counselor / 13:35 13:40 / 0 confirmed, 0 list', 'race 4: the confirmation is taken back');
+select is(pg_temp.seen(), 'cancelled by=counselor / 13:35 13:40 / 0 confirmed, 0 list + day_cancelled', 'race 4: the confirmation is taken back');
 select pg_temp.scene();
 select is(pg_temp.meet_up('her', pg_temp.her($$cancel_day('2027-06-16', #)$$), 'late', pg_temp.tick()), 'ok, waits, ok', 'race 4: she cancels first: the job waits');
-select is(pg_temp.seen(), 'cancelled by=counselor / 13:35 13:40 / 0 confirmed, 1 list', 'race 4: no confirmation, and her list goes');
+select is(pg_temp.seen(), 'cancelled by=counselor / 13:35 13:40 / 0 confirmed, 1 list + day_cancelled', 'race 4: no confirmation, and her list goes');
 
 -- --- 5. The school closes ------------------------------------------------------------------------------------
 
 select pg_temp.scene();
 select is(pg_temp.meet_up('job', pg_temp.tick(), 'job2', pg_temp.closure()), 'ok, waits, ok', 'race 5: the job first: the closure waits');
-select is(pg_temp.seen(), 'cancelled by=school / 13:35 13:40 / 0 confirmed, 0 list', 'race 5: the confirmation is taken back');
+select is(pg_temp.seen(), 'cancelled by=school / 13:35 13:40 / 0 confirmed, 0 list + closure_cancelled closure_notice', 'race 5: the confirmation is taken back');
 select pg_temp.scene();
 select is(pg_temp.meet_up('job2', pg_temp.closure(), 'late', pg_temp.tick()), 'ok, waits, ok', 'race 5: the closure first: the job waits');
-select is(pg_temp.seen(), 'cancelled by=school / 13:35 13:40 / 0 confirmed, 1 list', 'race 5: no confirmation, and her list goes');
+select is(pg_temp.seen(), 'cancelled by=school / 13:35 13:40 / 0 confirmed, 1 list + closure_cancelled closure_notice', 'race 5: no confirmation, and her list goes');
 
--- --- 6. A student books, or cancels ---------------------------------------------------------------------------
+-- --- 6. A student books, or one appointment is cancelled ---------------------------------------------------------------------------
 
 create function pg_temp.book() returns text language sql as $f$
   select 'select public.book_slot(''a4800000-0000-4000-8000-000000000002'', ''sat'', null, null, null, gen_random_uuid())::text'::text
@@ -299,9 +302,22 @@ select pg_temp.scene();
 select is(pg_temp.meet_up('job', pg_temp.tick(), 's2', pg_temp.book()), 'ok, waits, day_closed', 'race 6: the job first: the request waits, then is refused');
 select pg_temp.scene();
 select is(pg_temp.meet_up('s1', pg_temp.cancel(), 'job', pg_temp.tick()), 'ok:cancelled, waits, ok', 'race 6: a late cancellation first: the job waits');
-select is(pg_temp.seen(), 'cancelled by=student / 13:35 13:40 / 0 confirmed, 0 list', 'race 6: and confirms nothing');
+select is(pg_temp.seen(), 'cancelled by=student / 13:35 13:40 / 0 confirmed, 0 list + late_cancellation', 'race 6: and confirms nothing');
 select pg_temp.scene();
 select is(pg_temp.meet_up('job', pg_temp.tick(), 's1', pg_temp.cancel()), 'ok, waits, ok:cancelled', 'race 6: the job first: the cancellation waits, then goes through');
+select is(pg_temp.seen(), 'cancelled by=student / 13:35 13:40 / 0 confirmed, 0 list + late_cancellation', 'race 6: the confirmation is taken back, and she is told');
+select pg_temp.scene();
+select is(pg_temp.meet_up('s1', pg_temp.cancel(), 's1_tab', pg_temp.cancel()), 'ok:cancelled, waits, ok:cancelled', 'race 6: the same late cancellation from two tabs: the second waits');
+select is(pg_temp.seen(), 'cancelled by=student / open / 0 confirmed, 0 list + late_cancellation', 'race 6: she is told once');
+create function pg_temp.she_cancels() returns text language sql as $f$
+  select 'select public.cancel_booking(''b4800000-0000-4000-8000-000000000001'', true)::text'::text
+$f$;
+select pg_temp.scene();
+select is(pg_temp.meet_up('job', pg_temp.tick(), 'her', pg_temp.she_cancels()), 'ok, waits, ok:cancelled', 'race 6: the job first: her own cancellation waits');
+select is(pg_temp.seen(), 'cancelled by=counselor / 13:35 13:40 / 0 confirmed, 0 list + booking_cancelled', 'race 6: the student reads « annulé », not « confirmé »');
+select pg_temp.scene();
+select is(pg_temp.meet_up('her', pg_temp.she_cancels(), 'job', pg_temp.tick()), 'ok:cancelled, waits, ok', 'race 6: she cancels first: the job waits');
+select is(pg_temp.seen(), 'cancelled by=counselor / 13:35 13:40 / 0 confirmed, 0 list + booking_cancelled', 'race 6: the same result');
 
 -- --- 7. She copies a week, which locks 14 days -------------------------------------------------------------------
 

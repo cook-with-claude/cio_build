@@ -156,7 +156,7 @@ const NEVER_SENT_TO_THE_APP = [
   // accounts and the counselor list
   'account_conflict', 'account_locked', 'account_not_found', 'counselor_account',
   'counselor_domain', 'counselor_email_locked', 'counselor_email_mismatch',
-  'counselor_has_class', 'counselor_user_id_locked', 'google_only', 'has_appointment',
+  'counselor_has_class', 'counselor_user_id_locked', 'email_waiting', 'google_only', 'has_appointment',
   'no_new_address', 'profile_email_mismatch',
   // guards the functions make unreachable
   'bell_grid_has_slots', 'booking_holds_invalid', 'day_off_has_bookings',
