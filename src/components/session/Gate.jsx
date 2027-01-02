@@ -5,14 +5,15 @@ import Logo from '@/components/Logo'
 
 // The large panel over the photo of the school, for every screen without the
 // app's header (look approved by Nadim, 2026-12-26: docs/mockups/connexion.html).
-// The panel is readable without the photo.
+// The panel is readable without the photo. Its corners are less round than the
+// app's (Nadim, 2027-01-02): --radius sets them for all that is in it.
 export default function Gate({ children }) {
   return (
     <div
       className="flex min-h-svh flex-col items-center justify-center bg-secondary bg-cover bg-center px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-8 dark:bg-[#667] dark:bg-blend-multiply"
       style={{ backgroundImage: `url(${campus})` }}
     >
-      <main className="relative flex w-full max-w-[35rem] flex-col gap-5 overflow-hidden rounded-3xl bg-card px-6 pt-11 pb-7 text-center text-card-foreground shadow-[0_16px_50px_rgb(0_0_0/0.28)] md:gap-6.5 md:px-16 md:pt-15 md:pb-10">
+      <main className="relative flex [--radius:0.34rem] w-full max-w-[35rem] flex-col gap-5 overflow-hidden rounded-3xl bg-card px-6 pt-11 pb-7 text-center text-card-foreground shadow-[0_16px_50px_rgb(0_0_0/0.28)] md:gap-6.5 md:px-16 md:pt-15 md:pb-10">
         <ColourBand className="absolute inset-x-0 top-0 h-1.5" />
         <Logo className="mx-auto size-23 md:size-31" />
         {children}
