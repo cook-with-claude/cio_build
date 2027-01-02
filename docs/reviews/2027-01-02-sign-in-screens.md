@@ -740,12 +740,12 @@ I did not change files, install dependencies, create branches, contact GitHub, a
 - **B2 and B3, the Back arrow and « Réessayer »: real, corrected.** They needed no unlucky moment, and B2 came from the correction of the same morning. The tab now remembers that its own sign-in failed or was cut short, a reload included, until one succeeds.
 - **B4, the refusal of the last student's renewal: real, corrected.** The app ends a session only if the refused key is its own, and otherwise asks again once.
 - **B5, a browser that refuses to erase: corrected.** The number of the ended visit is kept apart, and a session with that number is never opened, in any tab. No warning on screen: it would need a browser that refuses both to erase and to write.
-- **B1, two tabs writing at the same instant: its consequence is corrected, not the instant itself.** What a late tab writes back after a sign-out is never opened (same number), and the sign-out has already ended it on the server. What is left: a sign-in of that very instant can be lost, and is made again. A lock between tabs wouldn't be a full guarantee either, and signing out would have to wait for it.
+- **B1, two tabs writing at the same instant: its consequence is corrected, not the instant itself.** What a late tab writes back after a sign-out is never opened (same number), and the sign-out has ended it on the server, unless there was no network. The same when the next student's sign-in replaces it. What is left: a sign-in of that very instant can be lost, and is made again. A lock between tabs wouldn't be a full guarantee either, and signing out would have to wait for it.
 
 **Should fix**
 - **S1, S2, S6: corrected.** **S3: corrected** at the next sign-in from that tab: removing the codes after 15 seconds would break a slow departure. **S4, S5: documents corrected.**
 - **S7: nothing to migrate,** nobody has ever signed in with the older format; it is no longer read.
-- **S8: left.** That tab only renews the session where it is, as the other student's own tab does; it shows and sends nothing of it.
+- **S8: left.** That tab only renews the session where it is, as the other student's own tab does; it shows nothing of it.
 - **S9: left.** `public/` holds one icon, and any file added there is seen in a pull request.
 - **S10: tests added** for each corrected point. Left: the channel between tabs, tried in a real browser when this step was built.
 
@@ -753,3 +753,11 @@ I did not change files, install dependencies, create branches, contact GitHub, a
 1. The last one back wins, even if it then fails: the other one signs in again. Left.
 2. A reload after a failure no longer enters another account.
 3. Only a developer's `localhost` can see two projects. Left.
+
+## Claude's reviewer agents on these last corrections (2027-01-02)
+`code-reviewer` and `security-privacy-auditor`, both High, since there is no third Codex review. Nothing blocking. Corrected, each with a test:
+- **Back, then Forward to Google, still opened another student's account.** The tab now remembers from the moment it leaves, in one place, instead of from a failure, in two.
+- **A late renewal could come back over the next student's sign-in** at the same instant: a replaced visit counts as ended too.
+- **What is written back of an ended visit** is taken away by the next page; a browser that refuses to erase has the keys overwritten instead, and can sign in again.
+
+**For Nadim:** a tab that stays out shows the sign-in screen, even if someone is still signed in on that device. A line could say so, with « Se déconnecter ». [PROPOSAL], not built: it changes a screen.

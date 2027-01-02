@@ -45,7 +45,6 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   let visits = 0
   let leaving = 0 // number of the last departure for Google
   let shown = null // the stored visit on screen (storage.read().visit)
-  let staysOut = false // this page no longer opens what is stored: see start() and end()
   const listeners = new Set()
 
   function set(next) {
@@ -58,7 +57,9 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   function check(reason) {
     if (!ready) return
     const kept = storage.read()
-    if (kept && !staysOut) {
+    // isOut(): this tab left for Google and its own sign-in hasn't succeeded. It never
+    // opens the account of whoever signs in from another tab, before or after.
+    if (kept && !storage.isOut()) {
       if (state.status === 'signedIn' && shown === kept.visit) return
       shown = kept.visit
       set({ status: 'signedIn', account: kept.account, visit: (visits += 1) })
@@ -75,9 +76,9 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
     // Another tab has just signed someone in, and this one hadn't heard yet.
     if (kept && kept.visit !== shown) return check()
     // Never « vous avez quitté » when the browser refused to erase; nor open it again.
-    staysOut = !storage.erase()
-    if (staysOut) storage.stayOut()
-    signedOut(staysOut ? null : reason)
+    const isErased = storage.erase()
+    if (!isErased) storage.stayOut()
+    signedOut(isErased ? reason : null)
     if (kept) await client.auth.admin.signOut(kept.token, 'local').catch(() => {})
   }
 
@@ -136,18 +137,16 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       if (client) return
       const back = readReturn(env.href())
       // Only a sign-in started here is worth waiting for, and may name a reason:
-      // anyone can write a link. The others (storage blocked, or emptied by another
-      // tab) still get an answer.
+      // anyone can write a link. The others (storage blocked, or a departure given up)
+      // still get an answer.
       const isOurs = back && storage.hasLeft()
       // Only a code can become a session: a refusal must not cancel the sign-in of
       // another tab, still on its way.
       if (isOurs && back.hasCode) storage.arrive()
-      if (isOurs) storage.stayOut() // until it succeeds, a reload meanwhile included
-      else {
+      if (!isOurs) {
         storage.forgetLeaving() // a departure given up
         if (back) env.cleanAddress()
       }
-      staysOut = isOurs || storage.isOut()
       client = makeClient(storage)
       // The client has read the code by now. It works once: a reload while the server is
       // slow must not send it again.
@@ -157,8 +156,6 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
         // Back from Google's page with the browser's arrow: the button works again.
         if (event?.type === 'pageshow' && event.persisted) {
           storage.forgetLeaving()
-          // Like a page just opened: they may have signed in from this tab since.
-          staysOut = storage.isOut()
           if (state.busy) signedOut(state.reason)
         }
         check()
@@ -171,16 +168,14 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       await client.auth.initialize()
       storage.forgetLeaving()
       ready = true
-      // If it failed: say so, and never open the account of whoever signs in from
-      // another tab, before or after.
-      staysOut = !storage.arrived()
-      check(staysOut ? back.reason : null)
+      check(storage.arrived() ? null : back.reason)
     },
 
     async signIn() {
       if (state.status !== 'signedOut' || state.busy) return
       if (!env.isOnline()) return signedOut('offline')
       storage.forgetLeaving() // the codes of a departure that never left
+      storage.stayOut()
       const mine = (leaving += 1)
       signedOut(null, true)
       const giveUp = (reason) => mine === leaving && state.busy && signedOut(reason)

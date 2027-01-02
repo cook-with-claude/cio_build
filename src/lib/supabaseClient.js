@@ -14,8 +14,8 @@ const ARRIVING = `${SESSION_KEY}-arriving`
 // visit is never opened.
 const ENDED = `${SESSION_KEY}-ended`
 
-// In the tab's own storage: its own sign-in has failed, or was cut short by a reload.
-// Until one succeeds, this tab never opens the account of another one.
+// In the tab's own storage: it has left for Google. Until a sign-in of its own succeeds,
+// this tab never opens the account of another one, whatever brings it back here.
 const OUT = `${SESSION_KEY}-out`
 
 // The library's own names all start with SESSION_KEY: the session, and the
@@ -53,6 +53,7 @@ export function sessionStorageOn(base, tab) {
   let refused = null // the last renewal key the server refused
   let arrival = null // this page's own mark under ARRIVING
   let isArrived = false
+  let isOutHere = false // when the tab's storage refuses to keep OUT
   const keysIn = (storage) => Array.from({ length: storage.length }, (_, i) => storage.key(i))
   const removeAll = (storage, isOne) => keysIn(storage).filter(isOne).forEach((key) => storage.removeItem(key))
   const stored = () => {
@@ -64,6 +65,13 @@ export function sessionStorageOn(base, tab) {
     }
   }
 
+  // What is there but can't be opened: a visit that has ended.
+  try {
+    if (!stored()) base.removeItem(SESSION_KEY)
+  } catch {
+    // Blocked: it isn't opened either way.
+  }
+
   function keepSession(session) {
     const before = stored()
     if (renewal && session.refresh_token === renewal.to) {
@@ -71,8 +79,13 @@ export function sessionStorageOn(base, tab) {
       base.setItem(SESSION_KEY, JSON.stringify({ ...session, visit: before.visit }))
     } else if (arrival && base.getItem(ARRIVING) === arrival) {
       base.setItem(SESSION_KEY, JSON.stringify({ ...session, visit: arrival }))
-      base.removeItem(ARRIVING)
       isArrived = true
+      try {
+        if (before) base.setItem(ENDED, before.visit) // it has taken their place
+        base.removeItem(ARRIVING)
+      } catch {
+        // Full or blocked: signed in all the same.
+      }
     }
   }
 
@@ -127,12 +140,12 @@ export function sessionStorageOn(base, tab) {
       try {
         tab.setItem(OUT, '1')
       } catch {
-        // Blocked: only this page remembers it.
+        isOutHere = true
       }
     },
     isOut() {
       try {
-        return tab.getItem(OUT) !== null
+        return isOutHere || tab.getItem(OUT) !== null
       } catch {
         return false
       }
@@ -149,7 +162,10 @@ export function sessionStorageOn(base, tab) {
     },
     arrived() {
       try {
-        if (isArrived) tab.removeItem(OUT)
+        if (isArrived) {
+          isOutHere = false
+          tab.removeItem(OUT)
+        }
         if (base.getItem(ARRIVING) === arrival) base.removeItem(ARRIVING)
       } catch {
         // Blocked since: the next sign-in or sign-out replaces the mark.
@@ -171,6 +187,11 @@ export function sessionStorageOn(base, tab) {
         removeAll(tab, isOurs)
         return true
       } catch {
+        try {
+          base.setItem(SESSION_KEY, 'null') // the keys, at least
+        } catch {
+          // ENDED and OUT are what is left.
+        }
         return false
       }
     },

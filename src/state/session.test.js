@@ -106,6 +106,8 @@ function signInto(base, account, { left = 3600, token = keyOf(account, 0), visit
 // What is kept of a sign-in. The number of the last visit that ended isn't one: it stays.
 const keysOf = (base) => Array.from({ length: base.length }, (_, i) => base.key(i)).filter((key) => key !== `${SESSION_KEY}-ended`)
 
+const codesOf = (own) => keysOf(own).filter((key) => key.endsWith('-code-verifier'))
+
 // The requests of the visit on screen.
 const apiOf = ({ session, now }) => session.apiFor({ account: now().account, visit: now().visit })
 
@@ -134,7 +136,7 @@ test('signing in goes to Google, always asks which account, and one tap is enoug
   assert.equal(tab.now().busy, true)
   tab.wake('pageshow', true) // back with the browser's arrow
   assert.equal(tab.now().busy, false)
-  assert.deepEqual([...keysOf(tab.base), ...keysOf(tab.own)], []) // a written link can't pass for the return
+  assert.deepEqual([...keysOf(tab.base), ...codesOf(tab.own)], []) // a written link can't pass for the return
 })
 
 test('Google never opens: the button works again after a while', async () => {
@@ -502,7 +504,7 @@ test('a departure given up leaves no mark: a written link can’t pass for the r
   const first = await openTab()
   await first.session.signIn()
   assert.equal((await openTab({ base: first.base, own: first.own })).now().status, 'signedOut') // back, as a new page
-  assert.deepEqual(keysOf(first.own), [])
+  assert.deepEqual(codesOf(first.own), [])
   const link = await openTab({ base: first.base, own: first.own, href: `${APP}/?error=x&error_description=testers_only` })
   assert.equal(link.now().reason, 'failed')
 })
@@ -592,6 +594,49 @@ test('a failed sign-in, tried again then given up with the Back arrow: still not
   assert.deepEqual(keysOf(failed.own), [])
 })
 
+test('Back, then Forward to Google after all: never the account of another tab', async () => {
+  const tab = await openTab()
+  await tab.session.signIn()
+  tab.wake('pageshow', true) // Back: the codes are forgotten
+  signInto(tab.base, 'A') // from another tab
+  tab.wake()
+  const back = await openTab({ base: tab.base, own: tab.own, href: `${APP}/?code=abc` })
+  assert.deepEqual(back.now(), { status: 'signedOut', reason: 'failed', busy: false })
+  // A page kept by the browser hears of the tab's news before « pageshow ».
+  tab.wake('visibilitychange')
+  assert.equal(tab.now().status, 'signedOut')
+  assert.deepEqual(back.server.calls, [])
+})
+
+test('a departure that never left: its codes don’t pile up', async () => {
+  const tab = await openTab()
+  for (let i = 0; i < 4; i += 1) {
+    await tab.session.signIn()
+    tab.timers[i]()
+  }
+  const left = codesOf(tab.own)
+  const once = await openTab()
+  await once.session.signIn()
+  assert.equal(left.length, codesOf(once.own).length)
+})
+
+test('an answer that is never ours is asked for twice, not for ever', async () => {
+  let asked = 0
+  const auth = {
+    onAuthStateChange() {},
+    getSession: async () => ((asked += 1), { data: { session: null }, error: Object.assign(new Error('refused'), { name: 'AuthApiError', status: 400 }) }),
+  }
+  const session = createSession({
+    storage: sessionStorageOn(browserOf('A'), memoryStorage()),
+    makeClient: () => ({ auth, rpc() {} }),
+    env: { href: () => `${APP}/`, onWake() {} },
+  })
+  await session.start()
+  await assert.rejects(session.apiFor({ account: 'A', visit: 1 }).myRole(), { kind: 'noAnswer' })
+  assert.equal(asked, 2)
+  assert.equal(session.getSnapshot().status, 'signedIn')
+})
+
 test('« Réessayer » while their own sign-in is slow never opens the account of another tab', async () => {
   const { tab, answer } = await slowArrival(memoryStorage())
   signInto(tab.base, 'B') // from another tab
@@ -641,6 +686,7 @@ test('a session written back at the very moment it ends is never opened again', 
   const next = await openTab({ base: tab.base })
   assert.equal(next.now().status, 'signedOut')
   assert.deepEqual(next.server.calls, [])
+  assert.deepEqual(keysOf(tab.base), []) // and the next page takes it away
 })
 
 test('the Back arrow forgets the departure, even once the button works again', async () => {
@@ -648,7 +694,7 @@ test('the Back arrow forgets the departure, even once the button works again', a
   await tab.session.signIn()
   tab.timers[0]()
   tab.wake('pageshow', true)
-  assert.deepEqual(keysOf(tab.own), [])
+  assert.deepEqual(codesOf(tab.own), [])
 })
 
 test('a refusal in one tab doesn’t cancel the sign-in of another, still on its way', async () => {
