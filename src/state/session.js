@@ -76,6 +76,7 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
     if (kept && kept.visit !== shown) return check()
     // Never « vous avez quitté » when the browser refused to erase; nor open it again.
     staysOut = !storage.erase()
+    if (staysOut) storage.stayOut()
     signedOut(staysOut ? null : reason)
     if (kept) await client.auth.admin.signOut(kept.token, 'local').catch(() => {})
   }
@@ -83,8 +84,14 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   // The token of this visit's account for one request. null: this visit is over,
   // or someone else is signed in. Throws when only the network is missing.
   // `stale`: the server has just refused this one, so it is renewed.
-  async function accessToken({ account, visit }, { stale } = {}) {
-    const isOver = () => state.status !== 'signedIn' || state.visit !== visit
+  async function accessToken({ account, visit }, { stale, isRetry } = {}) {
+    const isOver = () => {
+      // The same account signed in again in another tab is a new visit too, even if
+      // this tab hasn't heard of it.
+      const kept = storage.read()
+      if (kept && kept.visit !== shown) check()
+      return state.status !== 'signedIn' || state.visit !== visit
+    }
     if (isOver()) return null
     const before = storage.read()?.token
     let { data, error } = await client.auth.getSession()
@@ -107,6 +114,11 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
     }
     if (kept.token !== before) return kept.token // another tab renewed it first
     if (isTransient(error)) throw error
+    if (error && !storage.isRefused()) {
+      // The answer to someone else's renewal: ask for our own.
+      if (isRetry) throw error
+      return accessToken({ account, visit }, { stale, isRetry: true })
+    }
     // Refused, though the library may keep a session it thinks still valid: on a
     // shared phone, the next one would open the app as this student.
     end('expired')
@@ -130,10 +142,12 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       // Only a code can become a session: a refusal must not cancel the sign-in of
       // another tab, still on its way.
       if (isOurs && back.hasCode) storage.arrive()
-      if (!isOurs) {
+      if (isOurs) storage.stayOut() // until it succeeds, a reload meanwhile included
+      else {
         storage.forgetLeaving() // a departure given up
         if (back) env.cleanAddress()
       }
+      staysOut = isOurs || storage.isOut()
       client = makeClient(storage)
       // The client has read the code by now. It works once: a reload while the server is
       // slow must not send it again.
@@ -143,8 +157,8 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
         // Back from Google's page with the browser's arrow: the button works again.
         if (event?.type === 'pageshow' && event.persisted) {
           storage.forgetLeaving()
-          // Like a page just opened: they may have signed in from it since.
-          staysOut = false
+          // Like a page just opened: they may have signed in from this tab since.
+          staysOut = storage.isOut()
           if (state.busy) signedOut(state.reason)
         }
         check()
@@ -157,16 +171,16 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       await client.auth.initialize()
       storage.forgetLeaving()
       ready = true
-      if (storage.arrived()) return check()
-      // Their own sign-in failed: say so, and never open the account of whoever signs in
-      // from another tab, before or after.
-      staysOut = true
-      check(back.reason)
+      // If it failed: say so, and never open the account of whoever signs in from
+      // another tab, before or after.
+      staysOut = !storage.arrived()
+      check(staysOut ? back.reason : null)
     },
 
     async signIn() {
       if (state.status !== 'signedOut' || state.busy) return
       if (!env.isOnline()) return signedOut('offline')
+      storage.forgetLeaving() // the codes of a departure that never left
       const mine = (leaving += 1)
       signedOut(null, true)
       const giveUp = (reason) => mine === leaving && state.busy && signedOut(reason)

@@ -357,11 +357,11 @@ Each finding was checked in our code and in the library's source (2.121.0).
 **Should fix**
 - **S2, S4, S6, S7, S8, S9, S11: corrected.** Codes of a departure in the tab's own storage; whole sessions only; a new visit at each sign-in, the same account included; the screen is cleared even if the browser refuses to erase; the address cleaned before the exchange.
 - **S3: corrected.** Only the codes that end a renewal key for good count. Any other is a lost network.
-- **S5: corrected.** A renewal is given up after 15 seconds, like the exchange. The library tries once more, so about 30 in all.
+- **S5: corrected.** A renewal is given up after 15 seconds, like the exchange. The library tries again within 30 seconds, so up to about 45 in all.
 - **S12: corrected.** `public/` is checked too, old-style keys included.
 - **S15: corrected.** The button ignores a tap only when its screen has just replaced another one.
 - **S16: partly.** The tests now play the tabs in the order that failed, without the other tab's signal. Not added: the library's own timers, and the channel between tabs.
-- **S1: left, now written in `docs/architecture.md` 4.1.** The old key is used until it ends, 90 seconds at most. The database accepts it until then whatever the app does.
+- **S1: left, now written in `docs/architecture.md` 4.1.** The old key is used until it ends, two minutes at most. The database accepts it until then whatever the app does.
 - **S10: left.** True that the random wait rarely changes the moment of the next try. But each phone counts from the moment it opened the app, so they aren't together in the first place, and « Réessayer » tries at once. To look at again with M5's « whole class at once » test.
 - **S13: left.** Each project has its own address; only a developer's `localhost` could see two, and would just have to sign in again.
 - **S14: not so.** In the approved mockup, this screen is in the large panel: its script puts it there and hides the header (`show()`, `.gate .head`).
@@ -383,3 +383,373 @@ Each finding was checked in our code and in the library's source (2.121.0).
 Left: the browser refuses to erase and there is no network, so the session stays on the device without a message (very rare); a written link opened in a tab that has just left for Google can show « pas encore ouverte », and signs nobody in or out.
 
 **Results:** app tests 890 pass, 0 fail, 4 skipped. Lint 0 errors, demo and live builds OK. 13 protections removed in turn: a test turned red each time.
+
+---
+
+# Codex, second and last review: the corrections (2027-01-02)
+
+_Run by Claude Code on Nadim's PC, on commit `92de115`. **GPT-6.3 Astra, High,** never fast mode (read in the session's own log). Copied in full, then what was done with it._
+
+## Checkpoint 3 — Second review of the corrections
+
+**Verdict: Do not merge yet.** I found five blocking issues. The corrections cover several of the original scenarios, but the claim that all four original blockers are resolved is premature.
+
+I reviewed `22cc7fc` and `0ae77e6` on `fix/sign-in-99`, including the installed Supabase 2.121.0 source. The subsequent merge at `92de115` changes no relevant application code.
+
+The concurrency findings below come from reading the application and library source. I have included regression tests for the owners to confirm them.
+
+### 1. Blocking issues
+
+#### B1. Storage comparisons and writes are still separate operations
+
+`src/lib/supabaseClient.js:47–50,59–68,81–85,127–134`  
+`src/state/session.js:73–80`  
+`docs/architecture.md:104`
+
+This leaves part of the original B1, B2 and B3 unresolved.
+
+The adapter checks storage immediately before writing or removing a session. Another tab can still change storage between those operations. There is no common lock covering them.
+
+**Scenario**
+
+1. Tab 1 finishes renewing A's session.
+2. `keepSession()` reads A's current renewal key at line 60 and accepts it at line 62.
+3. Tab 2 signs A out and removes the session.
+4. Tab 1 writes A's renewed session at line 63.
+5. A newly opened page finds A signed in again.
+
+The same problem exists between checking `ARRIVING` and saving a Google return, and between checking a visit in `end()` and erasing storage.
+
+The architecture acknowledges this as a limitation of a few milliseconds. Its consequences still include restoring a signed-out student's session.
+
+**Suggested fix:** Coordinate the final comparison and modification across tabs, using a shared browser lock or transactional storage. Include sign-out, renewal, refusal and Google exchange in the same coordination mechanism.
+
+**Regression test:** Move the interruption in `session.test.js:435–461` one storage read later, so sign-out occurs after the adapter reads the session it intends to replace. Repeat for a sign-in and an erasure.
+
+#### B2. The Back arrow can still open another student's account after a failed sign-in
+
+`src/state/session.js:142–150,157–164`  
+`src/state/session.test.js:463–480,563–570`  
+`docs/architecture.md:104`
+
+The correction resets `staysOut` on **every** restored page, without establishing that the failed tab subsequently completed a successful sign-in.
+
+**Scenario**
+
+1. A signs in in one tab.
+2. B's sign-in in another tab is refused. That tab correctly shows the refusal.
+3. B chooses to try again, reaches Google, then presses Back without signing in.
+4. The browser restores the failed page from its page cache.
+5. Line 147 clears `staysOut`. Line 150 calls `check()`, which opens A's account.
+
+This requires no simultaneous writes.
+
+The new Back test covers a successful subsequent sign-in only. The failed-sign-in test exercises storage and visibility notifications, leaving out restored pages.
+
+**Suggested fix:** Retain the failed tab's restriction until there is evidence that a subsequent sign-in belonging to that tab succeeded. Record the successful visit associated with its attempt.
+
+**Regression test:** Repeat the new Back test with A already in shared storage and B cancelling the second attempt. Assert that B's tab never requests A's profile or displays A's account.
+
+#### B3. Retry during a slow Google exchange can open the existing account
+
+`src/state/session.js:125–140,152–164`  
+`src/LiveApp.jsx:19,37`  
+`src/components/session/LoadScreens.jsx:8–9,113–117`  
+`src/state/session.test.js:509–516`
+
+Cleaning the address immediately prevents sending the same code twice. It also removes the information the next page uses to recognize an unfinished return.
+
+**Scenario**
+
+1. B leaves for Google while the device is signed out.
+2. A completes a separate sign-in in another tab.
+3. B returns. B's exchange is slow, and the address is cleaned.
+4. After eight seconds, B sees « Réessayer » and taps it.
+5. The replacement page finds no return in its address, forgets the departure and opens A's stored session.
+
+The exchange allows 15 seconds. The Retry button appears before that deadline.
+
+The regression test uses empty shared storage, so it cannot detect this outcome.
+
+**Suggested fix:** Keep a tab-specific indication of an unfinished exchange until success, failure or explicit cancellation. A reload during that exchange must lead to a safe retry screen.
+
+**Regression test:** Repeat lines 509–516 with another student's valid session already in shared storage. Assert that the replacement page never enters that account.
+
+#### B4. A refused renewal can still sign out the next student through the application's own cleanup
+
+`src/state/session.js:86–113`  
+`src/lib/supabaseClient.js:81–87`  
+`node_modules/@supabase/auth-js/src/GoTrueClient.ts:5050–5058,5181–5223`  
+`src/state/session.test.js:549–561`
+
+The new protection checks the renewal key when **Supabase** removes a session. The application's separate `end('expired')` path has no equivalent check.
+
+Supabase shares a renewal already in progress between callers. At lines 5055–5058, it returns the existing promise without comparing the caller's renewal key with the one being renewed.
+
+**Scenario**
+
+1. An already initialized client starts renewing A's session.
+2. Another tab replaces A with B. The original tab learns of B's visit.
+3. B needs a renewal while A's request is pending, for example following a database token refusal.
+4. B's request joins A's unfinished renewal.
+5. A's renewal receives a permanent refusal.
+6. The storage adapter correctly preserves B's session.
+7. B's waiting request receives A's refusal. If B's stored token has remained unchanged, the checks at lines 104–109 pass through to `end('expired')`, which erases B's session and requests its revocation.
+
+The new test checks the contents of storage after A's refusal. It never makes a request for B while A's renewal is pending.
+
+**Suggested fix:** Require evidence that the permanent refusal belongs to the current session's renewal key before ending that visit. A result belonging to an older renewal should cause a fresh check for B.
+
+**Regression test:** Start A's renewal after initialization, change to B, make B request a forced renewal before releasing A's refusal, then verify B remains signed in and B's logout endpoint was never called.
+
+#### B5. Failed storage erasure can leave a usable account behind a sign-in screen
+
+`src/state/session.js:73–80,144–150`  
+`src/lib/supabaseClient.js:126–135`  
+`src/state/session.test.js:530–540`  
+`docs/reviews/2027-01-02-sign-in-screens.md:383`
+
+The review record acknowledges this when storage removal fails and the network is unavailable. The problem also exists **with a successful server logout**.
+
+Supabase's own source confirms that an existing access token cannot be revoked by signing out (`GoTrueClient.ts:4033–4036`). The database role check uses the authenticated user ID and profile (`20261222000000_sign_in.sql:502–525`).
+
+**Scenario**
+
+1. A signs out while the access token still has 40 minutes of validity.
+2. Local removal throws.
+3. The application displays the ordinary sign-in screen without a warning.
+4. The server accepts the logout.
+5. A reload creates a fresh session controller, or Back clears `staysOut`.
+6. The stored access token can still authorize requests until it expires.
+
+The current test verifies only the original page and an ordinary wake notification.
+
+**Suggested fix:** Show an explicit warning when the application cannot confirm local erasure, offer another removal attempt and explain that the device must not be handed over yet. Keep the failed-erasure restriction across restored pages.
+
+**Regression test:** Make removal fail while reads continue working, let server logout succeed, then reopen the page with the same storage and an unexpired token.
+
+### 2. Should fix
+
+#### S1. An old API can use a new visit of the same account
+
+`src/state/session.js:86–108`  
+`src/state/session.test.js:518–528`
+
+`accessToken()` compares the account ID returned by Supabase and the visit number remembered by this page. It never compares the current stored visit with `shown` before returning a token.
+
+If A signs out and signs in again elsewhere, an old request can obtain A's new token before the original tab receives its storage notification.
+
+The test calls `wake()` first, eliminating this ordering.
+
+**Fix and test:** Compare the stored visit before and after asynchronous token acquisition. Repeat the test by calling the old API before `wake()`. Assert that no database request is sent.
+
+#### S2. Storage access can still leave the application on loading
+
+`src/lib/supabaseClient.js:98`  
+`src/state/session.js:123–137`  
+`src/state/useSession.js:5`  
+`src/state/session.test.js:606–615`
+
+`hasLeft()` reads `tab.length` and calls `tab.key()` without error handling. If the browser begins refusing those operations during a return, `start()` rejects before setting `ready`.
+
+The React hook discards the promise. The screen remains in `starting`.
+
+The new test makes `removeItem()` throw. It does not exercise enumeration.
+
+**Fix and test:** Handle enumeration failure explicitly and ensure initialization failures reach a safe error screen. Test throwing `length`, `key()` and `getItem()` independently.
+
+#### S3. Abandoned departures still leave verification codes
+
+`src/state/session.js:170–184`  
+`src/lib/supabaseClient.js:77–82,97–105`  
+`src/state/session.test.js:139–144,572–578`
+
+The 15-second departure timer resets the button without removing the verifier. An error occurring after verifier storage has the same problem.
+
+There is also a new retention issue. The adapter ignores every removal of a key ending in `-code-verifier`, including Supabase's eviction of old attempts.
+
+Library references:
+
+- `auth-js/src/lib/helpers.ts:373–394`
+- `auth-js/src/lib/constants.ts:56`
+
+Supabase ordinarily limits the index to five pending attempts. The adapter prevents actual deletion of evicted verifier entries.
+
+Repeated failed departures can leave additional entries for the lifetime of the tab, until application cleanup occurs.
+
+**Fix and test:** Clean up the originating attempt on timeout and failed departure. Preserve newer attempts during cleanup. Test storage immediately after timeout without simulating Back, and repeat abandoned attempts beyond the library's limit.
+
+#### S4. The documented 90-second maximum is incorrect
+
+`docs/architecture.md:106`  
+`docs/reviews/2027-01-02-sign-in-screens.md:364`  
+`auth-js/src/GoTrueClient.ts:5644–5656`  
+`auth-js/src/lib/constants.ts:4–13`
+
+The ordinary session-read path uses a 90-second margin. The automatic renewal timer uses:
+
+```js
+Math.floor(remainingMilliseconds / 30000) <= 3
+```
+
+That permits renewal with almost **120 seconds** remaining.
+
+A permanent refusal at 110 seconds can therefore leave the existing access token usable for 110 seconds.
+
+The decision to keep a still-valid token is documented. Its stated time limit needs correcting.
+
+**Regression test:** Use a visible document with 110 seconds remaining, trigger an automatic renewal refusal and observe both the stored session and subsequent request behavior.
+
+#### S5. The renewal timeout is per attempt, and the library can retry more than once
+
+`src/lib/supabaseClient.js:188–207`  
+`auth-js/src/GoTrueClient.ts:4841–4866`  
+`docs/reviews/2027-01-02-sign-in-screens.md:360`
+
+The 15-second abort covers each individual token request, including reading its body.
+
+Two completely unanswered attempts take approximately 30 seconds. However, Supabase retries transient failures using exponential delays while another attempt can start within its 30-second window.
+
+Several quick failures followed by a hanging request can therefore take longer than 30 seconds overall.
+
+The application's database request timeout remains 15 seconds (`src/lib/api.js:99–116`). A user can receive a loading error while authentication continues in the background.
+
+**Fix and test:** Document the actual timing. Add tests for a stalled response body, several short failures followed by a stalled request, and the number of attempts made. The present test at `session.test.js:617–637` verifies eventual recovery only.
+
+#### S6. Successful response validation still accepts malformed values
+
+`src/lib/supabaseClient.js:147–154,170–172`  
+`src/lib/supabaseClient.test.js:102–114`
+
+The new validation checks that values are truthy. It does not check their types or ranges.
+
+For example, a string `expires_in` causes string concatenation at line 152, producing an incorrect expiry. A negative duration also passes validation.
+
+**Fix and test:** Require nonempty string credentials and user ID, and a finite positive numeric duration. Test wrong types and negative values alongside the existing missing-field tests.
+
+#### S7. The old session format can remain stored and renewed while the screen says nobody is signed in
+
+`src/lib/supabaseClient.js:59–65,91–95`  
+`auth-js/src/GoTrueClient.ts:4880–4889,4960–4987`
+
+The previous version stored sessions under the same `cio-session` key without a `visit` field.
+
+The corrected application ignores those sessions. Supabase still recognizes them and can renew them. The adapter copies `before.visit`, which remains missing.
+
+**Fix and test:** Explicitly discard or migrate sessions from the previous format before creating the client. Test a valid previous-format session, including renewal.
+
+This currently concerns development and existing test installations. Production has not launched.
+
+#### S8. A failed tab can continue renewing a hidden session
+
+`src/state/session.js:137–164`  
+`src/lib/supabaseClient.js:225–236`  
+`auth-js/src/GoTrueClient.ts:5705–5745`
+
+`staysOut` prevents the application from opening another account. It does not stop the underlying client's automatic renewal or visibility recovery.
+
+Consequently, a visible tab displaying a failed sign-in can continue renewing the session of another account in shared storage. The same applies after failed local erasure.
+
+**Fix and test:** Suspend automatic session activity while the tab is deliberately excluded from the stored visit. Test a failed return with an existing session near expiry and a visible document.
+
+#### S9. The live-build check still cannot recognize demo data copied through `public/`
+
+`scripts/data-mode.mjs:63–81`  
+`vite.config.js:17–20`  
+`scripts/data-mode.test.js:152–161,201–226`  
+`docs/foundation.md:208`
+
+The new traversal finds nested files and checks their contents for key patterns.
+
+However, detection of demo code relies on `file.modules`. Files returned by `filesIn()` contain only `source`. A copied demo JSON or HTML file containing fake student data passes that part of the check.
+
+The actual `public/` directory currently contains only `favicon.svg`. I found no such exposed file.
+
+**Fix and test:** Check copied files for the project's known demo markers, or restrict `public/` to an approved set of assets. Include a harmless demo-data fixture.
+
+Also test that the Vite plugin actually invokes this check. The current fixture test calls the helper directly and would still pass if the invocation at `vite.config.js:20` were removed.
+
+#### S10. Several regression tests still miss the correction they claim to establish
+
+| Test | Missing verification |
+|---|---|
+| `session.test.js:139–144` | The verifier has actually disappeared after timeout. |
+| `session.test.js:189–207` | Both storage areas are empty of departure codes after success and refusal. |
+| `session.test.js:435–461` | Sign-out after the adapter's own final comparison. |
+| `session.test.js:509–516` | Reload during exchange with an existing account. |
+| `session.test.js:518–528` | Old API used before notification of a new visit. |
+| `session.test.js:530–540` | Reload and Back after failed erasure. |
+| `session.test.js:549–561` | B actually requesting a renewal while A's refusal is pending. |
+| `session.test.js:563–570` | Back after cancelling the second sign-in. |
+| `session.test.js:606–615` | Storage enumeration failing before initialization. |
+
+The broader limitation remains at `session.test.js:26–33`: broadcast channels are removed, console warnings are suppressed, and the document is always hidden. Automatic renewal behavior and actual cross-tab broadcasts remain unverified.
+
+I also found no component-level test for the revised 500 ms button behavior in `GoogleButton.jsx:11–17`.
+
+### 3. Questions about intent
+
+1. **Should the last returning page win even when its exchange fails?**  
+   `src/lib/supabaseClient.js:108–123`, `src/state/session.js:129–132`  
+   If A's successful exchange is pending and B returns with a code whose exchange eventually fails, B's arrival replaces A's marker immediately. Both sign-ins can fail. The documentation specifies last arrival, so I am unsure whether this outcome is deliberate.
+
+2. **Should a failed tab ever enter another account simply because the page was reloaded?**  
+   `docs/architecture.md:104`, `src/state/session.js:152–155`  
+   The architecture explicitly permits this after reload. On a shared device, a student may reasonably reload a refusal screen to try again. I recommend requiring a new account selection in that situation.
+
+3. **Is the remaining cross-project storage risk accepted for development?**  
+   `src/lib/supabaseClient.js:7,233`, `docs/reviews/2027-01-02-sign-in-screens.md:366`  
+   Separate production and development origins address the ordinary deployment case. On a shared localhost origin, switching projects can still send the previous project's renewal credential to the newly configured project. The consequence goes beyond having to sign in again.
+
+### 4. What I checked and found fine
+
+Within the limits of this offline review:
+
+- **Ordinary late Google exchange:** The arrival marker prevents an earlier exchange from replacing a later completed sign-in in the tested sequential order. Supabase does save a successful exchange twice (`GoTrueClient.ts:723,2083`). The adapter handles that ordinary double save.
+- **Refused renewal cleanup:** The adapter protects a different stored renewal key from Supabase's direct removal (`supabaseClient.js:81–87`). B4 above concerns the separate application cleanup path.
+- **Two departures:** The fixed verifier, individual verifier slots and flow index all end in `-code-verifier` in this library version. They are routed to the tab's own storage (`helpers.ts:346–349,380–394`).
+- **Ordinary sign-out:** The device is cleared before waiting for the server. Local scope and the captured credential are passed correctly (`session.js:73–80`, `GoTrueAdminApi.ts:140–155`).
+- **Request identity:** Supabase preserves the explicitly supplied authorization header (`supabase-js/src/lib/fetch.ts:92–104`). The database retry remains limited to one (`api.js:85–97`).
+- **Temporary failures:** Unknown renewal error codes, ordinary filter responses, HTTP 429 and incomplete responses missing required fields are treated as transient in the covered cases.
+- **Personal data:** Normal successful exchanges and renewals remove Google's separate credentials, name, address and photo before handing the answer to Supabase. The access token itself still carries the documented information.
+- **Loading design:** Claude's explanation of the approved mockup is correct. Its `show()` function adds the gate layout and hides the header (`docs/mockups/connexion.html:145,242–243,262–265`).
+- **Build separation:** The configuration continues refusing live builds on Netlify and excludes the preview HTML from live entry points. Nested public files use their relative paths.
+- **Server rules:** Neither correction changes booking or database logic. I checked the relevant existing role, cutoff, calendar, locking, retry and booking enforcement in `20261222000000_sign_in.sql:83–116,486–525`, `20261220100000_time_rules.sql:42–93` and `20261221000000_book_slot.sql:365–519`. I found no newly introduced browser-only booking rule.
+
+#### Test evidence
+
+| Check | Result |
+|---|---:|
+| Focused session, client, return, account and API tests | 76 passed |
+| Full `npm test` | 872 passed, 1 failed, 1 skipped |
+| Diff whitespace check on application code and scripts | Passed |
+| Working tree | Clean |
+
+The failed file was `scripts/data-mode.test.js`. The installed Rolldown binding is Linux ARM64. This computer requires Windows ARM64. The file fails during import, before its assertions execute. I could not independently confirm the reported build results.
+
+The full diff whitespace check also reports trailing spaces in the copied review Markdown. These are Markdown line breaks and have no application impact.
+
+I did not change files, install dependencies, create branches, contact GitHub, access the network, perform a real sign-in or write additional test scripts.
+
+**Recommendation:** Keep checkpoint 3 open until B1–B5 have been resolved and their regression tests added. Prioritize the Back and Retry cases because they can open another student's account through ordinary navigation without requiring precisely timed concurrent writes.
+
+---
+
+## What Claude Code did with it (2027-01-02)
+**Blocking**
+- **B2 and B3, the Back arrow and « Réessayer »: real, corrected.** They needed no unlucky moment, and B2 came from the correction of the same morning. The tab now remembers that its own sign-in failed or was cut short, a reload included, until one succeeds.
+- **B4, the refusal of the last student's renewal: real, corrected.** The app ends a session only if the refused key is its own, and otherwise asks again once.
+- **B5, a browser that refuses to erase: corrected.** The number of the ended visit is kept apart, and a session with that number is never opened, in any tab. No warning on screen: it would need a browser that refuses both to erase and to write.
+- **B1, two tabs writing at the same instant: its consequence is corrected, not the instant itself.** What a late tab writes back after a sign-out is never opened (same number), and the sign-out has already ended it on the server. What is left: a sign-in of that very instant can be lost, and is made again. A lock between tabs wouldn't be a full guarantee either, and signing out would have to wait for it.
+
+**Should fix**
+- **S1, S2, S6: corrected.** **S3: corrected** at the next sign-in from that tab: removing the codes after 15 seconds would break a slow departure. **S4, S5: documents corrected.**
+- **S7: nothing to migrate,** nobody has ever signed in with the older format; it is no longer read.
+- **S8: left.** That tab only renews the session where it is, as the other student's own tab does; it shows and sends nothing of it.
+- **S9: left.** `public/` holds one icon, and any file added there is seen in a pull request.
+- **S10: tests added** for each corrected point. Left: the channel between tabs, tried in a real browser when this step was built.
+
+**Questions**
+1. The last one back wins, even if it then fails: the other one signs in again. Left.
+2. A reload after a failure no longer enters another account.
+3. Only a developer's `localhost` can see two projects. Left.

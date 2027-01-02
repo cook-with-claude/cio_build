@@ -34,7 +34,8 @@ test('storage: erase() takes all of the sign-in’s keys and nothing else', () =
   assert.equal(storage.hasLeft(), true)
   assert.equal(storage.erase(), true)
   assert.equal(storage.hasLeft(), false)
-  assert.equal(base.length, 1)
+  assert.equal(base.length, 2) // the theme, and the number of the visit that ended
+  assert.doesNotMatch(base.getItem(`${SESSION_KEY}-ended`), /key|A/)
   assert.equal(base.getItem('cio-theme'), 'dark')
   assert.equal(tab.length, 0)
 })
@@ -108,7 +109,7 @@ test('fetch: a page that isn’t the sign-in server’s is a lost network; a rea
   }
   // JSON, but from the host or a filter.
   const { refresh_token: _, ...noRenewalKey } = session()
-  for (const [status, body] of [[200, {}], [200, noRenewalKey], [200, session({ expires_in: undefined })], [200, session({ user: {} })], [403, { code: 'blocked' }], [400, { error_code: 'policy' }], [400, { code: 400 }], [402, { code: 'x' }], [403, { error: 'x' }], [408, { code: 'x' }], [500, { code: 'x' }], [400, null]]) {
+  for (const [status, body] of [[200, {}], [200, noRenewalKey], [200, session({ expires_in: undefined })], [200, session({ user: {} })], [200, session({ expires_in: '3600' })], [200, session({ expires_in: -1 })], [200, session({ access_token: {} })], [403, { code: 'blocked' }], [400, { error_code: 'policy' }], [400, { code: 400 }], [402, { code: 'x' }], [403, { error: 'x' }], [408, { code: 'x' }], [500, { code: 'x' }], [400, null]]) {
     await assert.rejects(clientFetch(async () => json(status, body))(URLS.renewal), TypeError, `${status}`)
   }
 })

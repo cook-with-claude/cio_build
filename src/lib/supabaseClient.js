@@ -9,10 +9,19 @@ export const SESSION_KEY = 'cio-session'
 // The page that came back from Google last, while its session is on the way.
 const ARRIVING = `${SESSION_KEY}-arriving`
 
+// The last visit someone ended on this device (its number only). Two tabs can write
+// at the same instant, and a browser can refuse to erase: whatever comes back of that
+// visit is never opened.
+const ENDED = `${SESSION_KEY}-ended`
+
+// In the tab's own storage: its own sign-in has failed, or was cut short by a reload.
+// Until one succeeds, this tab never opens the account of another one.
+const OUT = `${SESSION_KEY}-out`
+
 // The library's own names all start with SESSION_KEY: the session, and the
 // one-time codes of the sign-ins that have left for Google.
 const isOurs = (key) => key?.startsWith(SESSION_KEY)
-const isLeaving = (key) => key.endsWith('-code-verifier')
+const isLeaving = (key) => isOurs(key) && key.endsWith('-code-verifier')
 
 // For a browser that blocks all storage: the page opens, but nobody can sign in (the
 // code of the sign-in is lost on the way to Google) and it says « n’a pas abouti ».
@@ -44,13 +53,12 @@ export function sessionStorageOn(base, tab) {
   let refused = null // the last renewal key the server refused
   let arrival = null // this page's own mark under ARRIVING
   let isArrived = false
-  const removeAll = (storage) =>
-    Array.from({ length: storage.length }, (_, i) => storage.key(i))
-      .filter(isOurs)
-      .forEach((key) => storage.removeItem(key))
+  const keysIn = (storage) => Array.from({ length: storage.length }, (_, i) => storage.key(i))
+  const removeAll = (storage, isOne) => keysIn(storage).filter(isOne).forEach((key) => storage.removeItem(key))
   const stored = () => {
     try {
-      return JSON.parse(base.getItem(SESSION_KEY))
+      const kept = JSON.parse(base.getItem(SESSION_KEY))
+      return kept?.visit && kept.visit !== base.getItem(ENDED) ? kept : null
     } catch {
       return null
     }
@@ -69,7 +77,10 @@ export function sessionStorageOn(base, tab) {
   }
 
   return {
-    getItem: (key) => (isLeaving(key) ? tab : base).getItem(key),
+    getItem(key) {
+      if (key === SESSION_KEY && !stored()) return null
+      return (isLeaving(key) ? tab : base).getItem(key)
+    },
     setItem(key, value) {
       if (key === SESSION_KEY) keepSession(JSON.parse(value))
       else (isLeaving(key) ? tab : base).setItem(key, value)
@@ -85,22 +96,45 @@ export function sessionStorageOn(base, tab) {
     },
     renewed: (from, to) => void (renewal = { from, to }),
     refused: (key) => void (refused = key),
+    // Was it this session's own renewal that the server refused? The library gives
+    // everyone who waits the answer of the renewal under way, the last student's too.
+    isRefused: () => Boolean(refused) && stored()?.refresh_token === refused,
 
     // { token, account, visit }, or null when nobody is signed in on this device.
     // `visit`: a new one at each sign-in, the same account's too; renewals keep it.
     read() {
       const kept = stored()
-      return kept?.access_token && kept.user?.id && kept.visit
+      return kept?.access_token && kept.user?.id
         ? { token: kept.access_token, account: kept.user.id, visit: kept.visit }
         : null
     },
     // Did this tab leave for Google, and not finish?
-    hasLeft: () => Array.from({ length: tab.length }, (_, i) => tab.key(i)).some(isOurs),
+    hasLeft() {
+      try {
+        return keysIn(tab).some(isLeaving)
+      } catch {
+        return false
+      }
+    },
     forgetLeaving() {
       try {
-        removeAll(tab)
+        removeAll(tab, isLeaving)
       } catch {
         // Blocked since: the app must open all the same.
+      }
+    },
+    stayOut() {
+      try {
+        tab.setItem(OUT, '1')
+      } catch {
+        // Blocked: only this page remembers it.
+      }
+    },
+    isOut() {
+      try {
+        return tab.getItem(OUT) !== null
+      } catch {
+        return false
       }
     },
 
@@ -115,6 +149,7 @@ export function sessionStorageOn(base, tab) {
     },
     arrived() {
       try {
+        if (isArrived) tab.removeItem(OUT)
         if (base.getItem(ARRIVING) === arrival) base.removeItem(ARRIVING)
       } catch {
         // Blocked since: the next sign-in or sign-out replaces the mark.
@@ -125,9 +160,15 @@ export function sessionStorageOn(base, tab) {
 
     // false when the browser refused, and the session may still be there.
     erase() {
+      const visit = stored()?.visit
       try {
-        removeAll(base)
-        removeAll(tab)
+        if (visit) base.setItem(ENDED, visit)
+      } catch {
+        // Full: erasing is what counts.
+      }
+      try {
+        removeAll(base, (key) => isOurs(key) && key !== ENDED)
+        removeAll(tab, isOurs)
         return true
       } catch {
         return false
@@ -168,7 +209,10 @@ const isRefusal = (status, body) =>
   [400, 401, 403].includes(status) && [body?.code, body?.error_code].some((code) => REFUSALS.includes(code))
 
 // Cut short or changed on the way, a session would be taken for a refusal.
-const isSession = (body) => Boolean(body?.access_token && body.refresh_token && body.expires_in && body.user?.id)
+const isSession = (body) =>
+  [body?.access_token, body?.refresh_token, body?.user?.id].every((text) => text && typeof text === 'string') &&
+  Number.isFinite(body.expires_in) &&
+  body.expires_in > 0
 
 const sentKey = (init) => {
   try {

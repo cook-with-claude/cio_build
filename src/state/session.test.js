@@ -103,7 +103,8 @@ function browserOf(account, { left = 3600, token = keyOf(account, 0) } = {}) {
 function signInto(base, account, { left = 3600, token = keyOf(account, 0), visit = `visit-${account}` } = {}) {
   base.setItem(SESSION_KEY, JSON.stringify({ access_token: token, refresh_token: `r-${account}`, token_type: 'bearer', expires_in: 3600, expires_at: NOW() + left, user: { id: account }, visit }))
 }
-const keysOf = (base) => Array.from({ length: base.length }, (_, i) => base.key(i))
+// What is kept of a sign-in. The number of the last visit that ended isn't one: it stays.
+const keysOf = (base) => Array.from({ length: base.length }, (_, i) => base.key(i)).filter((key) => key !== `${SESSION_KEY}-ended`)
 
 // The requests of the visit on screen.
 const apiOf = ({ session, now }) => session.apiFor({ account: now().account, visit: now().visit })
@@ -537,6 +538,10 @@ test('the browser refuses to erase: the screen is cleared, without « vous avez 
   assert.deepEqual(tab.server.calls.map(({ kind }) => kind), ['logout local']) // the server ends it
   tab.wake()
   assert.equal(tab.now().status, 'signedOut')
+  tab.wake('pageshow', true)
+  assert.equal(tab.now().status, 'signedOut')
+  assert.equal((await openTab({ base: tab.base, own: tab.own })).now().status, 'signedOut') // reloaded
+  assert.equal((await openTab({ base: tab.base })).now().status, 'signedOut') // in a new tab
 })
 
 test('a refused renewal ends the session at once, before any request', async () => {
@@ -567,6 +572,75 @@ test('a page that failed, shown again by the Back arrow, doesn’t hide who is s
   assert.equal((await openTab({ base: failed.base, own: failed.own, href: `${APP}/?code=abc` })).now().status, 'signedIn')
   failed.wake('pageshow', true)
   assert.equal(failed.now().status, 'signedIn')
+})
+
+test('a failed sign-in, tried again then given up with the Back arrow: still not another account', async () => {
+  const back = await departure({})
+  const failed = await back('error=server_error&error_description=not_school_account')
+  signInto(failed.base, 'A') // from another tab
+  await failed.session.signIn()
+  failed.wake('pageshow', true)
+  assert.equal(failed.now().status, 'signedOut')
+  const again = await openTab({ base: failed.base, own: failed.own }) // and reloaded
+  assert.equal(again.now().status, 'signedOut')
+  assert.equal(accountIn(failed.base), 'A')
+  // Their own sign-in, at last.
+  await again.session.signIn()
+  const good = await openTab({ base: failed.base, own: failed.own, href: `${APP}/?code=abc`, server: fakeServer({ exchange: () => json(200, fakeServer().session('B')) }) })
+  assert.equal(good.now().account, 'B')
+  assert.equal((await openTab({ base: failed.base, own: failed.own })).now().account, 'B')
+  assert.deepEqual(keysOf(failed.own), [])
+})
+
+test('« Réessayer » while their own sign-in is slow never opens the account of another tab', async () => {
+  const { tab, answer } = await slowArrival(memoryStorage())
+  signInto(tab.base, 'B') // from another tab
+  const again = await openTab({ base: tab.base, own: tab.own, href: tab.page.location.href })
+  assert.equal(again.now().status, 'signedOut')
+  again.wake()
+  assert.equal(again.now().status, 'signedOut')
+  await answer()
+})
+
+test('the refusal of the last student’s renewal doesn’t end the session of the next one', async () => {
+  const server = database(fakeServer(), (token) => token === keyOf('B', 0))
+  const tab = await openTab({ base: browserOf('A'), server })
+  let refuse
+  server.answers.renewal = () => new Promise((resolve) => (refuse = () => resolve(json(400, { code: 400, error_code: 'refresh_token_not_found' }))))
+  signInto(tab.base, 'A', { left: -10 })
+  const old = apiOf(tab).myRole().catch(() => {})
+  await settled()
+  signInto(tab.base, 'B') // from another tab
+  tab.wake()
+  const role = apiOf(tab).myRole() // B's key is refused too, and waits for A's renewal
+  await settled()
+  server.answers.renewal = () => json(200, server.session('B'))
+  refuse()
+  await old
+  assert.equal(await role, 'student')
+  assert.equal(accountIn(tab.base), 'B')
+  assert.ok(server.calls.every(({ kind }) => kind !== 'logout local'))
+})
+
+test('an old button never uses a new visit of the same account, even unheard', async () => {
+  const server = database(fakeServer())
+  const tab = await openTab({ base: browserOf('A'), server })
+  const old = apiOf(tab)
+  signInto(tab.base, 'A', { visit: 'another', token: keyOf('A', 5) }) // no wake()
+  await assert.rejects(old.myRole(), { kind: 'signedOut' })
+  assert.deepEqual(server.asked, [])
+})
+
+test('a session written back at the very moment it ends is never opened again', async () => {
+  const tab = await openTab({ base: browserOf('A') })
+  const late = tab.base.getItem(SESSION_KEY)
+  await tab.session.end('left')
+  tab.base.setItem(SESSION_KEY, late)
+  tab.wake()
+  assert.equal(tab.now().status, 'signedOut')
+  const next = await openTab({ base: tab.base })
+  assert.equal(next.now().status, 'signedOut')
+  assert.deepEqual(next.server.calls, [])
 })
 
 test('the Back arrow forgets the departure, even once the button works again', async () => {
@@ -601,6 +675,18 @@ test('« Se déconnecter » while another sign-in is on its way: nobody is signe
   await tab.started
   assert.equal(tab.now().reason, 'failed')
   assert.deepEqual(keysOf(base), [])
+})
+
+test('the browser starts refusing its storage: the app opens all the same', async () => {
+  for (const name of ['key', 'getItem', 'setItem', 'removeItem']) {
+    const own = memoryStorage()
+    own.setItem(`${SESSION_KEY}-code-verifier`, 'code')
+    own[name] = () => {
+      throw new Error('blocked')
+    }
+    const tab = await openTab({ own, href: `${APP}/?code=abc` })
+    assert.notEqual(tab.now().status, 'starting', name)
+  }
 })
 
 test('storage blocked during the return from Google: the app opens all the same', async () => {
