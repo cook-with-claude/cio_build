@@ -15,12 +15,20 @@ import {
   studentById,
   upcomingAppointments,
 } from '@/state/selectors'
-import { addDays, formatLongDate, formatWeekRange, isSchoolDay, weekDays } from '@/lib/dates'
+import {
+  addDays,
+  dayOffLabelWith,
+  formatLongDate,
+  formatWeekRange,
+  isSchoolDayWith,
+  weekDays,
+} from '@/lib/dates'
 import { bookingBlockHint } from '@/lib/messages'
 import { dayBookingBlock, weekSlotMinutes } from '@/lib/rules'
 import BookingDetailsDialog from './BookingDetailsDialog'
 import CounselorCell from './CounselorCell'
 import CounselorToolbar from './CounselorToolbar'
+import { ignoreRestOfDoubleClick } from '@/lib/doubleClick'
 import RequestsCard from './RequestsCard'
 import UpcomingDialog from './UpcomingDialog'
 
@@ -56,7 +64,11 @@ function DayAction({ icon: Icon, label, date, onClick }) {
       size="sm"
       className="h-auto justify-start gap-1 p-0 text-left text-xs whitespace-normal"
       aria-label={`${label} du ${formatLongDate(date)}`}
-      onClick={onClick}
+      onClick={(event) => {
+        // « Ouvrir » takes the place of « Fermer », and the other way round.
+        ignoreRestOfDoubleClick(event)
+        onClick()
+      }}
     >
       <Icon className="size-3" aria-hidden="true" />
       {label}
@@ -102,7 +114,7 @@ export default function CounselorView({
   }
 
   function copyPreviousWeek() {
-    const count = copiableSlots(slots, weekStart, today).length
+    const count = copiableSlots(slots, weekStart, today, state.daysOff).length
     const from = formatWeekRange(addDays(weekStart, -7)).toLowerCase()
     if (count === 0) {
       toast.info('Rien à copier', { description: `Aucun créneau à reprendre de la ${from}.` })
@@ -168,7 +180,8 @@ export default function CounselorView({
         alignRows
         // A holiday shows its name instead of the grid, unless a slot was set
         // on it before the calendar said so: then she still sees it to act on it.
-        isDayOff={(date) => !isSchoolDay(date) && !slots.some((s) => s.date === date)}
+        isDayOff={(date) => !isSchoolDayWith(date, state.daysOff) && !slots.some((s) => s.date === date)}
+        dayOffName={(date) => dayOffLabelWith(date, state.daysOff)}
         // One link per day, so every header has the same lines: « Fermer » as
         // soon as the day has a free open slot, otherwise « Ouvrir ».
         renderDayExtra={(date) => {
@@ -178,7 +191,7 @@ export default function CounselorView({
               <DayAction icon={CalendarMinus} label="Fermer toute la journée" date={date} onClick={() => closeDay(date)} />
             )
           }
-          if (dayHasEmptyCell(slots, date, slotMinutes)) {
+          if (dayHasEmptyCell(slots, date, slotMinutes, state.daysOff)) {
             return (
               <DayAction
                 icon={CalendarPlus}
@@ -193,7 +206,7 @@ export default function CounselorView({
         renderCell={(date, time) => {
           const cell = cellFor(slotsInCell(slots, date, time, slotMinutes), bookings)
           // Open, but students can't book it right now: say why.
-          const block = cell.status === 'open' && date >= today && dayBookingBlock(date, now, settings, state.closedDays)
+          const block = cell.status === 'open' && date >= today && dayBookingBlock(date, now, settings, state.closedDays, state.daysOff)
           return (
             <CounselorCell
               status={cell.status}

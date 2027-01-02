@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-30 · Session 47: double-clicks fixed, mockups chosen, `cio-dev` up to date
+
+**Who:** Nadim + Claude Code (local)
+
+**Goal:** clear what waited for Nadim, and get Khaled back on the project.
+
+**Done**
+- **PR #90 merged:** the last double-click bugs on the counselor's side (a request accepted by accident, a whole day opened by accident, an appointment cancelled by pressing Enter twice, clicks going through a closing window). Each one reproduced before and gone after, in Chromium, laptop and phone sizes.
+- **PR #92 merged:** version A for both counselor mockups; the comfort list for her and the students, and the first-time tour, are parked.
+- **PR #93 merged, and a new Supabase token:** the old one was refused since 28 December, probably because the form proposes 7 days. The new one stops on 2027-03-30.
+- **`cio-dev`:** the last two migrations sent (`student_reads`, `outbox_and_tick`); the comparison says it matches the repo.
+- **PR #94 merged:** a Codex review on GitHub never counts until the cloud test is done.
+- **PR #88 and #89 merged:** Nadim's message for Khaled, in `docs/STATUS.md`.
+- **PR #91 open:** Ctrl + click makes a slot « Temps protégé », and she can choose the key. Ready for verdicts.
+
+**Decisions:** `docs/decisions.md`, 2026-12-30.
+
+**Known issues / notes**
+- `code-reviewer` read the first two commits of PR #90 and the first of PR #91, not the last commit of each (the closing windows; the choice of key). `qa-tester` was not run on either.
+- Not tried on a real phone, a Mac, Safari or Firefox.
+- PR #76 to #78 and #81 to #85 (26 to 28 December: the private-names check, the review and verdict rules, the Codex model and prompts) had no entry here; each pull request's description says what it did.
+
+---
+
 ## 2026-12-26 · Session 46: PR #67, #74, #70 and #68 merged, Codex on #73 and #74
 
 **Who:** Nadim + Claude Code (local)

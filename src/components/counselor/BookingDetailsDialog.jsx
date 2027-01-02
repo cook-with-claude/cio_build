@@ -25,7 +25,7 @@ import { reminderMessage } from '@/lib/messages'
 import { bookingTopic } from '@/lib/topics'
 import { reminderMoment } from '@/lib/rules'
 import { activeBookingForSlot, studentById } from '@/state/selectors'
-import { ignoreRestOfDoubleClick } from './doubleClick'
+import { ignoreRestOfDoubleClick } from '@/lib/doubleClick'
 
 const slotLabel = (s) => `${formatLongDate(s.date)}, ${formatTime(s.start)}–${formatTime(s.end)}`
 
@@ -174,7 +174,10 @@ export default function BookingDetailsDialog({ booking, state, actions, now, onC
                   <Button variant="outline" className="h-11 md:h-9" onClick={() => setView('details')}>
                     Retour
                   </Button>
+                  {/* The key makes it a new button: without it, it keeps the focus of
+                      « Annuler », and a second Enter cancels the appointment. */}
                   <Button
+                    key="confirm-cancel"
                     variant="destructive"
                     className="h-11 md:h-9"
                     onClick={() => done('Rendez-vous annulé', actions.counselorCancel(booking.id, closeSlot, now))}

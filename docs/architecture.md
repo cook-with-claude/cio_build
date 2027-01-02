@@ -63,6 +63,7 @@ There is no server of our own to run or update. The browser talks only to Netlif
 4. **Zero maintenance (rule 5).** Every timed job catches up by itself after a missed run. Nothing has to be run by hand during the year, apart from the yearly school-calendar update (as today).
 5. **Same screens (rule 8).** The data layer changes underneath, and the look stays.
 6. **Few moving parts.** No server of our own, no live-push (Realtime), no queue product. New libraries: only `@supabase/supabase-js` (in the app) and the Supabase CLI (a dev tool).
+7. **Each part knows only what it must** (Nadim, 2026-12-30). The student side and the counselor side never use each other; shared components use neither; the state (`src/state/`) never uses a screen; the rules, helpers and data (`src/lib/`, `src/data/`) use neither screens nor state. `src/App.jsx` alone puts the two sides together. `src/boundaries.test.js` turns a pull request red if one of these is crossed: move the shared piece out, don't loosen the list.
 
 ---
 
@@ -639,7 +640,7 @@ The calendar clean-up then runs on its own, with retries, until Google confirms 
 - **it waits 7 days after `last_day`** (Nadim, 2026-12-23): a calendar that ends the year too early by mistake would otherwise erase every student account and booking the next day, for good. To test with this job: nothing on day 7, everything on day 8, nothing if the calendar is corrected in between;
 - an **age cap** that doesn't depend on the calendar: nothing is kept more than 13 months (her clicks and the students' timetable taps too, counted from `created_at`, whatever day they are about: this cap always wins over the rule above; tested with the job), so data still goes if nobody adds next year's calendar (and with no calendar listed, no new booking can be made either, 7.2);
 - an alert to the maintainers if, by 1 June, no next school year is listed (without it, no booking is possible in September);
-- **real data only on a plan that never pauses** (section 12): on the Free plan, the database could be asleep on 1 July and nothing would run. The pilot goes against this today: see 12.
+- **real data only on a plan that never pauses** (section 12): on the Free plan, the database could be asleep on 1 July and nothing would run. Needed before the pilot (Nadim, 2026-12-30): see 12.
 
 Supabase's daily backups still hold deleted rows for a few days (7 on Pro); the privacy note in section 15 says so.
 
@@ -752,11 +753,11 @@ Nothing secret in the repo. `.env.example` lists names only.
   - check whether the Free plan offers any rate limiting.
 - **Decided (2026-12-03):** stay on Netlify; publishing only on purpose keeps most of the 300 credits as a buffer. The light load check of M5 measures one real page load, to confirm the numbers.
 
-**Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** (IT, 2026-12-17: Pro isn't decided and the pilot runs on the free plan. That goes against choice 12 for the pilot. **To settle with Nadim before M5:** what keeps the pilot's database awake, and what replaces Pro's daily backups.) Free plan limit of 2 projects per organization: to check.
+**Supabase Free** (docs checked 2026-12-03): a project with too little activity over 7 days is **paused**. Someone has to resume it by hand, within 90 days. Paid projects are never paused. A paused production database means no ticks (no lists, no reminders, no year-end deletion) and a dead app until someone notices. That breaks rule 5, and it can stop the year-end deletion (section 9) → choice 17.12: **real student data only on a plan that never pauses.** (Nadim, 2026-12-30: Pro is needed before the pilot too. IT is working on it.) Free plan limit of 2 projects per organization: to check.
 
 **Region: decided (IT, 2026-12-17), Frankfurt** (eu-central-1), like `cio-dev`. Created 2026-12-25 in the CPF owner account.
 
-**Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`). Without Pro, the pilot has none: to settle, above.
+**Backups:** Supabase Pro's daily backups (requested from the school), restored once as a test before the pilot (`/ship-check`). Pro is needed before the pilot (Nadim, 2026-12-30).
 
 **Monitoring (M5; approach approved by Nadim, 2026-12-05): a "dead man's switch".** Like a night watchman who must ring in every few minutes: if the rings stop, the alarm goes off.
 - Each tick (section 9) pings an outside monitoring service over HTTPS, at most every few minutes, but **only when everything is healthy**. If the pings stop, the service e-mails the maintainers by itself. That is the **one alarm channel**: it doesn't rely on our own e-mails, which may be what broke. "Healthy" means none of these:
@@ -783,28 +784,23 @@ Nothing secret in the repo. `.env.example` lists names only.
 
 ## 13. Replacing the demo store without changing the screens
 
-Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read `state` and call `actions`. The pure helpers sit in `useDemoStore.js`, the rules in `src/lib/`.
+Today `App.jsx` calls `useDemoStore()` → `[state, actions]`. The screens read `state` and call `actions`. The rules sit in `src/lib/`.
 
-1. **Move the pure helpers** (`activeBookingForSlot`, `slotsInCell`, `upcomingBookingFor`, `upcomingAppointments`, `cutoffSummary`, `copiableSlots`, `dayHasEmptyCell`, `dayHasFreeOpenSlot`) into `src/state/selectors.js`. The demo store re-exports them, so its tests keep passing. Two real changes:
-   - students are read from `state.students` instead of `mockData`, so `studentById(id)` becomes `studentById(state, id)` (4 screen files call it);
-   - the lists (`cutoffSummary`, `upcomingAppointments`) use the booking's own time copy instead of looking up its slot. Otherwise an auto-accepted booking whose slot she later closes drops out of the list.
+1. **The pure helpers** are in `src/state/selectors.js` (built). Students are read from `state.students`, and the lists use the booking's own time copy.
+2. **`src/lib/api.js`** (built, foundation step 3): the only file that talks to Supabase. It has every call both sides need and takes the client as an argument. `errorMessages.js` turns an error code into one French sentence. An answer that never arrived is never reported as a refusal, because the change may have been saved.
+3. **One store per side** (built, foundation step 3; `docs/sections.md` rule 6): `useStudentStore.js` `[A]` and `useCounselorStore.js` `[B]`, each returning the demo's `[state, actions]` shape. `studentState.js` and `counselorState.js` reshape what the server returns before any screen sees it.
+   - **The shared engine** (`liveData.js`, `useLiveData.js`) reloads on load, on a week change, when the tab comes back, after each action, and every 60 s while visible (no live push). An older answer never replaces a newer one. Her days off are reloaded each minute, so a new closure shows. `status` can also be `signedOut` or `noAccess` (the account lost its role): the data is dropped at once, and the app asks `my_role()` again and makes a new store.
+   - **What is loaded is a window, not the week on screen.** A student gets tomorrow → the horizon, plus their own booking. She gets (week on screen − 7 days) → that week's end, plus everything from today on.
+   - **Actions return a Promise.** On error they throw an `ApiError` (`kind`: `refused`, `signedOut`, `noAnswer`, `changed` or `busy`), and the screen turns its `code` into a sentence with `errorSentence`. A lost action ends in one of three ways: done, changed meanwhile, or unknown. It is sent again once at most, with the same request id, only from a current read, and never once a newer action touched the same thing (`docs/foundation.md`, « Sending again »).
+   - **"Now"** is the Beirut clock, corrected on the student's side by the server's (`serverClock.js`). **Days off** come from the server (`state.daysOff`), and the bundled calendar covers the dates outside the loaded window.
+   - **`state.live`** marks the places where the live rules differ from the demo's on purpose. It goes with the demo at M3.
+   - **The build guard** (`scripts/data-mode.mjs`): a build must say `VITE_DATA=demo`. Live builds are refused until step 4, because they would show the demo.
 
-   `availability.js` imports these helpers from the new file.
-2. **Add `src/lib/api.js`:** the only file that talks to Supabase (sign-in and sign-out, loading, the action calls, error code → French sentence).
-3. **Add `src/state/useLiveStore.js`,** returning the same `[state, actions]` shape:
-   - for a student: `{ me, settings, slots (bookable + their own), bookings (their own), students: [me], timetable (their own row in `timetables`), status }`;
-   - for the counselor: `{ me, settings, slots, bookings, students (those who booked), notifications (derived late cancellations), status }`;
-   - **what is loaded is a window, not the week on screen,** because several helpers look beyond it:
-     - `nextAvailableSlot` (« Prochain créneau ») for students;
-     - `copiableSlots` (last week), `upcomingAppointments`, the requests list, the move targets and `cutoffSummary` (on a Saturday, Monday is next week) for her.
+   **Left for step 4 (sign-in):** the Supabase client, sign-in and sign-out, choosing the store in `App.jsx`, and lifting the guard. One store per account: `useStudentStore(api, account)` and `useCounselorStore(api, weekStart, account)`, where `account` is the signed-in user's id, still to be passed at step 4. Make one `createApi(client, { accessToken })` per account too: it gives that account's token, or null once the session is over or someone else's, and each request carries it, so an old button can't act for the next student. Without them the hooks and `createApi` throw. What the token must do: `docs/foundation.md`, section 2. Until then nothing on screen uses these stores; they have only been tested against a fake server.
 
-     So a student gets tomorrow → the horizon, plus their own booking; changing week needs no reload. She gets (week on screen − 7 days) → that week's end, plus everything from today on;
-   - actions keep their names but return a Promise; after success the window reloads; on error they throw the French sentence;
-   - refresh on load, when she moves to another week, when the tab comes back into focus, after each action, and every 60 s while visible (no live push);
-   - "now" is the Beirut clock corrected by the server's clock (read once at load), so lock icons agree with the referee even if a phone's clock is wrong.
-   - **the store reshapes what the server returns** into the demo's shape before any screen sees it. Example: `availability.js` only shows a slot whose `kind` is `'open'`, and `list_bookable_slots` doesn't send `kind` (Codex #1), so the store adds it. The day note under each day (« Fermé », none available) uses the server's per-day reason (section 6), because the screen can't know about the same-week rule or a day kept closed after she moved the hour.
+   **Left for the screens** (`[A]` and `[B]`): the live state has no `messages`, which `StudentView`, `CounselorView` and `BookingDetailsDialog` still read. The live actions have no `moveBooking`, `declineExpiredRequests` or `setWeekType`. They return promises, and `copyPreviousWeek` gives `{ batchId, count }` instead of an id.
 
-   With that, `src/components/student/availability.js` works unchanged, apart from the `same_week` note (8.4). Tested with real server answers through the day dots, « Prochain créneau » and the cancellation prompt.
+   **Known gaps:** her reads send neither the server's time (her side trusts the device's clock) nor the closed days with their list times; one `counselor_days` read would give both (a database change, with a Codex checkpoint). « Compatible » can't be computed while the student hasn't said whether the week is Q1 or Q2; the `same_week` note (8.4).
 4. **`App.jsx`:** the role comes from the signed-in account.
    - **Going (decided in `v1-scope.md`):** the Élève/Conseillère switch, the demo date, the level selector, and « Vos messages » (with the « Démo » sheet and badge that hold them).
    - **Going too (decided 2026-12-03):** the message previews: « Aperçu du rappel » on both sides, and « Voir le message » after her actions. The e-mails are sent automatically.
@@ -917,7 +913,7 @@ All answered by Nadim, on 2026-12-04 unless a date is given (`docs/decisions.md`
 9. **The timetable is saved with the student's account,** readable by the student only: the class / no class grid, never the PDF. (5, 13)
 10. **The demo store stays until M3,** then goes. (13)
 11. **Netlify publishes the live app only on purpose,** never on a merge; testing on Vercel previews (2026-12-03). (12)
-12. **Real student data only on a plan that never pauses: Supabase Pro,** paid by the school. (9; the pilot isn't settled: 12)
+12. **Real student data only on a plan that never pauses: Supabase Pro,** paid by the school. (9; the pilot included: Nadim, 2026-12-30)
 13. **Accept what Supabase Auth keeps by itself** (Google profile data, sign-in IP and browser in its logs), with the photo link removed. (15)
 14. **New libraries:** `@supabase/supabase-js` (app) and the Supabase CLI (dev tool). Exact versions are shown to Nadim before installing. (3)
 15. **No live push (Realtime) in V1:** refresh on focus, after each action and every minute. (13)

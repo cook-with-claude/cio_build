@@ -35,7 +35,7 @@ These are not `[B]`'s own files, so they come first, in their own pull requests.
 2. Disable the button until the answer comes. Nothing shows as done before the server says yes (ARCH:815).
 3. **Yes:** reload slots and bookings, then the toast.
 4. **An error code:** show its sentence (section 6), reload, never send again by itself (ARCH:440).
-5. **No answer (network):** for a time of the grid, « Ouvrir / Fermer toute la journée », or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:436). For an answer, a cancellation, **« Annuler les rendez-vous de la journée »**, a copy, its undo or a meeting in person: always send the same call again, same id. The whole day is then cancelled, an appointment made in between included (Nadim, 2026-12-26).
+5. **No answer (network):** for a time of the grid, « Ouvrir / Fermer toute la journée », or the settings: reload first, and send again, same id, only if what she clicked still looks as it did before the click (ARCH:436). For an answer, a cancellation, **« Annuler les rendez-vous de la journée »**, a copy, its undo or a meeting in person: always send the same call again, same id. The whole day is then cancelled, an appointment made in between included (Nadim, 2026-12-26). Not once she has changed the same thing herself since: she is then told to look at the grid.
 
 Send **every** parameter, `null` when empty: only `update_settings` and the two reads have default values.
 
@@ -57,7 +57,7 @@ Send **every** parameter, `null` when empty: only `update_settings` and the two 
 
 **Tests, every step:** unit tests of the conversion on real server answers (exact fields: `42_counselor.test.sql`), with fake names only (« Élève Test 1 »); `docs/definition-of-done.md`; compare with `demo-final` at 375, 390 and 1280 px, light and dark. Nobody can sign in on `cio-dev` yet (`docs/STATUS.md`), so trying it for real waits for the Google key.
 
-**PR #67** (merged on 2026-12-26) stops the second click of a double-click for half a second (`doubleClick.js`). Keep it, and still disable buttons. Three double-clicks remain (`docs/STATUS.md`): a request in the calendar (its second click can land on « Accepter »), « Fermer toute la journée » (the link becomes « Ouvrir »), and Enter twice on « Annuler ».
+**PR #67** (merged on 2026-12-26) stops the second click of a double-click for half a second (`doubleClick.js`). Keep it, and still disable buttons. PR #90 covers the rest: a request in the calendar, « Fermer toute la journée », Enter twice on « Annuler », and closing a window with ✕ or by clicking around it (the second click could change the calendar behind).
 
 ## 2. Step 1: her grid
 
@@ -159,7 +159,7 @@ Both are new on screen: **Nadim approves the look before anything is built** (`v
 - Any time without an appointment, closed, open or protected, from now on; no student rule applies (ARCH:465-466).
 - Name: 40 characters at most, live counter, checked with `trimText` and `isCleanText(text, 40)` (`src/lib/text.js`). Empty is fine: « Rendez-vous en personne ».
 - Topic: the whole list of `topics.js` without « Autre ».
-- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:528). So keep the form as sent until the answer. **After a lost connection the fields stay locked and « Réessayer » sends the same id** (`docs/mockups/ajouter-rendez-vous.html`): a new id would say « vient d’être réservé » about her own meeting, or add a second one. If she gives up instead, reload the grid: the meeting may be there.
+- A retry must carry the same name, topic and time, or it is `bad_request` (ARCH:528). So keep the form as sent until the answer. **After a lost connection the fields stay locked and « Réessayer » sends the same id** (`docs/mockups/ajouter-rendez-vous.html`): a new id would say « vient d’être réservé » about her own meeting, or add a second one. If she gives up instead, reload the grid: the meeting may be there. If it was recorded and cancelled since, the action throws `changed_meanwhile`: unlock the fields, and her next click is a new meeting.
 - [PROPOSAL] A third choice next to « Ouvrir aux élèves » and « Temps protégé »: she picks it, clicks a time, and a small window opens. Few clicks, and the time is never typed.
 
 **« Annuler les rendez-vous de la journée »**
