@@ -30,7 +30,7 @@ The exact numbers and lists are in `docs/rules.md` only, so they can't drift. Ne
 - Plan anything bigger than a small fix in the pull request's description, then go without waiting. `/feature` is the full loop.
 - Done means shown, not claimed: `npm test`, `npm run lint`, `npm run build` (database: `npm run test:db`), then `docs/definition-of-done.md`. Tell Nadim what to open and click.
 - Then a reviewer agent: `code-reviewer` always, `security-privacy-auditor` for data, sign-in, e-mails or the database, `qa-tester` for a screen.
-- **Codex checkpoints:** a second AI reviews the design, the database and access rules, sign-in and roles, any booking or time logic, e-mails and timed jobs, Google Calendar, and the whole app before the pilot and before the launch. Stop that section, say "Codex checkpoint", and give the branch and the prompt from `docs/codex-review.md`. Don't merge it or build on it before the findings are handled; check each finding yourself. Push back if Nadim wants to skip one.
+- **Codex checkpoints:** a second AI reviews the design, the database and access rules, sign-in and roles, any booking or time logic, e-mails and timed jobs, Google Calendar, and the whole app before the pilot and before the launch. Stop that section, say "Codex checkpoint", and run the review yourself as `docs/codex-review.md` says (High effort, never fast mode). Don't merge it or build on it before the findings are handled; check each finding yourself. Push back if Nadim wants to skip one.
 - Versions, APIs and prices: check the current docs, not memory.
 - Code, comments, commits and docs are in English.
 
