@@ -761,3 +761,11 @@ I did not change files, install dependencies, create branches, contact GitHub, a
 - **What is written back of an ended visit** is taken away by the next page; a browser that refuses to erase has the keys overwritten instead, and can sign in again.
 
 **For Nadim:** a tab that stays out shows the sign-in screen, even if someone is still signed in on that device. A line could say so, with « Se déconnecter ». [PROPOSAL], not built: it changes a screen.
+
+**Checked again by `code-reviewer`, then tried by `qa-tester`** (Medium) in Chromium, with a fake Google and a fake server: two tabs, Back, Forward, reload, « Réessayer », offline, refused renewals. No tab ever showed another student's account. Corrected since:
+- a browser that refuses to erase could no longer sign in at all (the library saves a new session twice);
+- a stray quick tap on an error screen left for Google: the button now waits half a second there too.
+
+Left: if two tabs come back from Google together, one says « n'a pas abouti », and signs in at the next try. The same after Back, then Forward.
+
+**Final results:** app tests 903 pass, 0 fail, 4 skipped. Lint 0 errors, demo and live builds OK.
