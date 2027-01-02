@@ -1,6 +1,6 @@
 # The options Khaled found: Codex reviews
 
-_Khaled's proposal, 2026-12-28. **Waiting for Nadim's answer: nothing here is decided, and nothing is set up.** The rules in force stay those of `docs/codex-review.md`._
+_Khaled's proposal, 2026-12-28. **Waiting for Nadim's answer: nothing here is decided, except the test of option 4 (Q2), and nothing is set up.** The rules in force stay those of `docs/codex-review.md`._
 
 **For Claude Code:** when Nadim asks for « the options Khaled found », show him this page in short: the problem, the three options, Khaled's plan, then the questions one at a time. His answers go to `docs/decisions.md`, then this page is updated or removed.
 
@@ -16,9 +16,10 @@ _Khaled's proposal, 2026-12-28. **Waiting for Nadim's answer: nothing here is de
 |---|---|---|---|---|
 | **1. Today's way:** `@codex review` with the full prompt, plus the review by hand | By hand only | The subscription | No, for the one by hand | Keep for now |
 | **2. A GitHub Action** (`openai/codex-action`) | Yes | An API key, billed at each use | Yes | Doesn't suit us |
-| **3. A ChatGPT task started by a pull request** | Not confirmed | Khaled's subscription | Not confirmed | To test |
+| **3. A ChatGPT task started by a pull request** | Not confirmed | Khaled's subscription | Not confirmed | Made precise in 4 |
+| **4. Option 3 made precise (Claude's ping, flagged pull requests only), with the same task at a set time as a backup** (Nadim, 2026-12-28) | To check first | Khaled's subscription | Yes, to prove | **To test first, both:** `docs/test-scheduled-codex.md` |
 
-**Fallback,** if 3 fails: a full review by hand at every checkpoint, with the best model.
+**Fallback,** if 4 fails: a full review by hand at every checkpoint, with the best model.
 
 ### Option 2: why not
 [The action](https://github.com/openai/codex-action) lets us choose the model and the effort, but it needs an OpenAI API account, paid on top of the subscription. Using a ChatGPT login instead is ruled out: OpenAI says [not to do it for a public repository](https://learn.chatgpt.com/docs/auth/ci-cd-auth), and ours is public.
@@ -50,12 +51,12 @@ _Khaled's proposal, 2026-12-28. **Waiting for Nadim's answer: nothing here is de
 
 ## Khaled's plan
 1. Keep option 1 for now, with the review by hand **at all 8 checkpoints, even after the trial.**
-2. Meanwhile, Khaled tests option 3 on PR #79.
+2. Meanwhile, Khaled tests option 4 on PR #79 (`docs/test-scheduled-codex.md`).
 3. If it works, Nadim and Khaled compare it with the review by hand, then decide. If it fails: the fallback.
 
 ## Questions for Nadim
 - **Q1. Keep the review by hand at all 8 checkpoints, even once the trial ends?** Khaled proposes: yes.
-- **Q2. May Khaled test option 3 on PR #79?** Khaled proposes: yes. PR #79 already has three Codex reviews, two on GitHub and one by hand, so this would be a fourth: an exception to « never a third », for the test only.
+- **Q2. May Khaled test option 3 on PR #79? Answered by Nadim on 2026-12-28:** test option 4 instead, on PR #79. One more review than « never a third », for the test only.
 - **Q3. If ChatGPT can't post on GitHub by itself, may we use a connector (Slack, a document or Linear)?** Only to answer if that happens.
 
 The Codex review of PR #79 has questions of its own for Nadim, on the e-mails: they are at the end of `docs/reviews/2026-12-28-action-emails-by-hand.md`.
