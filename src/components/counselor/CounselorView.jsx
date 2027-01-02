@@ -24,7 +24,9 @@ import {
   weekDays,
 } from '@/lib/dates'
 import { bookingBlockHint } from '@/lib/messages'
+import { isProtectClick, readShortcut, saveShortcut } from '@/lib/protectShortcut'
 import { dayBookingBlock, weekSlotMinutes } from '@/lib/rules'
+import { browserStorage } from '@/lib/theme'
 import BookingDetailsDialog from './BookingDetailsDialog'
 import CounselorCell from './CounselorCell'
 import CounselorToolbar from './CounselorToolbar'
@@ -89,6 +91,7 @@ export default function CounselorView({
 }) {
   const { slots, bookings, settings, messages, notifications } = state
   const [tool, setTool] = useState('open')
+  const [shortcut, setShortcut] = useState(() => readShortcut(browserStorage()))
   const [openBookingId, setOpenBookingId] = useState(null)
   const [shownMessage, setShownMessage] = useState(null) // { messageId, to }
 
@@ -168,6 +171,11 @@ export default function CounselorView({
         onSettingsChange={(changes) => actions.updateSettings(changes, now)}
         theme={theme}
         onThemeChange={onThemeChange}
+        shortcut={shortcut}
+        onShortcutChange={(value) => {
+          setShortcut(value)
+          saveShortcut(browserStorage(), value)
+        }}
         onCopyPreviousWeek={copyPreviousWeek}
       />
 
@@ -217,7 +225,7 @@ export default function CounselorView({
               dayLabel={formatLongDate(date)}
               disabled={date < today}
               blockHint={block ? bookingBlockHint(block, date, settings, state.closedDays) : null}
-              onToggle={() => actions.toggleCell(date, time, tool)}
+              onToggle={(event) => actions.toggleCell(date, time, isProtectClick(event, shortcut) ? 'protected' : tool)}
               onOpenBooking={() => setOpenBookingId(cell.booking.id)}
             />
           )

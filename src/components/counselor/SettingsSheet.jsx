@@ -21,6 +21,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatTime } from '@/lib/dates'
+import { SHORTCUTS, shortcutLabel } from '@/lib/protectShortcut'
 import { CUTOFF_TIMES, DEFAULT_SLOT_MINUTES, SLOT_LENGTHS } from '@/lib/rules'
 
 // Same order as THEMES in src/lib/theme.js.
@@ -30,8 +31,10 @@ const THEME_OPTIONS = [
   { id: 'dark', label: 'Sombre', icon: Moon, hint: 'Toujours sombre.' },
 ]
 
+const isMac = /Mac/.test(globalThis.navigator?.platform ?? '')
+
 // Counselor settings. Changes apply immediately: no "save" button to forget.
-export default function SettingsSheet({ settings, onChange, theme, onThemeChange }) {
+export default function SettingsSheet({ settings, onChange, theme, onThemeChange, shortcut, onShortcutChange }) {
   const themeHint = THEME_OPTIONS.find((t) => t.id === theme)?.hint
 
   return (
@@ -114,6 +117,30 @@ export default function SettingsSheet({ settings, onChange, theme, onThemeChange
           </div>
 
           <Separator />
+
+          {/* Not on phones: they have no keyboard. */}
+          <div className="hidden flex-col gap-2 md:flex">
+            <Label htmlFor="protect-shortcut">Raccourci pour le temps protégé</Label>
+            <Select value={shortcut} onValueChange={onShortcutChange}>
+              <SelectTrigger id="protect-shortcut" className="w-full data-[size=default]:h-11 md:data-[size=default]:h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SHORTCUTS.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {shortcutLabel(id, isMac)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-sm text-muted-foreground">
+              {shortcut === 'none'
+                ? 'Pour protéger un créneau, choisissez « Temps protégé » au-dessus du planning.'
+                : 'Sur un créneau, le marque en temps protégé. Une deuxième fois, le ferme.'}
+            </p>
+          </div>
+
+          <Separator className="hidden md:block" />
 
           {/* Demo shortcut: this also changes the student view (see src/lib/theme.js). */}
           <div className="flex flex-col gap-2">
