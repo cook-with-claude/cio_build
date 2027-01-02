@@ -10,6 +10,11 @@ _Newest first. Only what Nadim, the counselor or the school decided, with the da
 - **High effort, never fast mode** (Nadim). Extra High only for the two reviews of the whole app, before the pilot and before the launch. Replaces Extra High at every checkpoint (2026-12-27).
 - How: `docs/codex-review.md`, « How ».
 
+## 2026-12-30: two questions from Codex about the e-mails (PR #79)
+- **One e-mail to the counselor for every closure that waits,** with the right reason beside each date, not one per closure (Nadim).
+- **A student who books the same time again no longer gets the old « annulé »** if it hasn't left yet: only the e-mail about the new appointment (Nadim). The same for a refusal.
+- **The French for a longer time already lost is approved** (Nadim): « La durée de 50 minutes n’est plus possible : si votre demande est acceptée, le rendez-vous durera 25 minutes. »
+
 ## 2026-12-30: the counselor's two mockups, and a shortcut
 - **« Ajouter un rendez-vous »: version A,** a third choice next to « Temps protégé », then the time in the calendar (Nadim; `docs/mockups/ajouter-rendez-vous.html`).
 - **« Annuler les rendez-vous de la journée »: version A,** a link under the day's name (Nadim; `docs/mockups/annuler-journee.html`).

@@ -99,6 +99,17 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **What it does.** Fills the places of the table above. No new table.
 
+**Built** (`supabase/migrations/20261227000000_action_emails.sql`; tests: `49_action_emails`, and races in `41_booking_races` and `48_tick_races`). Nothing is sent yet. Choices to know before changing it:
+- **One kind of outbox row per text** of `docs/emails.md`. The migration lists them.
+- **Only the latest news waits.** `private.queue_booking_email`, the one way in, first takes back what is still `queued` about that booking: no « demande envoyée » after the answer, no « confirmé » after « annulé ». So every text must say all the student needs. A `claimed` row is left alone: the sender reads the booking again.
+- **The same time booked again** by the same student: the new e-mail also takes back the « annulé » or the refusal of the old booking, if still `queued` (`private.take_back_replaced_emails`; Nadim, 2026-12-30). Same start, whatever the lengths: each e-mail says its own.
+- **An account can't be deleted while its « annulé », its refusal or her late-cancellation notice must still leave** (`email_waiting`, in `private.users_delete_guard`): the e-mails go with the account. Until the sender exists, that means until the session's time has passed. A deletion that can't wait names the e-mails whose person was told by hand (`private.account_emails`, then `private.delete_account` with their ids; `docs/runbook.md`).
+- **A student's answer never repeats what an ended appointment was about** (`private.student_answer`), and a retry is answered from one look at the database (`private.retry_answer`).
+- **Queue only after a real change,** never before the early returns (« already cancelled », « already so »): a second tap would otherwise take back the « annulé » that waits.
+- **`private.clear_day` queues everything for an emptied day,** her line included, so `close_days` and `add_holiday` were not replaced and gap 1 is closed. The « M4 » comment still inside `close_days` is out of date.
+- **Her line about a closure:** one row per day that lost something, a meeting in person included (only she can tell that student). If the day is closed again, a new line covers whatever the first one hasn't told her yet, with all its tries even if the first had already failed some.
+- **The live copies** of `book_slot`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `private.clear_day` and `private.queue_booking_email` are now in that file: start from them, not from the table at the top. (`private.queue_day_email`, proposed in step 1, wasn't needed: her list is queued by the tick, her closure line by `private.queue_closure_notice`.)
+
 | Event | E-mail | To | Queued by | Never twice because |
 |---|---|---|---|---|
 | Student books, approval on | request sent | student | `book_slot`, after the insert | a retry or second tap returns earlier (`book_slot:365`, `:419`, `:426`) |
@@ -111,7 +122,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 | She cancels one booking | « annulé » | student | `cancel_booking` | already cancelled → returns before (`day_settings:602`) |
 | She cancels the day | « annulé », each | students | `clear_day` | only active bookings change; the click's id |
 | Closure or new holiday | « annulé », by the school | students | `clear_day` | same |
-| Closure or new holiday | one line | her | `close_days`, `add_holiday` | one row per day; sent together (gap 3) |
+| Closure or new holiday | one line | her | `clear_day` | one row per day; sent together (gap 3) |
 | Student cancels in time | **none**: they did it themselves | – | – | – |
 | Student cancels late | who, when, why | her | `cancel_my_booking` | already cancelled → returns before (`book_slot:648`) |
 | Cutoff + 5 minutes | « Liste définitive » | her | tick | `lists_sent` |
@@ -120,7 +131,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 | Meeting in person: recorded, cancelled, its day closed | **none** (no address) | – | – | refused by the helper |
 | Closure called off, or cutoff hour changed | **none** (gaps 5 and 6) | – | – | – |
 
-**Replaced:** `book_slot`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `close_days`, `add_holiday`. With `book_slot`, **two fixes already promised** (`architecture.md` 8.1): on a retry, read the settings and the clock before the booking (`book_slot:365-368`), and call `private.drop_long_requests` instead of its own copy (`book_slot:551-557`).
+**Replaced:** `book_slot`, `cancel_my_booking`, `answer_request`, `cancel_booking`, `clear_day`, `queue_booking_email`. With `book_slot`, **two fixes already promised** (`architecture.md` 8.1): on a retry, read the clock, then the settings and the booking in one look (`private.retry_answer`), and call `private.drop_long_requests` instead of its own copy (`book_slot:551-557`).
 
 **Crash:** the action and its row are one transaction, so never one without the other.
 
@@ -146,11 +157,22 @@ Always `create or replace` with the same arguments: the generated calendar files
 |---|---|
 | request sent | still waiting, and the day not closed |
 | confirmed, « 50 minutes » | still confirmed, session not started |
-| refused, « annulé » | still so, session time not passed |
+| refused, « annulé » | still so, session time not passed, and the same student has no newer booking at the same date and time (Nadim, 2026-12-30) |
 | reminder | still confirmed, today, session not started |
 | late cancellation | session time not passed |
 | « Liste définitive », closure line | day not over (15:00) |
 | requests waiting | something still waits, same day |
+
+**To build with step 2's rows:**
+- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names: the right one beside each date (Nadim, 2026-12-30). « La liste que vous avez reçue » only if that list really left **and was written before the closure**: compare with `updated_at` of the appointments the school cancelled that day. **So the sender keeps the moment it wrote each list** (`lists_sent` only says when it was queued). A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`. That count can be 0 (the account was deleted since, its bookings with it): send nothing for that day.
+- **A closure called off before its e-mails left:** the appointments stay cancelled, so never drop `closure_cancelled` or `closure_notice` for that reason. If the day is no longer off, the student gets text 7b (« Le CPF est fermé » would be false). Her line needs its own sentence: to add to `docs/emails.md`.
+- **To test:** a sender that crashed leaves its row `claimed`, so later news doesn't take it back. « Confirmé » and « passe à 50 minutes » could then leave in the wrong order. Same for an « annulé » being sent when the student books that time again: if the sending fails, its next try must be dropped.
+- **To build before the first e-mail is sent: a stop on one account,** for when IT gives its address to someone else. Otherwise the former holder's e-mails reach the new one, with the topic: the « annulé » that must come before their account can be deleted, or everything about a student who was renamed, until `follow_rename`. Each point with a test, and the line in `docs/runbook.md` (« account_conflict »):
+  - on the **account**, not the address, or the new holder would get nothing either; it goes with the account, and `follow_rename` lifts it;
+  - the sender looks at it just before sending, for an e-mail it has already claimed too;
+  - the counselor's e-mails aren't stopped;
+  - it only helps once someone knows: `account_conflict` shows when the new holder signs in, so ask IT to tell us before (Q5). See also 11 below.
+- **The first day it is switched on,** rows can be weeks old (every action has filled the outbox since step 2): Q9.
 
 **A crash halfway:** taken but not sent → free again after 5 minutes. Sent but not ticked off → sent **twice**, a choice already made (choice 20).
 
@@ -205,7 +227,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 
 **To settle or fix before step 1 or 2**
 
-1. **A new holiday tells her nothing.** `private.add_holiday` cancels appointments (`closure:503`) but has no « M4 » comment; only `close_days` has (`closure:360`). `architecture.md:613` wants one line for both.
+1. _(Closed by step 2.)_ **A new holiday tells her nothing.** `private.add_holiday` cancels appointments (`closure:503`) but has no « M4 » comment; only `close_days` has (`closure:360`). `architecture.md:613` wants one line for both.
 2. **E-mails about something already over.** Two holes.
    - `settle_day` (`day_settings:143-149`) accepts whatever waits on the day, sessions of this morning included, and `update_settings` calls it for today (`day_settings:493-496`). The design excludes past **days** (`architecture.md:604`), not past **sessions**. The helper of step 1 checks the start time.
    - The sender drops an e-mail when the booking **changed** (`architecture.md:671`), not when its time has **passed**. A mailbox blocked for 3 days would then send old reminders. Hence the table of step 3.
@@ -220,7 +242,7 @@ Always `create or replace` with the same arguments: the generated calendar files
 8. **An account created in July would be erased every time the job runs.** The job starts again if « anything it should have deleted is there again » (`architecture.md:618`), and an account counts as used only with a new class, booking or timetable (`:591`). A new student who signs in on 10 July can have none: a class can't be chosen before 14 days from the start (`sign_in:634`). Recommended: an account created after the last day counts as used, and « there again » looks at dated data only.
 9. **The 13-month limit against accounts in use.** « Nothing is kept more than 13 months » (`architecture.md:629`), yet an account kept by a late run can pass 13 months while in use. If it holds an appointment, the database refuses, and the whole run fails. Recommended: the limit is for bookings, times, clicks and timetables, and for accounts unused since.
 10. **Daily caps with nothing to count.** The design wants caps per person and an alert on unusual volume (`architecture.md:607`), but deletes a row once sent (`:827`). Recommended: keep sent rows 48 hours (kind and id only).
-11. **Which address?** The app writes to the address of the first sign-in, which IT may have given to someone else since (`architecture.md:657`). The database already knows the address Google gave at the last sign-in (`sign_in:154`). Q5.
+11. **Which address?** The app writes to the address of the first sign-in, which IT may have given to someone else since (`architecture.md:657`). The database already knows the address Google gave at the last sign-in (`sign_in:154`). Q5. Also settle: a former student's account deleted because their address went to someone else. Their « annulé » must not leave for the new person: nobody waits for it (`docs/runbook.md`, « account_conflict »), and the sender needs a way to stop it (step 3).
 12. **The demo's texts still speak of automatic refusals,** replaced on 2026-12-18: `autoDeclinedMessage` and « Demandes refusées automatiquement » in `src/lib/messages.js`, and `cutoffSummary` in `src/state/selectors.js:105`. The list must not be sent with them.
 
 **Times computed in two places**
@@ -246,12 +268,13 @@ Q1, Q2 and Q3 are also in `docs/emails.md` (questions 4 and 3, and its last cont
 **Before step 1 or 2**
 - **Q1. She declines only the extra 25 minutes, or another student takes them: does the student get an e-mail?** Decided for the cutoff: no (`architecture.md` 9). Not clear when she declines herself (`architecture.md:460`). Recommended: no e-mail in all three cases; the app shows 25 minutes.
 - **Q2. « Des demandes attendent votre réponse »: at what time, and on weekends and holidays too?** Recommended: 8:00 every day. Monday's requests are accepted on Saturday at 13:35, so a weekday-only e-mail would miss them. A request made later that morning for a day closing at 13:35 is accepted without an e-mail to her. Needed for step 4 only, but it is better asked with Q3.
-- **Q3. A closure that cancels nothing, after her list has gone: one line to her or none?** Recommended: none (your decision of 2026-12-08). And one e-mail per closure, not per day.
+- **Q3. A closure that cancels nothing, after her list has gone: one line to her or none?** Recommended: none (your decision of 2026-12-08). _(Answered as recommended. Several closures that did cancel something: one e-mail for all those that wait, Nadim, 2026-12-30.)_
 - **Q4. The switch, off by default, and up to 3 lists at once on the first day it is on: fine?** Recommended: yes, switched on by a runbook line, on a day you choose.
 
 **Before step 3**
 - **Q5. If Google now gives another address than the one stored: write to the new one?** Recommended: yes, if it is on the school's domain. IT still has to tell us before giving an old address to someone else.
 - **Q6. Sent rows kept 48 hours (a kind and an id, no name), to count and to spot a flood?** Recommended: yes.
+- **Q9. What becomes of the e-mails that waited before the sender was first switched on?** Recommended: emptied just before, as a runbook line. No real student books before the sender works (`cancel_day` and closures already require it), so nobody loses anything.
 
 **Before step 5**
 - **Q7. The two rules of gaps 8 and 9:** an account created after the last day of school is kept; the 13-month limit spares an account in use. Recommended: yes to both.

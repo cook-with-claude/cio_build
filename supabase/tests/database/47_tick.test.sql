@@ -70,10 +70,12 @@ create function pg_temp.bk(k text) returns text language sql security definer as
     from public.bookings b where b.id = pg_temp.id(k)
 $f$;
 -- What waits in the outbox: « 10 11 » = the confirmations of bookings 10 and 11;
--- « list Wed 13 » = her list for that day.
+-- « 10 day_cancelled » = another e-mail about booking 10; « list Wed 13 », « notice
+-- Wed 13 » = her list, or her line about a closure, for that day.
 create function pg_temp.outbox() returns text language sql security definer as $f$
   select coalesce(string_agg(x, ' ' order by x collate "C"), 'empty')
-    from (select case o.kind when 'final_list' then 'list ' || to_char(o.day, 'Dy DD') when 'booking_confirmed' then right(o.booking_id::text, 2) else o.kind end
+    from (select case o.kind when 'final_list' then 'list ' || to_char(o.day, 'Dy DD') when 'closure_notice' then 'notice ' || to_char(o.day, 'Dy DD')
+                             when 'booking_confirmed' then right(o.booking_id::text, 2) else right(o.booking_id::text, 2) || ' ' || o.kind end
                  || case when o.state <> 'queued' then ' ' || o.state else '' end
             from private.outbox o) y (x)
 $f$;
@@ -258,9 +260,9 @@ select pg_temp.reset();
 select pg_temp.fixture('10', '2027-01-13', '08:40', 'pending');
 select pg_temp.fixture('11', '2027-01-13', '10:05', 'confirmed');
 select pg_temp.at('2027-01-11 13:35');
-select is(pg_temp.cancel_day('2027-01-13') || ' ' || pg_temp.outbox(), 'done empty', 'a day cancelled at the cutoff second: no confirmation is left');
+select is(pg_temp.cancel_day('2027-01-13') || ' ' || pg_temp.outbox(), 'done 10 day_cancelled 11 day_cancelled', 'a day cancelled at the cutoff second: no confirmation is left');
 select is(pg_temp.bk('10') || ', ' || pg_temp.bk('11'), 'cancelled by=counselor auto, cancelled by=counselor', 'both are cancelled');
-select is(pg_temp.tick('2027-01-11 13:40'), 'list Mon 11 list Tue 12 list Wed 13', 'the job adds no confirmation, and her list still goes');
+select is(pg_temp.tick('2027-01-11 13:40'), '10 day_cancelled 11 day_cancelled list Mon 11 list Tue 12 list Wed 13', 'the job adds no confirmation, and her list still goes');
 -- After the job queued them. A sender may already be on one; Thursday isn't touched.
 select pg_temp.reset();
 select pg_temp.fixture('10', '2027-01-13', '08:40', 'pending');
@@ -272,7 +274,7 @@ update private.outbox set state = 'claimed', claimed_until = private.now_moment(
 -- On Wednesday at 08:50, 08:40 has started: kept, with what waits for it.
 select pg_temp.at('2027-01-13 08:50');
 select is(pg_temp.cancel_day('2027-01-13'), 'done', 'she falls ill on Wednesday at 08:50');
-select is(pg_temp.outbox(), '10 11 claimed 13 list Tue 12 list Wed 13',
+select is(pg_temp.outbox(), '10 11 claimed 11 day_cancelled 12 day_cancelled 13 list Tue 12 list Wed 13',
   'what waited for an appointment she cancels is taken back; not what a sender is on, a session already started, another day or her lists');
 select is(concat_ws(', ', pg_temp.bk('10'), pg_temp.bk('11'), pg_temp.bk('12')), 'confirmed auto, cancelled by=counselor auto, cancelled by=counselor auto', 'the session under way is kept');
 
@@ -282,29 +284,29 @@ select is(concat_ws(', ', pg_temp.bk('10'), pg_temp.bk('11'), pg_temp.bk('12')),
 select pg_temp.reset();
 select pg_temp.fixture('10', '2027-01-13', '08:40', 'pending');
 select is(pg_temp.close('2027-01-13'), 'Wednesday 2027-01-13: closed, appointments cancelled: 1', 'closed at 10:00');
-select is(pg_temp.tick('2027-01-11 13:40'), 'list Mon 11 list Tue 12', 'no confirmation and no list for a day closed before its cutoff');
+select is(pg_temp.tick('2027-01-11 13:40'), '10 closure_cancelled list Mon 11 list Tue 12 notice Wed 13', 'no confirmation and no list for a day closed before its cutoff');
 -- Between the cutoff and the list: her list was promised, it goes.
 select pg_temp.reset();
 select pg_temp.fixture('10', '2027-01-13', '08:40', 'pending');
 select is(pg_temp.tick('2027-01-11 13:35'), '10 list Mon 11 list Tue 12', 'setup: the request is accepted at 13:35');
 select pg_temp.at('2027-01-11 13:38');
-select is(pg_temp.close('2027-01-13') || ' / ' || pg_temp.outbox(), 'Wednesday 2027-01-13: closed, appointments cancelled: 1 / list Mon 11 list Tue 12', 'closed at 13:38: its confirmation is taken back');
-select is(pg_temp.tick('2027-01-11 13:40'), 'list Mon 11 list Tue 12 list Wed 13', 'her list still goes at 13:40, though the day is now off');
+select is(pg_temp.close('2027-01-13') || ' / ' || pg_temp.outbox(), 'Wednesday 2027-01-13: closed, appointments cancelled: 1 / 10 closure_cancelled list Mon 11 list Tue 12 notice Wed 13', 'closed at 13:38: its confirmation is taken back');
+select is(pg_temp.tick('2027-01-11 13:40'), '10 closure_cancelled list Mon 11 list Tue 12 list Wed 13 notice Wed 13', 'her list still goes at 13:40, though the day is now off');
 -- Called off after the list: not sent again.
 select is(pg_temp.call($$ select string_agg(l, '') from private.reopen_closure((select max(closure) from private.closures)) l $$), 'Wednesday 2027-01-13: a school day again', 'the closure is called off');
-select is(pg_temp.tick('2027-01-11 13:45'), 'list Mon 11 list Tue 12 list Wed 13', 'no second list');
+select is(pg_temp.tick('2027-01-11 13:45'), '10 closure_cancelled list Mon 11 list Tue 12 list Wed 13 notice Wed 13', 'no second list');
 -- The same closure at 13:36, before the job ran at all.
 select pg_temp.reset();
 select pg_temp.fixture('10', '2027-01-13', '08:40', 'pending');
 select pg_temp.at('2027-01-11 13:36');
-select is(pg_temp.close('2027-01-13') || ' / ' || pg_temp.outbox(), 'Wednesday 2027-01-13: closed, appointments cancelled: 1 / empty', 'closed at 13:36, the job late: nothing to a student');
-select is(pg_temp.tick('2027-01-11 13:40'), 'list Mon 11 list Tue 12 list Wed 13', 'and her list goes');
+select is(pg_temp.close('2027-01-13') || ' / ' || pg_temp.outbox(), 'Wednesday 2027-01-13: closed, appointments cancelled: 1 / 10 closure_cancelled notice Wed 13', 'closed at 13:36, the job late: « annulé », never « confirmé »');
+select is(pg_temp.tick('2027-01-11 13:40'), '10 closure_cancelled list Mon 11 list Tue 12 list Wed 13 notice Wed 13', 'and her list goes');
 -- A new holiday, through the calendar's own import.
 select pg_temp.reset();
 select pg_temp.fixture('10', '2027-01-13', '08:40', 'pending');
 select pg_temp.at('2027-01-11 13:36');
 select is(pg_temp.call($$ select private.add_holiday('2027-01-13', 'Fête test', '2026-2027', private.settle_before_import()) $$) || ' / ' || pg_temp.outbox(),
-  'Wednesday 2027-01-13: a holiday, appointments cancelled: 1 / empty', 'a new holiday past the cutoff: no confirmation is left');
+  'Wednesday 2027-01-13: a holiday, appointments cancelled: 1 / 10 closure_cancelled notice Wed 13', 'a new holiday past the cutoff: no confirmation is left');
 delete from private.days_off where label = 'Fête test';
 
 -- --- One day fails ------------------------------------------------------------------------------------------

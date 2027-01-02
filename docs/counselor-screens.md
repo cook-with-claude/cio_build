@@ -61,7 +61,7 @@ Send **every** parameter, `null` when empty: only `update_settings` and the two 
 
 ## 2. Step 1: her grid
 
-**She** picks « Ouvrir aux élèves » or « Temps protégé », clicks times, opens or closes a whole day, copies last week, and can undo the copy.
+**She** picks « Ouvrir aux élèves » or « Temps protégé », clicks times, opens or closes a whole day, copies last week, and can undo the copy. **Ctrl + click (⌘ on a Mac) is « Temps protégé »,** whatever the tool; she can pick another key or none in « Réglages », kept in her browser (`src/lib/protectShortcut.js`; Nadim, 2026-12-30). Keep both when the grid is connected.
 
 | Control | Demo today | Server call | Comes back | Codes |
 |---|---|---|---|---|

@@ -536,8 +536,10 @@ select throws_ok(
   'P0001', 'reason_required', 'the reasons are ids, not the screen''s words: reason_required');
 select is(
   (select public.cancel_my_booking((select id from ids where student_id = '00000000-0000-4000-8000-0000000000a1'), 'controle')
-     ->> 'late_reason'),
-  'controle', 'with « Contrôle ou examen »: cancelled late');
+     - 'id' - 'date' - 'start_time' - 'end_time'),
+  '{"status": "cancelled", "auto_accepted": true, "topic": null, "topic_other": null,
+    "long_status": null, "cancelled_by": "student", "late_reason": null}'::jsonb,
+  'with « Contrôle ou examen »: cancelled late; the topic and the reason aren''t sent back (rule 2)');
 reset role;
 select results_eq(
   $$ select b.status, b.cancelled_by, b.late_reason, b.slot_id from public.bookings b

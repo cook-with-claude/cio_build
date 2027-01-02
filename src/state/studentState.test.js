@@ -147,14 +147,15 @@ test('the single answer of book_slot or cancel_my_booking is converted the same 
     date: WED,
     start_time: '09:05',
     end_time: '09:30',
-    topic: 'sat',
+    // Over, so the server no longer says what it was about, nor why (rule 2).
+    topic: null,
     topic_other: null,
     long_status: null,
     cancelled_by: 'student',
-    late_reason: 'Malade',
+    late_reason: null,
   }
   const booking = studentBooking(answer, ME)
-  assert.equal(booking.lateReason, 'Malade')
+  assert.deepEqual([booking.topic, booking.lateReason], [null, null])
   assert.equal(booking.cancelledBy, 'student')
   assert.equal(booking.studentId, ME)
   assert.equal(booking.start, '09:05')
