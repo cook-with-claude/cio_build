@@ -65,16 +65,17 @@ function fakeServer(answers = {}) {
   return server
 }
 
-// One browser tab. `base`: the storage, shared by the tabs of one browser.
-async function openTab({ href, server = fakeServer(), base = memoryStorage(), online = () => true } = {}) {
-  if (href) openPage(href)
-  const storage = sessionStorageOn(base)
+// One browser tab. `base`: the storage shared by the tabs of one browser; `own`: this
+// tab's. `isOpen: false` doesn't wait for start(), for a server that is slow.
+async function openTab({ href, server = fakeServer(), base = memoryStorage(), own = memoryStorage(), online = () => true, isOpen = true } = {}) {
+  openPage(href ?? `${APP}/`)
+  const storage = sessionStorageOn(base, own)
   const timers = []
   let wake
   const page = globalThis.window
   const session = createSession({
     storage,
-    makeClient: (own) => createSupabaseClient({ url: 'https://db.test', key: 'sb_publishable_test', storage: own, fetch: server.fetch }),
+    makeClient: (kept) => createSupabaseClient({ url: 'https://db.test', key: 'sb_publishable_test', storage: kept, fetch: server.fetch }),
     env: {
       href: () => page.location.href,
       origin: () => APP,
@@ -86,9 +87,10 @@ async function openTab({ href, server = fakeServer(), base = memoryStorage(), on
   })
   const seen = []
   session.subscribe(() => seen.push(session.getSnapshot()))
-  await session.start()
+  const started = session.start()
+  if (isOpen) await started
   await settled()
-  return { session, server, base, seen, timers, page, wake: (type = 'storage', persisted = false) => wake({ type, persisted }), now: () => session.getSnapshot() }
+  return { session, server, base, own, started, seen, timers, page, wake: (type = 'storage', persisted = false) => wake({ type, persisted }), now: () => session.getSnapshot() }
 }
 
 const NOW = () => Math.floor(Date.now() / 1000)
@@ -98,8 +100,8 @@ function browserOf(account, { left = 3600, token = keyOf(account, 0) } = {}) {
   signInto(base, account, { left, token })
   return base
 }
-function signInto(base, account, { left = 3600, token = keyOf(account, 0) } = {}) {
-  base.setItem(SESSION_KEY, JSON.stringify({ access_token: token, refresh_token: `r-${account}`, token_type: 'bearer', expires_in: 3600, expires_at: NOW() + left, user: { id: account } }))
+function signInto(base, account, { left = 3600, token = keyOf(account, 0), visit = `visit-${account}` } = {}) {
+  base.setItem(SESSION_KEY, JSON.stringify({ access_token: token, refresh_token: `r-${account}`, token_type: 'bearer', expires_in: 3600, expires_at: NOW() + left, user: { id: account }, visit }))
 }
 const keysOf = (base) => Array.from({ length: base.length }, (_, i) => base.key(i))
 
@@ -131,7 +133,7 @@ test('signing in goes to Google, always asks which account, and one tap is enoug
   assert.equal(tab.now().busy, true)
   tab.wake('pageshow', true) // back with the browser's arrow
   assert.equal(tab.now().busy, false)
-  assert.deepEqual(keysOf(tab.base), []) // a written link can't pass for the return
+  assert.deepEqual([...keysOf(tab.base), ...keysOf(tab.own)], []) // a written link can't pass for the return
 })
 
 test('Google never opens: the button works again after a while', async () => {
@@ -157,7 +159,7 @@ test('signing in without a network says so, and stays here', async () => {
 test('signing in fails before leaving: said at once', async () => {
   const base = memoryStorage()
   const tab = await openTab({ base })
-  base.setItem = () => {
+  tab.own.setItem = () => {
     throw new Error('full')
   }
   await tab.session.signIn()
@@ -167,7 +169,7 @@ test('signing in fails before leaving: said at once', async () => {
 test('start() twice (StrictMode) makes one client and reads the return once', async () => {
   let made = 0
   const session = createSession({
-    storage: sessionStorageOn(memoryStorage()),
+    storage: sessionStorageOn(memoryStorage(), memoryStorage()),
     makeClient: () => ((made += 1), { auth: { onAuthStateChange() {} } }),
     env: { href: () => `${APP}/`, onWake() {} },
   })
@@ -181,7 +183,7 @@ async function comeBack(search, options = {}) {
   await first.session.signIn()
   const back = new URL(new URL(went).searchParams.get('redirect_to'))
   for (const [name, value] of new URLSearchParams(search)) back.searchParams.set(name, value)
-  return openTab({ ...options, base: first.base, href: back.href })
+  return openTab({ ...options, base: first.base, own: first.own, href: back.href })
 }
 
 test('back from Google: signed in, a clean address, and only the session is kept', async () => {
@@ -190,7 +192,7 @@ test('back from Google: signed in, a clean address, and only the session is kept
   assert.equal(tab.page.location.href, `${APP}/`)
   assert.deepEqual(keysOf(tab.base), [SESSION_KEY])
   const kept = JSON.parse(tab.base.getItem(SESSION_KEY))
-  assert.deepEqual(Object.keys(kept).sort(), ['access_token', 'expires_at', 'expires_in', 'refresh_token', 'token_type', 'user'])
+  assert.deepEqual(Object.keys(kept).sort(), ['access_token', 'expires_at', 'expires_in', 'refresh_token', 'token_type', 'user', 'visit'])
   assert.deepEqual(kept.user, { id: 'A' })
   assert.doesNotMatch(tab.base.getItem(SESSION_KEY), /google-key|example\.test|Élève/)
 })
@@ -342,16 +344,218 @@ test('a late renewal of the student who left touches neither the next one nor th
   answer()
   await settled()
   assert.equal(other.now().account, 'B')
-  assert.equal(sessionStorageOn(other.base).read().token, keyOf('B', 0))
+  assert.equal(JSON.parse(other.base.getItem(SESSION_KEY)).access_token, keyOf('B', 0))
   assert.ok(server.calls.every(({ token }) => token !== `Bearer ${keyOf('B', 0)}`))
 
   const same = await leave()
   await same.session.signIn()
-  const codes = keysOf(same.base)
+  const codes = keysOf(same.own)
   assert.ok(codes.length > 0)
   answer()
   await settled()
-  assert.deepEqual(keysOf(same.base), codes)
+  assert.deepEqual(keysOf(same.own), codes)
+
+  // The same, when the late answer is a refusal: the library then erases its own keys.
+  for (const error_code of ['refresh_token_not_found', 'refresh_token_already_used']) {
+    server.answers.renewal = () => new Promise((resolve) => (answer = () => resolve(json(400, { code: 400, error_code }))))
+    const refused = await leave()
+    await refused.session.signIn()
+    const before = keysOf(refused.own)
+    answer()
+    await settled()
+    assert.deepEqual(keysOf(refused.own), before)
+  }
+})
+
+// --- Two tabs of one shared computer (Codex, 2027-01-02) ---------------------------
+
+// Leaves for Google in a new tab; back(search) opens the page it comes back to.
+async function departure(options) {
+  const first = await openTab(options)
+  await first.session.signIn()
+  return (search = 'code=abc', more = {}) => openTab({ ...options, ...more, base: first.base, own: first.own, href: `${APP}/?${search}` })
+}
+const accountIn = (base) => JSON.parse(base.getItem(SESSION_KEY))?.user.id
+
+// A comes back from Google and the server is slow.
+async function slowArrival(base) {
+  const server = fakeServer()
+  let answer
+  server.answers.exchange = () => new Promise((resolve) => (answer = () => resolve(json(200, server.session('A')))))
+  const back = await departure({ base, server })
+  const tab = await back('code=abc', { isOpen: false })
+  assert.equal(tab.now().status, 'starting')
+  return { tab, answer: async () => (answer(), await tab.started, await settled()) }
+}
+
+test('a late return from Google never takes the place of the student who signed in since', async () => {
+  const base = memoryStorage()
+  const { tab, answer } = await slowArrival(base)
+  const next = await (await departure({ base, server: fakeServer({ exchange: () => json(200, fakeServer().session('B')) }) }))()
+  assert.equal(next.now().account, 'B')
+  await answer()
+  assert.equal(accountIn(base), 'B')
+  assert.deepEqual(tab.now(), { status: 'signedOut', reason: 'failed', busy: false })
+})
+
+test('nor does it sign anyone in once that student has left', async () => {
+  const base = memoryStorage()
+  const { tab, answer } = await slowArrival(base)
+  const next = await (await departure({ base, server: fakeServer({ exchange: () => json(200, fakeServer().session('B')) }) }))()
+  await next.session.end('left')
+  await answer()
+  assert.deepEqual(keysOf(base), [])
+  assert.equal(tab.now().status, 'signedOut')
+})
+
+test('two slow returns at once: the last one back is kept, whatever the order of the answers', async () => {
+  const base = memoryStorage()
+  const first = await slowArrival(base)
+  const last = await slowArrival(base)
+  await first.answer()
+  assert.equal(base.getItem(SESSION_KEY), null)
+  await last.answer()
+  assert.equal(last.tab.now().status, 'signedIn')
+  assert.deepEqual(keysOf(base), [SESSION_KEY])
+})
+
+test('« Se déconnecter » of a tab that hasn’t heard of the next student leaves them signed in', async () => {
+  for (const reason of ['left', 'notSchool']) {
+    const tab = await openTab({ base: browserOf('A') })
+    signInto(tab.base, 'B') // from another tab; no wake()
+    await tab.session.end(reason, 1)
+    assert.equal(accountIn(tab.base), 'B')
+    assert.deepEqual(tab.server.calls, [])
+    assert.deepEqual(tab.now(), { status: 'signedIn', account: 'B', visit: 2 })
+  }
+})
+
+test('a renewal that ends just after a sign-out in another tab writes nothing back, even unheard', async () => {
+  const server = fakeServer()
+  const base = browserOf('A')
+  const tab = await openTab({ base, server })
+  const other = await openTab({ base })
+  signInto(base, 'A', { left: 5 })
+  // The sign-out lands between the library's last look and its writing.
+  const { getItem } = base
+  let looks = 0
+  server.answers.renewal = () => {
+    looks = 1
+    return json(200, server.session('A'))
+  }
+  base.getItem = (key) => {
+    const value = getItem(key)
+    if (key === SESSION_KEY && looks === 1) {
+      looks = 2
+      other.session.end('left')
+    }
+    return value
+  }
+  await apiOf(tab).myRole().catch(() => {})
+  await settled()
+  assert.equal(looks, 2)
+  assert.deepEqual(keysOf(base), [])
+  assert.equal((await openTab({ base })).now().status, 'signedOut')
+})
+
+test('a sign-in that failed never opens the account of another tab, signed in before or after', async () => {
+  const refused = 'error=server_error&error_description=not_school_account'
+  const before = memoryStorage()
+  const back = await departure({ base: before })
+  signInto(before, 'A')
+  const tab = await back(refused)
+  assert.deepEqual(tab.now(), { status: 'signedOut', reason: 'notSchool', busy: false })
+  for (const type of ['storage', 'visibilitychange']) tab.wake(type)
+  assert.equal(tab.now().reason, 'notSchool')
+  assert.ok(tab.seen.every(({ status }) => status === 'signedOut'))
+  assert.equal(accountIn(before), 'A') // and A stays signed in
+
+  const after = memoryStorage()
+  const early = await (await departure({ base: after }))(refused)
+  signInto(after, 'A')
+  early.wake()
+  assert.equal(early.now().reason, 'notSchool')
+})
+
+test('two tabs leave for Google: each one comes back with its own code, in both orders', async () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const base = memoryStorage()
+    const server = fakeServer()
+    const sent = []
+    const { fetch } = server
+    server.fetch = (input, init) => (sent.push(JSON.parse(init.body ?? '{}').code_verifier), fetch(input, init))
+    const tabs = [await openTab({ base, server }), await openTab({ base, server })]
+    const codes = []
+    for (const tab of tabs) {
+      await tab.session.signIn()
+      codes.push(JSON.parse(tab.own.getItem(`${SESSION_KEY}-code-verifier`)))
+    }
+    for (const i of order) assert.equal((await openTab({ base, server, own: tabs[i].own, href: `${APP}/?code=abc` })).now().status, 'signedIn')
+    assert.deepEqual(sent, order.map((i) => codes[i]))
+  }
+})
+
+test('a departure given up leaves no mark: a written link can’t pass for the return', async () => {
+  const first = await openTab()
+  await first.session.signIn()
+  assert.equal((await openTab({ base: first.base, own: first.own })).now().status, 'signedOut') // back, as a new page
+  assert.deepEqual(keysOf(first.own), [])
+  const link = await openTab({ base: first.base, own: first.own, href: `${APP}/?error=x&error_description=testers_only` })
+  assert.equal(link.now().reason, 'failed')
+})
+
+test('a reload while Google’s code is being exchanged doesn’t send it twice', async () => {
+  const { tab } = await slowArrival(memoryStorage())
+  assert.equal(tab.page.location.href, `${APP}/`)
+  const again = await openTab({ base: tab.base, own: tab.own, href: tab.page.location.href })
+  assert.deepEqual(again.now(), { status: 'signedOut', reason: null, busy: false })
+  assert.deepEqual(again.server.calls, [])
+})
+
+test('the same account signs out and in again elsewhere: a new visit; a renewal isn’t one', async () => {
+  const tab = await openTab({ base: browserOf('A') })
+  const old = apiOf(tab)
+  signInto(tab.base, 'A', { token: keyOf('A', 5) }) // renewed by another tab
+  tab.wake()
+  assert.equal(tab.now().visit, 1)
+  signInto(tab.base, 'A', { visit: 'another' })
+  tab.wake()
+  assert.deepEqual(tab.now(), { status: 'signedIn', account: 'A', visit: 2 })
+  await assert.rejects(old.myRole(), { kind: 'signedOut' })
+})
+
+test('the browser refuses to erase: the screen is cleared, without « vous avez quitté », and stays so', async () => {
+  const tab = await openTab({ base: browserOf('A') })
+  tab.base.removeItem = () => {
+    throw new Error('blocked')
+  }
+  await tab.session.end('left', 1)
+  assert.deepEqual(tab.now(), { status: 'signedOut', reason: null, busy: false })
+  assert.deepEqual(tab.server.calls.map(({ kind }) => kind), ['logout local']) // the server ends it
+  tab.wake()
+  assert.equal(tab.now().status, 'signedOut')
+})
+
+test('a renewal that never answers doesn’t hold back the next student', async (t) => {
+  // The library counts its tries with the clock: it must move with the timers.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
+  const server = database(fakeServer())
+  server.answers.renewal = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  const tab = await openTab({ base: browserOf('A', { left: -10 }), server })
+  tab.session.end('left', 1)
+  signInto(tab.base, 'B') // from another tab
+  tab.wake()
+  const answers = []
+  const ask = () => apiOf(tab).myRole().then((role) => answers.push(role), ({ kind }) => answers.push(kind))
+  ask()
+  for (let i = 0; i < 45; i += 1) {
+    await settled()
+    t.mock.timers.tick(1000)
+    if (i === 35) ask() // the screen's « Réessayer »
+  }
+  await settled()
+  assert.equal(answers.at(-1), 'student')
+  assert.deepEqual([...new Set(server.asked)], [keyOf('B', 0)])
 })
 
 // --- The key of each request -------------------------------------------------------

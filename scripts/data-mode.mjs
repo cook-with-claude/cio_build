@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+
 // Demo or live? Vite writes VITE_DATA into the site when it builds it, so a
 // wrong choice can't be fixed afterwards: stop the build instead
 // (docs/foundation.md, section 3). No message ever prints a value: the repo and
@@ -67,6 +70,15 @@ export function checkLiveFiles(files) {
     if (/sb_secret_[\w-]{8}/.test(file.code ?? file.source ?? '')) throw new Error(`${name} holds a secret key.`)
   }
 }
+
+// Vite copies public/ as it is, next to its bundle: the files checkLiveFiles() would
+// not see.
+export const filesIn = (folder) =>
+  Object.fromEntries(
+    readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map(({ parentPath, name }) => [name, { source: readFileSync(path.join(parentPath, name), 'utf8') }]),
+  )
 
 export const pageDescription = (data) =>
   `Réservez un rendez-vous avec la conseillère d’orientation${data === 'demo' ? ' (démo, données fictives)' : ''}.`

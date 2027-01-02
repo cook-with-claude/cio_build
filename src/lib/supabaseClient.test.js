@@ -7,41 +7,63 @@ const URLS = {
   exchange: 'https://db.test/auth/v1/token?grant_type=pkce',
   data: 'https://db.test/rest/v1/rpc/my_role',
 }
-const SESSION = JSON.stringify({ access_token: 'key', user: { id: 'A' } })
+const session = (values) => ({ access_token: 'key', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, user: { id: 'A' }, ...values })
+const SESSION = JSON.stringify(session({ visit: 'v' }))
 const json = (status, body) => new Response(JSON.stringify(body), { status })
 
 test('storage: reads who is signed in, whatever is in it', () => {
   const base = memoryStorage()
-  const storage = sessionStorageOn(base)
+  const storage = sessionStorageOn(base, memoryStorage())
   assert.equal(storage.read(), null)
   for (const bad of ['', 'null', '{', '{}', '"x"', '{"access_token":"key"}']) {
     base.setItem(SESSION_KEY, bad)
     assert.equal(storage.read(), null, bad)
   }
   base.setItem(SESSION_KEY, SESSION)
-  assert.deepEqual(storage.read(), { token: 'key', account: 'A' })
+  assert.deepEqual(storage.read(), { token: 'key', account: 'A', visit: 'v' })
 })
 
-test('storage: erase() takes all of the sign-in’s keys and nothing else, and keeps a late session out', () => {
+test('storage: erase() takes all of the sign-in’s keys and nothing else', () => {
   const base = memoryStorage()
-  const storage = sessionStorageOn(base)
+  const tab = memoryStorage()
+  const storage = sessionStorageOn(base, tab)
   base.setItem('cio-theme', 'dark')
+  storage.arrive()
   storage.setItem(SESSION_KEY, SESSION)
   storage.setItem(`${SESSION_KEY}-flow-1-code-verifier`, 'code')
   assert.equal(storage.hasLeft(), true)
-  storage.erase()
+  assert.equal(storage.erase(), true)
+  assert.equal(storage.hasLeft(), false)
   assert.equal(base.length, 1)
   assert.equal(base.getItem('cio-theme'), 'dark')
-  storage.setItem(SESSION_KEY, SESSION)
-  assert.equal(storage.read(), null)
-  // Leaving for Google again still works, and the next session is kept.
-  storage.setItem(`${SESSION_KEY}-flow-2-code-verifier`, 'code')
-  assert.equal(storage.hasLeft(), true)
-  storage.forgetLeaving()
-  assert.equal(storage.hasLeft(), false)
-  storage.open()
-  storage.setItem(SESSION_KEY, SESSION)
-  assert.equal(storage.read().account, 'A')
+  assert.equal(tab.length, 0)
+})
+
+test('storage: only a sign-in that is arriving, or the renewal of what is there, is written', () => {
+  const base = memoryStorage()
+  const storage = sessionStorageOn(base, memoryStorage())
+  const write = (values) => storage.setItem(SESSION_KEY, JSON.stringify(session(values)))
+  const key = () => JSON.parse(base.getItem(SESSION_KEY))?.refresh_token
+  write()
+  assert.equal(key(), undefined)
+  storage.arrive()
+  write({ refresh_token: 'r1' })
+  assert.equal(storage.arrived(), true)
+  const { visit } = storage.read()
+  assert.ok(visit)
+  write({ refresh_token: 'x' }) // arrived once, not twice
+  assert.equal(key(), 'r1')
+  storage.renewed('r1', 'r2')
+  write({ refresh_token: 'r2' })
+  assert.equal(key(), 'r2')
+  assert.equal(storage.read().visit, visit)
+  storage.renewed('r1', 'r3') // another tab renewed it first
+  write({ refresh_token: 'r3' })
+  assert.equal(key(), 'r2')
+  storage.erase()
+  storage.renewed('r2', 'r4')
+  write({ refresh_token: 'r4' })
+  assert.equal(base.length, 0)
 })
 
 test('fetch: a new session keeps only what the app needs, on this phone’s clock', async () => {
@@ -78,7 +100,8 @@ test('fetch: a page that isn’t the sign-in server’s is a lost network; a rea
     assert.equal((await clientFetch(async () => json(400, body))(URLS.renewal)).status, 400)
   }
   // JSON, but from the host or a filter.
-  for (const [status, body] of [[200, {}], [400, { code: 400 }], [402, { code: 'x' }], [403, { error: 'x' }], [408, { code: 'x' }], [500, { code: 'x' }], [400, null]]) {
+  const { refresh_token: _, ...noRenewalKey } = session()
+  for (const [status, body] of [[200, {}], [200, noRenewalKey], [200, session({ expires_in: undefined })], [200, session({ user: {} })], [403, { code: 'blocked' }], [400, { error_code: 'policy' }], [400, { code: 400 }], [402, { code: 'x' }], [403, { error: 'x' }], [408, { code: 'x' }], [500, { code: 'x' }], [400, null]]) {
     await assert.rejects(clientFetch(async () => json(status, body))(URLS.renewal), TypeError, `${status}`)
   }
 })

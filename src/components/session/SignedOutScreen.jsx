@@ -14,7 +14,7 @@ const OPENING = (
 
 // Nobody is signed in. `reason`: see src/state/session.js.
 export default function SignedOutScreen({ reason, busy, takesFocus, onSignIn, onDismiss }) {
-  const google = <GoogleButton busy={busy} onClick={onSignIn} />
+  const google = <GoogleButton busy={busy} replaces={takesFocus} onClick={onSignIn} />
 
   if (reason === 'offline') return <OfflineScreen takesFocus={takesFocus} retriesAlone onRetry={onDismiss} />
 

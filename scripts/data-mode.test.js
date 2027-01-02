@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build, resolveConfig } from 'vite'
 
-import { checkDataMode, checkLiveFiles, checkLiveValues, pageDescription } from './data-mode.mjs'
+import { checkDataMode, checkLiveFiles, checkLiveValues, filesIn, pageDescription } from './data-mode.mjs'
 
 // Made-up values: only their shape matters.
 const URL_OK = 'https://example.supabase.co'
@@ -144,6 +147,16 @@ test('the files of a live site: no part of the demo, no secret key', () => {
   for (const holds of [{ code: 'a="sb_secret_abc12345"' }, { source: 'sb_secret_abc12345' }]) {
     assert.throws(() => checkLiveFiles({ 'index.js': holds }), (error) => /index\.js/.test(error.message) && !error.message.includes('abc12345'))
   }
+})
+
+test('a secret key in public/, which Vite copies as it is, is found too', (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'cio-public-'))
+  t.after(() => rmSync(folder, { recursive: true }))
+  mkdirSync(path.join(folder, 'deep'))
+  writeFileSync(path.join(folder, 'icon.svg'), '<svg/>')
+  assert.doesNotThrow(() => checkLiveFiles(filesIn(folder)))
+  writeFileSync(path.join(folder, 'deep', 'notes.txt'), 'sb_secret_abc12345')
+  assert.throws(() => checkLiveFiles(filesIn(folder)), /notes\.txt/)
 })
 
 test('only the demo says it is one', () => {

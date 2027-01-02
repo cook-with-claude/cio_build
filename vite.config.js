@@ -2,7 +2,7 @@ import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
-import { checkDataMode, checkLiveFiles, pageDescription } from './scripts/data-mode.mjs'
+import { checkDataMode, checkLiveFiles, filesIn, pageDescription } from './scripts/data-mode.mjs'
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
@@ -14,7 +14,11 @@ export default defineConfig(({ command, mode }) => {
   const dataPlugin = {
     name: 'cio-data',
     transformIndexHtml: (html) => html.replace('%PAGE_DESCRIPTION%', pageDescription(data)),
-    generateBundle: (_, files) => data === 'live' && checkLiveFiles(files),
+    generateBundle(_, files) {
+      if (data !== 'live') return
+      checkLiveFiles(files)
+      checkLiveFiles(filesIn(path.resolve(import.meta.dirname, 'public')))
+    },
   }
 
   return {

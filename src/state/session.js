@@ -44,6 +44,8 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   let ready = false // the return from Google has been dealt with
   let visits = 0
   let leaving = 0 // number of the last departure for Google
+  let shown = null // the stored visit on screen (storage.read().visit)
+  let staysOut = false // this page no longer opens what is stored: see start() and end()
   const listeners = new Set()
 
   function set(next) {
@@ -56,12 +58,11 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   function check(reason) {
     if (!ready) return
     const kept = storage.read()
-    if (kept) {
-      storage.open()
-      if (state.status === 'signedIn' && state.account === kept.account) return
+    if (kept && !staysOut) {
+      if (state.status === 'signedIn' && shown === kept.visit) return
+      shown = kept.visit
       set({ status: 'signedIn', account: kept.account, visit: (visits += 1) })
     } else if (state.status !== 'signedOut') {
-      storage.close()
       signedOut(reason ?? (state.status === 'signedIn' ? 'expired' : null))
     }
   }
@@ -71,8 +72,11 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
   // for a renewal still running, then signs out whoever is there by then.
   async function end(reason) {
     const kept = storage.read()
-    storage.erase()
-    signedOut(reason)
+    // Another tab has just signed someone in, and this one hadn't heard yet.
+    if (kept && kept.visit !== shown) return check()
+    // Never « vous avez quitté » when the browser refused to erase; nor open it again.
+    staysOut = !storage.erase()
+    signedOut(staysOut ? null : reason)
     if (kept) await client.auth.admin.signOut(kept.token, 'local').catch(() => {})
   }
 
@@ -123,14 +127,21 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       // anyone can write a link. The others (storage blocked, or emptied by another
       // tab) still get an answer.
       const isOurs = back && storage.hasLeft()
-      if (back && !isOurs) env.cleanAddress()
+      if (isOurs) storage.arrive()
+      else {
+        storage.forgetLeaving() // a departure given up
+        if (back) env.cleanAddress()
+      }
       client = makeClient(storage)
+      // The client has read the code by now. It works once: a reload while the server is
+      // slow must not send it again.
+      if (isOurs) env.cleanAddress()
       client.auth.onAuthStateChange(() => check())
       env.onWake((event) => {
         // Back from Google's page with the browser's arrow: the button works again.
-        if (event?.type === 'pageshow' && event.persisted && state.busy) {
+        if (event?.type === 'pageshow' && event.persisted) {
           storage.forgetLeaving()
-          signedOut(state.reason)
+          if (state.busy) signedOut(state.reason)
         }
         check()
       })
@@ -140,9 +151,12 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
         return
       }
       await client.auth.initialize()
-      env.cleanAddress()
       storage.forgetLeaving()
       ready = true
+      if (storage.arrived()) return check()
+      // Their own sign-in failed: say so, and never open the account of whoever signs in
+      // from another tab, before or after.
+      staysOut = true
       check(back.reason)
     },
 

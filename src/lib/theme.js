@@ -16,9 +16,9 @@ export function isDarkTheme(theme, systemPrefersDark) {
 }
 
 // The browser's storage, or null when it's blocked (some private windows).
-export function browserStorage() {
+export function browserStorage(name = 'localStorage') {
   try {
-    return globalThis.localStorage ?? null
+    return globalThis[name] ?? null
   } catch {
     return null
   }

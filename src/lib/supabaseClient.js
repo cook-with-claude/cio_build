@@ -6,9 +6,12 @@ import { createClient } from '@supabase/supabase-js'
 
 export const SESSION_KEY = 'cio-session'
 
+// The page that came back from Google last, while its session is on the way.
+const ARRIVING = `${SESSION_KEY}-arriving`
+
 // The library's own names all start with SESSION_KEY: the session, and the
 // one-time codes of the sign-ins that have left for Google.
-const isOurs = (key) => key.startsWith(SESSION_KEY)
+const isOurs = (key) => key?.startsWith(SESSION_KEY)
 const isLeaving = (key) => key.endsWith('-code-verifier')
 
 // For a browser that blocks storage: the page opens, but nobody can sign in (the
@@ -26,37 +29,90 @@ export function memoryStorage() {
   }
 }
 
-// localStorage for the library, plus what signing out needs. After erase(), a
-// renewal that was on its way can't write the session back (until open()).
-export function sessionStorageOn(base) {
-  let closed = false
-  const keys = () => Array.from({ length: base.length }, (_, i) => base.key(i)).filter(isOurs)
-  const removeAll = (wanted) => keys().filter(wanted).forEach((key) => base.removeItem(key))
-  return {
-    getItem: (key) => base.getItem(key),
-    setItem(key, value) {
-      if (closed && key === SESSION_KEY) return
-      base.setItem(key, value)
-    },
-    removeItem: (key) => base.removeItem(key),
+// The library's storage. `base` (localStorage) is shared by all the tabs, so another
+// student may have signed in or out there a moment ago: each write compares with
+// what it holds at that very moment, never with what this tab remembers.
+//   - a renewal only replaces the session it renewed;
+//   - a sign-in is only kept while its page is the last one back from Google, and
+//     nobody has signed in or out since;
+//   - signing out (erase) leaves nothing that either of them could replace.
+// `tab` (sessionStorage) holds the codes of this tab's departure for Google: two
+// tabs leaving at once would take each other's.
+export function sessionStorageOn(base, tab) {
+  let renewal = null // { from, to }: the last renewal's keys
+  let arrival = null // this page's own mark under ARRIVING
+  let isArrived = false
+  const removeAll = (storage) =>
+    Array.from({ length: storage.length }, (_, i) => storage.key(i))
+      .filter(isOurs)
+      .forEach((key) => storage.removeItem(key))
+  const stored = () => {
+    try {
+      return JSON.parse(base.getItem(SESSION_KEY))
+    } catch {
+      return null
+    }
+  }
 
-    // { token, account }, or null when nobody is signed in on this device.
+  function keepSession(session) {
+    const before = stored()
+    if (renewal && session.refresh_token === renewal.to) {
+      if (before?.refresh_token !== renewal.from) return
+      base.setItem(SESSION_KEY, JSON.stringify({ ...session, visit: before.visit }))
+    } else if (arrival && base.getItem(ARRIVING) === arrival) {
+      base.setItem(SESSION_KEY, JSON.stringify({ ...session, visit: arrival }))
+      base.removeItem(ARRIVING)
+      isArrived = true
+    }
+  }
+
+  return {
+    getItem: (key) => (isLeaving(key) ? tab : base).getItem(key),
+    setItem(key, value) {
+      if (key === SESSION_KEY) keepSession(JSON.parse(value))
+      else (isLeaving(key) ? tab : base).setItem(key, value)
+    },
+    // The codes are removed by forgetLeaving() only: the library also does it when an
+    // old session ends, and would take those of the next student, who is leaving.
+    removeItem: (key) => void (isLeaving(key) || base.removeItem(key)),
+    renewed: (from, to) => void (renewal = { from, to }),
+
+    // { token, account, visit }, or null when nobody is signed in on this device.
+    // `visit`: a new one at each sign-in, the same account's too; renewals keep it.
     read() {
+      const kept = stored()
+      return kept?.access_token && kept.user?.id && kept.visit
+        ? { token: kept.access_token, account: kept.user.id, visit: kept.visit }
+        : null
+    },
+    // Did this tab leave for Google, and not finish?
+    hasLeft: () => Array.from({ length: tab.length }, (_, i) => tab.key(i)).some(isOurs),
+    forgetLeaving: () => removeAll(tab),
+
+    // Around the exchange of Google's code. arrived(): was its session kept?
+    arrive() {
+      arrival = `${Date.now()}-${Math.random()}`
       try {
-        const kept = JSON.parse(base.getItem(SESSION_KEY))
-        return kept?.access_token && kept.user?.id ? { token: kept.access_token, account: kept.user.id } : null
+        base.setItem(ARRIVING, arrival)
       } catch {
-        return null
+        // Full or blocked: the session couldn't be kept either.
       }
     },
-    // Did this browser leave for Google, and not finish?
-    hasLeft: () => keys().some(isLeaving),
-    forgetLeaving: () => removeAll(isLeaving),
-    open: () => void (closed = false),
-    close: () => void (closed = true),
+    arrived() {
+      if (base.getItem(ARRIVING) === arrival) base.removeItem(ARRIVING)
+      arrival = null
+      return isArrived
+    },
+
+    // false when the browser refused, and the session may still be there.
     erase() {
-      closed = true
-      removeAll(() => true)
+      try {
+        removeAll(base)
+        removeAll(tab)
+        return true
+      } catch {
+        return false
+      }
     },
   }
 }
@@ -75,20 +131,42 @@ const sessionOnly = ({ access_token, refresh_token, token_type, expires_in, user
   token_type,
   expires_in,
   expires_at: Math.floor(now / 1000) + expires_in,
-  user: { id: user?.id },
+  user: { id: user.id },
 })
 
-// The sign-in server's own refusal always has a code: a text under `code` or
-// `error_code`, depending on the version asked for.
+// What the sign-in server answers when a renewal key is over for good: a code under
+// `code` or `error_code`, depending on the version asked for. Anything else, a
+// filter's own JSON included, says nothing about the session.
+const REFUSALS = [
+  'refresh_token_not_found',
+  'refresh_token_already_used',
+  'session_not_found',
+  'session_expired',
+  'user_not_found',
+  'user_banned',
+]
 const isRefusal = (status, body) =>
-  [400, 401, 403].includes(status) && [body?.code, body?.error_code].some((code) => typeof code === 'string')
+  [400, 401, 403].includes(status) && [body?.code, body?.error_code].some((code) => REFUSALS.includes(code))
+
+// Cut short or changed on the way, a session would be taken for a refusal.
+const isSession = (body) => Boolean(body?.access_token && body.refresh_token && body.expires_in && body.user?.id)
+
+const sentKey = (init) => {
+  try {
+    return JSON.parse(init.body).refresh_token
+  } catch {
+    return undefined
+  }
+}
 
 // fetch for the whole client. The library signs the student out when a renewal
 // is refused, so what isn't a refusal by the sign-in server must look like a lost
 // network, which it waits out: « too many requests » (the whole school may share
-// one address), a filter's page, an error of the host. The return from Google
-// (`exchange`) is given up after a while: the screen waits for it.
-export function clientFetch(send, { now = Date.now, random = Math.random, exchangeMs = 15000 } = {}) {
+// one address), a filter's page, an error of the host. Both are given up after a while:
+// the screen waits for them, and the next student's requests would too. Sending an
+// unanswered renewal again is safe: the server then gives the key it had made.
+// `onRenewed(from, to)`: the renewal keys, before and after.
+export function clientFetch(send, { now = Date.now, random = Math.random, waitMs = 15000, onRenewed } = {}) {
   let quietUntil = 0
   return async (input, init) => {
     const url = typeof input === 'string' ? input : (input.url ?? String(input))
@@ -96,11 +174,11 @@ export function clientFetch(send, { now = Date.now, random = Math.random, exchan
     const renewal = isRenewal(url)
     if (renewal && now() < quietUntil) throw new TypeError('too many requests')
     const controller = new AbortController()
-    const timer = renewal ? null : setTimeout(() => controller.abort(), exchangeMs)
+    const timer = setTimeout(() => controller.abort(), waitMs)
     let response
     let body
     try {
-      response = await send(input, renewal ? init : { ...init, signal: controller.signal })
+      response = await send(input, { ...init, signal: controller.signal })
       body = await response
         .clone()
         .json()
@@ -112,10 +190,11 @@ export function clientFetch(send, { now = Date.now, random = Math.random, exchan
       quietUntil = now() + 30000 + random() * 60000 // not all the phones at once
       throw new TypeError('too many requests')
     }
-    if (!response.ok || !body?.access_token) {
+    if (!response.ok || !isSession(body)) {
       if (response.ok || (renewal && !isRefusal(response.status, body))) throw new TypeError('not the sign-in server')
       return response
     }
+    if (renewal) onRenewed?.(sentKey(init), body.refresh_token)
     return new Response(JSON.stringify(sessionOnly(body, now())), {
       status: response.status,
       headers: { 'Content-Type': 'application/json' },
@@ -134,6 +213,6 @@ export function createSupabaseClient({ url, key, storage, fetch = (...args) => g
       storageKey: SESSION_KEY,
       storage,
     },
-    global: { fetch: clientFetch(fetch) },
+    global: { fetch: clientFetch(fetch, { onRenewed: storage.renewed }) },
   })
 }

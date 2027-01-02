@@ -300,6 +300,8 @@ The photo in the mockup is the 870 × 653 copy from the CPF's website: ask the s
 - **`expires_at`** is worked out again on the phone's clock: a phone one hour fast would otherwise renew its key at every request.
 - **The hook's refusal** comes back as `error_description`, after `?` and after `#`, as the source said (tried with the real sign-in server).
 - **A return that no sign-in here started** (a written link, a code from another browser, storage blocked): the address is cleaned at once and, if nobody is signed in, the screen says « La connexion n’a pas abouti ».
+- **The address is cleaned as soon as the client exists,** before `initialize()` ends: the client has already read the code, and « Réessayer » during a slow exchange would send it a second time.
+- **Several tabs:** the storage adapter does more than described above, see `docs/architecture.md` 4.1, « Two tabs of one shared computer ».
 - **Signing out** doesn't call the library's `signOut()`: it waits for a renewal still running, then signs out whoever has signed in since. The app erases the storage itself and tells the server with the key it had.
 - **Not solved here, for pull request 5:** signing out with an ended key (offline for more than an hour) doesn't end the session on the server, which refuses that key. The renewal key is erased from the phone, but only the 30-day limit will end that session.
 - **[PROPOSAL] The « Content-Security-Policy »** (above) before real students sign in, not only at M5's end: the keys are in the browser's storage.
