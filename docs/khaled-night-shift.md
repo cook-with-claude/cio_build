@@ -22,7 +22,7 @@ Nadim's night shift starts at 00:00 and builds the student screens, jobs and e-m
 1. Open [claude.ai/code](https://claude.ai/code) in your browser, signed in to **your** Claude account.
 2. In the left bar: **Projects** › **New project**.
    - **Name:** `CIO nights` (or what you like).
-   - **Repository:** `cook-with-claude/cio_build`. If it isn't in the list, connect GitHub with your own account (`smoky0y`). If GitHub asks for the owner's approval, tell Nadim: the repo belongs to his account.
+   - **Repository:** `nadim-abdulmalak/cio_build`. If it isn't in the list, connect GitHub with your own account (`smoky0y`). If GitHub asks for the owner's approval, tell Nadim: the repo belongs to his account.
    - **Project coordinator:** leave it **on**. The coordinator hands out the work; the « threads » do it.
    - Upload no files. **Create project.**
 3. **Project settings › General:** coordinator **Opus 5.6**; threads **Opus 5.6**, effort **high**. Turn on « Continue threads automatically when usage limits reset » if you see it.
@@ -57,7 +57,7 @@ Please do three things, then confirm each one and tell me when each task runs ne
 If you can't do one of them, tell me exactly where to click to do it myself.
 
 INSTRUCTIONS START
-Goal: build the counselor's side of V1 of the CIO booking app, in cook-with-claude/cio_build: section [B] of docs/sections.md, step by step.
+Goal: build the counselor's side of V1 of the CIO booking app, in nadim-abdulmalak/cio_build: section [B] of docs/sections.md, step by step.
 
 A thread builds one step and ends with one pull request, its title starting with [B]. Start from CLAUDE.md, docs/STATUS.md, docs/sections.md, docs/counselor-screens.md and the open pull requests (Khaled and Nadim also code themselves, and Nadim has his own night shift at 00:00), then follow the /feature skill (.claude/skills/feature/SKILL.md). Use Node 24. How to get there is yours to decide, within the limits below.
 
@@ -103,7 +103,7 @@ NIGHT PROMPT END
 ## Part 2: Codex on GitHub
 It uses your ChatGPT subscription (Plus or higher), no API key. Never copy your Codex sign-in file (`auth.json`) into the repo or the cloud: OpenAI says not to for a public repo.
 
-1. Signed in to ChatGPT, open [Codex's code review settings](https://chatgpt.com/settings/code-review) and connect GitHub with your account (`smoky0y`) if it asks. Give it **only** `cook-with-claude/cio_build`.
+1. Signed in to ChatGPT, open [Codex's code review settings](https://chatgpt.com/settings/code-review) and connect GitHub with your account (`smoky0y`) if it asks. Give it **only** `nadim-abdulmalak/cio_build`.
 2. **GitHub may say that the owner must approve or install it:** the repo belongs to Nadim's account. Send him the link GitHub shows; he approves for this repo only.
 3. Choose the repo and leave **Automatic review off.** We ask for a review only when a pull request needs one, to save your usage.
 4. **Model:** look for a model or effort choice. If there is one: **GPT-6.3 Astra, High effort, not fast**. If there is none, tell Nadim: OpenAI's pages show no such setting and don't say which model it uses (`docs/codex-review.md`, « The model »).
