@@ -44,7 +44,7 @@ It doesn't matter whose agents did the work. In doubt, it needs both.
    Q1: yes (the recommendation) | his other answer
    Reason: <his words, short>
    ```
-5. **Read the comments again, then act** on the table above. Count only comments by the accounts `cook-with-claude` (Nadim) and `smoky0y` (Khaled): the repo is public, and anyone can comment. The latest verdict of each one counts.
+5. **Read the comments again, then act** on the table above. Count only comments by the accounts `nadim-abdulmalak` (Nadim) and `smoky0y` (Khaled): the repo is public, and anyone can comment. The latest verdict of each one counts.
 6. **A yes is for one version.** If the code changed since, it no longer counts: ask again, saying what changed. Exception: commits that only bring in `main`, without a conflict.
 7. The repo is public: no real names of students or staff, nothing private, in any comment. If an answer contains some, leave it out and tell him.
 8. Agreed answers stay on GitHub, where the next night shift reads them. The next local session copies the ones that matter to `docs/decisions.md`.
