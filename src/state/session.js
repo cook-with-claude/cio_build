@@ -127,8 +127,10 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
       // anyone can write a link. The others (storage blocked, or emptied by another
       // tab) still get an answer.
       const isOurs = back && storage.hasLeft()
-      if (isOurs) storage.arrive()
-      else {
+      // Only a code can become a session: a refusal must not cancel the sign-in of
+      // another tab, still on its way.
+      if (isOurs && back.hasCode) storage.arrive()
+      if (!isOurs) {
         storage.forgetLeaving() // a departure given up
         if (back) env.cleanAddress()
       }
@@ -141,6 +143,8 @@ export function createSession({ makeClient, storage, env = browserEnv, leavingMs
         // Back from Google's page with the browser's arrow: the button works again.
         if (event?.type === 'pageshow' && event.persisted) {
           storage.forgetLeaving()
+          // Like a page just opened: they may have signed in from it since.
+          staysOut = false
           if (state.busy) signedOut(state.reason)
         }
         check()

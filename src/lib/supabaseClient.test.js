@@ -48,9 +48,11 @@ test('storage: only a sign-in that is arriving, or the renewal of what is there,
   assert.equal(key(), undefined)
   storage.arrive()
   write({ refresh_token: 'r1' })
+  write({ refresh_token: 'x' }) // kept once: the library saves twice after an exchange
   assert.equal(storage.arrived(), true)
   const { visit } = storage.read()
   assert.ok(visit)
+  assert.equal(base.length, 1) // the mark is gone
   write({ refresh_token: 'x' }) // arrived once, not twice
   assert.equal(key(), 'r1')
   storage.renewed('r1', 'r2')
@@ -60,7 +62,12 @@ test('storage: only a sign-in that is arriving, or the renewal of what is there,
   storage.renewed('r1', 'r3') // another tab renewed it first
   write({ refresh_token: 'r3' })
   assert.equal(key(), 'r2')
-  storage.erase()
+  storage.refused('r1') // the library erases, but this isn't the one refused
+  storage.removeItem(SESSION_KEY)
+  assert.equal(key(), 'r2')
+  storage.refused('r2')
+  storage.removeItem(SESSION_KEY)
+  assert.equal(base.length, 0)
   storage.renewed('r2', 'r4')
   write({ refresh_token: 'r4' })
   assert.equal(base.length, 0)

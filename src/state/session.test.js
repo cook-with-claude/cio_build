@@ -219,7 +219,7 @@ test('too many requests, a filter’s page or no network on the way back: « n�
 })
 
 test('the server never answers on the way back: given up', async (t) => {
-  const exchange = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  const exchange = (signal) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let done = false
   const back = comeBack('code=abc', { server: fakeServer({ exchange }) }).finally(() => (done = true))
@@ -245,8 +245,10 @@ test('a link someone wrote: no reason of theirs, and it signs nobody out or in',
   assert.deepEqual(code.now(), { status: 'signedIn', account: 'A', visit: 1 })
   assert.equal(code.page.location.href, `${APP}/`)
   // Nor does it make them wait for a server that doesn't answer.
-  const slow = await openTab({ href: `${APP}/?code=abc`, base: browserOf('A', { left: -10 }), server: fakeServer({ renewal: () => new Promise(() => {}) }) })
+  let answer
+  const slow = await openTab({ href: `${APP}/?code=abc`, base: browserOf('A', { left: -10 }), server: fakeServer({ renewal: () => new Promise((resolve) => (answer = () => resolve(json(200, fakeServer().session('A'))))) }) })
   assert.equal(slow.now().status, 'signedIn')
+  answer() // or its 15 seconds hold the whole run
   // The older kind of return, with someone else's keys in the address.
   const keys = await openTab({ href: `${APP}/#access_token=${keyOf('B', 1)}&refresh_token=r&expires_in=3600&token_type=bearer` })
   assert.equal(keys.now().status, 'signedOut')
@@ -505,11 +507,12 @@ test('a departure given up leaves no mark: a written link can’t pass for the r
 })
 
 test('a reload while Google’s code is being exchanged doesn’t send it twice', async () => {
-  const { tab } = await slowArrival(memoryStorage())
+  const { tab, answer } = await slowArrival(memoryStorage())
   assert.equal(tab.page.location.href, `${APP}/`)
   const again = await openTab({ base: tab.base, own: tab.own, href: tab.page.location.href })
   assert.deepEqual(again.now(), { status: 'signedOut', reason: null, busy: false })
   assert.deepEqual(again.server.calls, [])
+  await answer() // or its 15 seconds hold the whole run
 })
 
 test('the same account signs out and in again elsewhere: a new visit; a renewal isn’t one', async () => {
@@ -536,11 +539,86 @@ test('the browser refuses to erase: the screen is cleared, without « vous avez 
   assert.equal(tab.now().status, 'signedOut')
 })
 
+test('a refused renewal ends the session at once, before any request', async () => {
+  const server = fakeServer({ renewal: () => json(400, { code: 400, error_code: 'session_not_found' }) })
+  const tab = await openTab({ base: browserOf('A', { left: -10 }), server })
+  assert.deepEqual(tab.now(), { status: 'signedOut', reason: 'expired', busy: false })
+  assert.deepEqual(keysOf(tab.base), [])
+})
+
+test('a refused renewal never erases the session of the next student, even one whose key has ended', async () => {
+  for (const error_code of ['refresh_token_not_found', 'refresh_token_already_used']) {
+    const server = fakeServer()
+    let answer
+    server.answers.renewal = () => new Promise((resolve) => (answer = () => resolve(json(400, { code: 400, error_code }))))
+    const tab = await openTab({ base: browserOf('A', { left: -10 }), server })
+    signInto(tab.base, 'B', { left: -5 }) // from another tab, before the computer slept
+    server.answers.renewal = () => json(200, server.session('B')) // B's own
+    answer()
+    await settled()
+    assert.equal(accountIn(tab.base), 'B')
+  }
+})
+
+test('a page that failed, shown again by the Back arrow, doesn’t hide who is signed in', async () => {
+  const back = await departure({})
+  const failed = await back('error=server_error&error_description=not_school_account')
+  await failed.session.signIn()
+  assert.equal((await openTab({ base: failed.base, own: failed.own, href: `${APP}/?code=abc` })).now().status, 'signedIn')
+  failed.wake('pageshow', true)
+  assert.equal(failed.now().status, 'signedIn')
+})
+
+test('the Back arrow forgets the departure, even once the button works again', async () => {
+  const tab = await openTab()
+  await tab.session.signIn()
+  tab.timers[0]()
+  tab.wake('pageshow', true)
+  assert.deepEqual(keysOf(tab.own), [])
+})
+
+test('a refusal in one tab doesn’t cancel the sign-in of another, still on its way', async () => {
+  const base = memoryStorage()
+  const { tab, answer } = await slowArrival(base)
+  const refused = await (await departure({ base }))('error=server_error&error_description=not_school_account')
+  assert.equal(refused.now().reason, 'notSchool')
+  await answer()
+  assert.equal(tab.now().status, 'signedIn')
+  assert.equal(refused.now().reason, 'notSchool')
+})
+
+test('« Se déconnecter » while another sign-in is on its way: nobody is signed in', async () => {
+  const base = memoryStorage()
+  const server = fakeServer()
+  let answer
+  server.answers.exchange = () => new Promise((resolve) => (answer = () => resolve(json(200, server.session('A')))))
+  const back = await departure({ base, server })
+  signInto(base, 'B')
+  const signedIn = await openTab({ base })
+  const tab = await back('code=abc', { isOpen: false })
+  await signedIn.session.end('left')
+  answer()
+  await tab.started
+  assert.equal(tab.now().reason, 'failed')
+  assert.deepEqual(keysOf(base), [])
+})
+
+test('storage blocked during the return from Google: the app opens all the same', async () => {
+  const back = await departure({ base: memoryStorage() })
+  const own = (await back('error=x', { isOpen: false })).own
+  own.setItem(`${SESSION_KEY}-code-verifier`, 'code')
+  own.removeItem = () => {
+    throw new Error('blocked')
+  }
+  const tab = await openTab({ own, href: `${APP}/?code=abc` })
+  assert.notEqual(tab.now().status, 'starting')
+})
+
 test('a renewal that never answers doesn’t hold back the next student', async (t) => {
   // The library counts its tries with the clock: it must move with the timers.
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
   const server = database(fakeServer())
-  server.answers.renewal = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  server.answers.renewal = (signal) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
   const tab = await openTab({ base: browserOf('A', { left: -10 }), server })
   tab.session.end('left', 1)
   signInto(tab.base, 'B') // from another tab

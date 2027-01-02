@@ -155,8 +155,10 @@ test('a secret key in public/, which Vite copies as it is, is found too', (t) =>
   mkdirSync(path.join(folder, 'deep'))
   writeFileSync(path.join(folder, 'icon.svg'), '<svg/>')
   assert.doesNotThrow(() => checkLiveFiles(filesIn(folder)))
-  writeFileSync(path.join(folder, 'deep', 'notes.txt'), 'sb_secret_abc12345')
-  assert.throws(() => checkLiveFiles(filesIn(folder)), /notes\.txt/)
+  for (const key of ['sb_secret_abc12345', 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoieCJ9.x']) {
+    writeFileSync(path.join(folder, 'deep', 'icon.svg'), key) // the same name as the harmless one
+    assert.throws(() => checkLiveFiles(filesIn(folder)), /deep.icon\.svg/)
+  }
 })
 
 test('only the demo says it is one', () => {

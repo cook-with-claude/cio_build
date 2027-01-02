@@ -66,18 +66,19 @@ export function checkLiveFiles(files) {
       ([id, { renderedLength }]) => /\/src\/(App\.jsx|data\/mockData\.js|state\/useDemoStore\.js|preview\/)/.test(id) && renderedLength > 0,
     )
     if (demo) throw new Error(`The live site would hold a part of the demo: ${demo[0].replace(/^.*\/src\//, 'src/')}`)
-    // The library holds the bare prefix; a real key goes on after it.
-    if (/sb_secret_[\w-]{8}/.test(file.code ?? file.source ?? '')) throw new Error(`${name} holds a secret key.`)
+    // The library holds the bare prefix; a real key goes on after it. Or an old-style key.
+    if (/sb_secret_[\w-]{8}|eyJ[\w-]+\.eyJ/.test(file.code ?? file.source ?? '')) throw new Error(`${name} holds a secret key.`)
   }
 }
 
 // Vite copies public/ as it is, next to its bundle: the files checkLiveFiles() would
-// not see.
+// not see. Named by their path: two folders can hold the same name.
 export const filesIn = (folder) =>
   Object.fromEntries(
     readdirSync(folder, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map(({ parentPath, name }) => [name, { source: readFileSync(path.join(parentPath, name), 'utf8') }]),
+      .filter((entry) => !entry.isDirectory())
+      .map(({ parentPath, name }) => path.join(parentPath, name))
+      .map((file) => [path.relative(folder, file), { source: readFileSync(file, 'utf8') }]),
   )
 
 export const pageDescription = (data) =>

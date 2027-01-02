@@ -18,5 +18,5 @@ export function readReturn(href) {
   const isReturn = ['code', 'error', 'error_code', 'error_description', 'access_token'].some(get)
   if (!isReturn) return null
   const text = get('error_description')
-  return { reason: Object.hasOwn(REFUSALS, text ?? '') ? REFUSALS[text] : 'failed' }
+  return { reason: Object.hasOwn(REFUSALS, text ?? '') ? REFUSALS[text] : 'failed', hasCode: Boolean(get('code')) }
 }

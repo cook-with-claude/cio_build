@@ -12,15 +12,15 @@ test('an ordinary address isn’t a return from Google', () => {
 test('each refusal has its screen, after the ? or the #', () => {
   for (const mark of ['?', '#']) {
     const back = (text) => readReturn(`${APP}${mark}error=server_error&error_description=${encodeURIComponent(text)}`)
-    assert.deepEqual(back('not_school_account'), { reason: 'notSchool' })
-    assert.deepEqual(back('google_only'), { reason: 'notSchool' })
-    assert.deepEqual(back('testers_only'), { reason: 'testers' })
+    assert.deepEqual(back('not_school_account'), { reason: 'notSchool', hasCode: false })
+    assert.deepEqual(back('google_only'), { reason: 'notSchool', hasCode: false })
+    assert.deepEqual(back('testers_only'), { reason: 'testers', hasCode: false })
   }
 })
 
 test('anything else is only « n’a pas abouti »', () => {
   for (const end of ['?error=access_denied', '?code=abc', '?error_description=constructor', '?error_description=__proto__', '?error_description=Vous%20avez%20gagn%C3%A9', '#access_token=x']) {
-    assert.deepEqual(readReturn(APP + end), { reason: 'failed' }, end)
+    assert.deepEqual(readReturn(APP + end), { reason: 'failed', hasCode: end.includes('code=') && !end.includes('error_code=') }, end)
   }
 })
 

@@ -357,8 +357,8 @@ Each finding was checked in our code and in the library's source (2.121.0).
 **Should fix**
 - **S2, S4, S6, S7, S8, S9, S11: corrected.** Codes of a departure in the tab's own storage; whole sessions only; a new visit at each sign-in, the same account included; the screen is cleared even if the browser refuses to erase; the address cleaned before the exchange.
 - **S3: corrected.** Only the codes that end a renewal key for good count. Any other is a lost network.
-- **S5: corrected.** A renewal is given up after 15 seconds, like the exchange.
-- **S12: corrected.** `public/` is checked too.
+- **S5: corrected.** A renewal is given up after 15 seconds, like the exchange. The library tries once more, so about 30 in all.
+- **S12: corrected.** `public/` is checked too, old-style keys included.
 - **S15: corrected.** The button ignores a tap only when its screen has just replaced another one.
 - **S16: partly.** The tests now play the tabs in the order that failed, without the other tab's signal. Not added: the library's own timers, and the channel between tabs.
 - **S1: left, now written in `docs/architecture.md` 4.1.** The old key is used until it ends, 90 seconds at most. The database accepts it until then whatever the app does.
@@ -370,3 +370,16 @@ Each finding was checked in our code and in the library's source (2.121.0).
 1. The name is provisional until the CPF validates it (`docs/STATUS.md`).
 2. Signed-out tabs follow a sign-in made in another tab, as built. Changed only for a tab whose own sign-in failed (B4).
 3. The library sends the session to the other tabs of the same site, in memory only, and has no setting against it. They can already read it in the storage.
+
+## Claude's reviewer agents on these corrections (2027-01-02)
+`code-reviewer` and `security-privacy-auditor`, both High. Nothing blocking. Corrected, each with a test:
+- **A refused renewal could still erase the next student's session,** if that one's key had ended too: the library erases whatever is there. It now only erases the session that was refused.
+- **The Back arrow could show a page that had failed,** signed out, while the student had signed in from it since.
+- **A refusal in one tab cancelled the sign-in of another** still on its way.
+- **Two files of the same name in `public/`:** only one was checked.
+- **Storage blocked during the return:** the app stayed on the loading screen.
+- **A test that passed without its correction** (the renewal that never answers).
+
+Left: the browser refuses to erase and there is no network, so the session stays on the device without a message (very rare); a written link opened in a tab that has just left for Google can show « pas encore ouverte », and signs nobody in or out.
+
+**Results:** app tests 890 pass, 0 fail, 4 skipped. Lint 0 errors, demo and live builds OK. 13 protections removed in turn: a test turned red each time.
