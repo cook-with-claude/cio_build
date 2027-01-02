@@ -235,3 +235,193 @@ Each finding was first played as a test on the uncorrected code. The corrections
 - **Left:** a refused deletion may leave the address in the database's own logs. Already true of `has_appointment`; the runbook keeps real students out until the logs are settled.
 
 **Results:** database tests 2204 run, 0 fail (`00_setup` counted twice: the files ran in two halves). App tests 823 pass, 0 fail, 4 skipped. Lint 0 errors, build OK.
+
+---
+
+# Codex, second and last review: the corrections (2027-01-02)
+
+_Run by Claude Code on Nadim's PC, on commit `6a7d8c3`. **GPT-6.3 Astra, High,** never fast mode (read in the session's own log). Copied in full, then what was done with it._
+
+## Second review — checkpoints 5 and 4
+
+**Verdict — 2 blocking issues, 5 items to fix, 1 question about intent.**
+
+I reviewed commits `c830d2c` and `6a7d8c3` only, using the rest of the branch as context. Both blocking issues concern the new account-deletion procedure.
+
+Below, `action_emails.sql` means `supabase/migrations/20261227000000_action_emails.sql`. Other SQL filenames are shortened similarly. Database tests are under `supabase/tests/database/`.
+
+### 1. Blocking issues
+
+#### B1. Urgent account deletion can silently discard multiple required notifications
+
+**Files:** `docs/runbook.md:237`, `action_emails.sql:144–150,169–171,570,668,729`, `docs/v1-scope.md:29–30,91`.
+
+The new emergency procedure tells the administrator to notify the intended recipient manually, then mark the waiting e-mail as failed.
+
+However, its SQL marks **every queued e-mail about every cancelled or refused booking belonging to that account** as failed. It doesn't identify which notification the administrator handled.
+
+**Concrete scenario**
+
+1. A student's Thursday request is refused. The refusal waits in the outbox.
+2. The student books Wednesday instead, then cancels late because they are ill.
+3. The counselor's late-cancellation notification also waits.
+4. The family requests immediate account deletion.
+5. IT tells the student about the refusal and runs the documented SQL.
+
+Both messages become `failed`. The account can now be deleted. The counselor never receives the required notification.
+
+A cancellation committed between the administrator checking the situation and running the command creates the same risk.
+
+**Suggested fix:** Replace the blanket update with a private, administrator-only operation that identifies the exact delivery IDs handled manually. Perform that operation and account deletion in one transaction. Refuse deletion if another required notification remains.
+
+Add a test with two outstanding notifications for different recipients and another where a new cancellation arrives during the procedure.
+
+#### B2. The new deletion guard conflicts with the procedure for reassigned school addresses
+
+**Files:** `docs/runbook.md:237–238`, `docs/jobs-and-emails.md:240`, `docs/architecture.md:669`, `docs/emails.md:153–154,215–218`, `action_emails.sql:163–171`.
+
+The corrections explicitly acknowledge this problem in `jobs-and-emails.md`, but the operational instructions still lead administrators into it.
+
+**Concrete scenario**
+
+1. IT gives a former student's address to another student.
+2. The former student has a waiting cancellation or refusal.
+3. IT follows the `account_conflict` procedure and tries to delete the former account.
+4. `email_waiting` refuses deletion.
+5. The preceding runbook instruction says to wait for the notification to leave.
+
+Once sending is enabled, the new address holder could receive the former student's name, appointment and topic, including their own words.
+
+This conflicts with rule 2.
+
+**Suggested fix:** Give reassigned addresses a separate procedure. Prevent delivery to the reassigned address before cancelling or deleting the former account. Handle the student's outstanding notifications through a verified alternative, while preserving notifications intended for the counselor.
+
+Add a regression test covering deletion of a former account with a waiting cancellation.
+
+**Scope qualification:** No e-mail is sent by this branch today. The blocking finding concerns the corrected deletion procedure and its privacy implications when used as documented.
+
+### 2. Should fix
+
+#### S1. A retry can still report a confirmation while the counselor's change is uncommitted
+
+**Files:** `action_emails.sql:197–210,268–270`, `20261223000000_counselor_day_and_settings.sql:443–501`, `20261220100000_time_rules.sql:55–65`, `49_action_emails.test.sql:448–472`.
+
+The new `retry_answer` fixes the inconsistent reads identified in the first review. It still takes no lock against a decision already in progress.
+
+**Scenario**
+
+- Wednesday's cutoff is Monday at 13:35.
+- At 13:34:59, the counselor moves the cutoff to 18:00. Her transaction remains uncommitted.
+- At 13:35, a student retries an earlier request.
+- The retry sees the old committed settings and returns `confirmed`.
+- The counselor's transaction commits. The request is still pending.
+
+The same problem occurs with a refusal started immediately before the cutoff.
+
+The new test changes the settings inside the retry's own transaction. PostgreSQL immediately sees its own changes, so this test cannot reproduce the scenario above.
+
+`docs/architecture.md:572` explicitly accepts a similar temporary discrepancy for the student reading screen. Unsure whether that exception also applies to a booking action's success response.
+
+**Fix:** For retries that would convert a pending request into a confirmation, synchronize with the settings and day locks, then reread the clock and booking. Add genuine two-connection tests using the pattern in `48_tick_races.test.sql:257–266`.
+
+#### S2. Obsolete messages can unnecessarily prevent account deletion
+
+**Files:** `action_emails.sql:52–58,138–150,566–574`, `49_action_emails.test.sql:209–211,373–387`.
+
+`has_email_waiting` checks the booking's status and the message's state, but never the message's kind.
+
+Suppose a sender has claimed a booking confirmation. The student cancels freely before the cutoff. The claimed confirmation remains because `take_back_emails` removes only queued rows.
+
+There is now no required notification, but deleting the account returns `email_waiting`. The same happens with an expired claim that hasn't been recovered yet.
+
+The emergency runbook command cannot resolve a claimed row either.
+
+**Fix:** Restrict the deletion guard to notifications that still require delivery. At minimum, distinguish cancellation, refusal and late-cancellation notifications from obsolete requests and confirmations. Test a timely student cancellation with a previously claimed confirmation.
+
+#### S3. The student privacy regression tests can miss additional disclosed fields
+
+**Files:** `49_action_emails.test.sql:392–418`, `40_book_slot.test.sql:537–542,797–802`, `src/state/studentState.test.js:142–157`.
+
+The repeated-cancellation test filters the returned JSON down to four keys before checking it. If a future change exposes `long_reason`, `long_reason_other`, a name or another sensitive field through `student_answer`, this test could still pass.
+
+The existing general field check examines `private.booking_answer`, while the corrected student responses now pass through `private.student_answer`.
+
+The JavaScript test also still treats a cancelled student response containing a topic and late reason as its expected example.
+
+**Fix:** Compare the complete student response for repeated cancellations, refused requests, ended sessions and same-slot retries. Include an appointment with a longer-time reason containing free text. Update the JavaScript fixture to reflect the corrected server response.
+
+#### S4. A closure message can incorrectly say the counselor's list is outdated
+
+**Files:** `docs/emails.md:294,322,411`, `docs/architecture.md:616`, `20261226000000_outbox_and_tick.sql:249–257`.
+
+The corrected condition checks whether the list has left. It doesn't establish whether the list was prepared before the closure.
+
+For example, the school closes Monday at 13:38 on Saturday. The list is prepared at 13:40 with the cancellations already included. The closure notification is delivered later.
+
+The proposed condition still adds « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » even though that list already reflects the closure.
+
+**Fix:** Remove the sentence, or include it only when the list was prepared before the relevant closure.
+
+#### S5. The corrected documentation still contains contradictory implementation instructions
+
+**Files:**
+
+- `docs/jobs-and-emails.md:107,134` — the earlier instruction still describes reading settings before the booking, whereas the corrected helper reads the clock first and then uses one database snapshot.
+- `docs/jobs-and-emails.md:167,266` — the decision is one combined closure message, but Q3 still recommends one per closure.
+- `docs/emails.md:153,217,424` — refusal and cancellation now include duration, but the implementation table still says length on e-mail 3 only.
+
+**Fix:** Update the older instructions alongside the corrections. These are precisely the documents a future maintainer will use to implement sending.
+
+### 3. Questions about intent
+
+#### Q1. Does « the same time » mean the same start or the entire appointment?
+
+**Files:** `action_emails.sql:95–103`, `docs/decisions.md:7`, `49_action_emails.test.sql:333–356`.
+
+The replacement helper matches student, date and start time. It deliberately ignores the end time.
+
+Suppose the counselor cancels an approved 50-minute appointment from 10:05 to 10:55. The student immediately requests an ordinary appointment from 10:05 to 10:30.
+
+The old cancellation disappears, although the replacement is shorter and could still be refused.
+
+Unsure whether Nadim's decision includes this case.
+
+**Recommendation:** Keep the same-start rule if intentional, document that it includes replacements of different lengths, and add a 50-to-25-minute regression test.
+
+### 4. What I checked and found fine
+
+| Area | Result |
+|---|---|
+| Ordinary account deletion | An uncommitted cancellation leaves the active appointment visible. Once committed, the waiting notification protects the account. `action_emails.sql:163–171`, `41_booking_races.test.sql:844–855`. |
+| Year-end deletion | Previous-year notifications cannot hold accounts after their session starts. The planned deletion also removes bookings before accounts. `action_emails.sql:150`, `docs/jobs-and-emails.md:204–209`. The job itself doesn't exist yet. |
+| Maintenance and retries | The additional lookup precedes the maintenance, class and missing-slot refusals. Race 13 covers the original booking, maintenance and retry together. `action_emails.sql:287–300`, `41_booking_races.test.sql:653–667`. |
+| Replacement notifications | The deletion is restricted to the same student, date and start. Another student's notification, another start, a claimed row and the counselor's late-cancellation notice are preserved. `action_emails.sql:93–103`. |
+| Repeated closures | A previously attempted row receives a fresh ID, zero attempts and immediate eligibility. Its original creation time survives unless the previous notification was sent. `action_emails.sql:122–131`, `49_action_emails.test.sql:313–326`. |
+| Student privacy | I found no remaining student action returning the hidden topic or late reason through the corrected response paths. The counselor retains her separate response. `action_emails.sql:180–191,327,340,462,537,576,702,731`. |
+| Cancellation retries | The new tests compare complete outbox rows, including failed attempts and delivery IDs. `49_action_emails.test.sql:196–200,224–227,251–255`. |
+| Booking rules and locks | No new bypass of the server's time, school calendar, level, topic, length or one-booking rules found. No new deadlock cycle identified in ordinary booking and cancellation actions. `action_emails.sql:302–425,506–545`. |
+| Permissions and storage | The new private helpers have execution revoked. No additional personal data is stored in the outbox. `action_emails.sql:783–790`. |
+
+#### Verification
+
+- Inspected `git diff origin/main...HEAD`, the branch history and both correction commits with `git show`.
+- `git diff --check origin/main...HEAD` passed.
+- **97 focused JavaScript tests passed**, including error messages and student state.
+- Full `npm test` produced **809 passes, one failure and one skipped test**. `scripts/data-mode.test.js` could not load the locally missing Windows ARM64 Rolldown binding. This appears unrelated to the corrections.
+- Database tests were inspected but couldn't be executed because Docker and `psql` were unavailable locally. I cannot independently confirm the recorded 2,204 database test results.
+
+No files changed, no branches created or switched, and no network or GitHub access used.
+
+---
+
+## What Claude Code did with it (2027-01-02)
+- **B1: real, corrected.** The runbook gave up every waiting e-mail of the account, hers included, when only one person had been told. Now `private.account_emails` lists each e-mail and who must be told, and `private.delete_account(address, ids)` gives up those named, in one go with the deletion. One left out, or arrived meanwhile: refused, and nothing has changed.
+- **B2: real, corrected in the runbook.** An address now held by someone else never waits for `email_waiting`. Nothing is sent before step 3, so nobody can be reached by mistake today. **For the sender (step 3):** a way to stop every e-mail to one address, in `docs/jobs-and-emails.md`.
+- **S1: left, on purpose.** For a second at most, a tap sent again can answer « confirmé » while her change is still being written. Nothing wrong is stored, and the next refresh corrects it. `my_bookings` has the same moment, accepted on 2026-12-24 (`docs/architecture.md` 8.4): a lock would make students wait on her.
+- **S2: real, corrected.** Only the five e-mails that tell of a cancellation or a refusal hold an account.
+- **S3: real, corrected.** The tests look at every field of the answer, and at the reason for a longer time. The app's own test used an answer the server no longer gives.
+- **S4: real, corrected in the text's rule** (`docs/emails.md`): the sentence depends on when her list was written, not on when it was queued.
+- **S5: real, corrected.**
+- **Q1: the same-start rule stays,** whatever the lengths, since each e-mail says its own. Test added. To confirm with Nadim.
+
+**Results:** database tests 2217 run, 0 fail (`00_setup` counted twice: the files ran in two halves). 8 protections removed or broken in turn: a test turned red each time.

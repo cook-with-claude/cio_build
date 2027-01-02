@@ -408,7 +408,7 @@ Le CPF est fermé le {date} ({fermeture}).
 |---|---|
 | Meetings given in person cancelled | « {n} rendez-vous donnés en personne sont aussi annulés. L’application n’a pas l’adresse de ces élèves et ne peut pas les prévenir : », then one line each: • {heure} · the typed name, or « Rendez-vous en personne » |
 | Only meetings in person cancelled | the same line without « aussi », and no « pris en ligne » line |
-| Her list for that day has really left (the day is in `lists_sent`, which only says « queued », and no `final_list` row for it is still `queued`, `claimed` or `failed`; a sent row is deleted later) | add « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » |
+| Her list for that day has really left, **and was written before the closure**. The list's text is made when it is sent, so one sent after the closure already shows it. The sender must keep the moment it wrote each list (step 3): `lists_sent` only says when it was queued | add « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » |
 | Several days | first line « Le CPF est fermé {n} jours ({fermeture}) : », then one line per day: • {date} : {n} rendez-vous annulés |
 | Several closures with different names | first line « Le CPF est fermé {n} jours : », then • {date} ({fermeture}) : {n} rendez-vous annulés |
 
@@ -421,7 +421,7 @@ A new holiday never cancels a meeting in person: the calendar import refuses it,
 | E-mail | Function today | Change |
 |---|---|---|
 | 1, 2 | `confirmationMessage` | new text, length, « day already closed » and 50-minute variants |
-| 3, 4, 7a | `acceptedMessage`, `refusedMessage`, `cancelledByCounselorMessage` | new text, topic; length on 3 |
+| 3, 4, 7a | `acceptedMessage`, `refusedMessage`, `cancelledByCounselorMessage` | new text, topic, length |
 | 5, 6, 7b, 7c, 10, 12 | none | to write |
 | 8 | `reminderMessage` | length, new subject |
 | 9 | `summaryMessage` | length and marks; « Demandes refusées automatiquement » goes; empty and closed days |

@@ -132,22 +132,24 @@ as $$
 $$;
 
 -- --- An account whose e-mails must still leave ----------------------------------------------
--- An appointment cancelled or refused, and the e-mail that says so not gone yet.
--- Once the session's time has passed it would no longer be sent, and one given up
--- (« failed ») never will be: neither holds the account.
-create function private.has_email_waiting(account uuid)
-returns boolean
+-- The e-mails that say an appointment is cancelled or refused, and haven't gone.
+-- (A « confirmé » a sender was on when the student cancelled has nothing left to
+-- say.) Once the session's time has passed they would no longer be sent, and one
+-- given up (« failed ») never will be: neither holds the account.
+create function private.emails_to_wait_for(account uuid)
+returns setof private.outbox
 language sql
 volatile
 set search_path = ''
 as $$
-  select exists (select 1
-                   from private.outbox o
-                   join public.bookings b on b.id = o.booking_id
-                  where b.student_id = account
-                    and b.status in ('cancelled', 'refused')
-                    and o.state in ('queued', 'claimed')
-                    and b.date + b.start_time > private.now_local())
+  select o.*
+    from private.outbox o
+    join public.bookings b on b.id = o.booking_id
+   where b.student_id = account
+     and b.status in ('cancelled', 'refused')
+     and o.kind in ('request_refused', 'booking_cancelled', 'day_cancelled', 'closure_cancelled', 'late_cancellation')
+     and o.state in ('queued', 'claimed')
+     and b.date + b.start_time > private.now_local()
 $$;
 
 -- The function of 20261222000000, plus the second check. The appointments go with
@@ -166,10 +168,48 @@ begin
   if private.has_appointment(old.id) then
     raise exception 'has_appointment';
   end if;
-  if private.has_email_waiting(old.id) then
+  if exists (select 1 from private.emails_to_wait_for(old.id)) then
     raise exception 'email_waiting';
   end if;
   return old;
+end
+$$;
+
+-- For a deletion that can't wait (docs/runbook.md): what holds the account, and who
+-- must be told by hand first.
+create function private.account_emails(address text)
+returns table (id uuid, tell text, about text, session timestamp)
+language sql
+volatile
+set search_path = ''
+as $$
+  select o.id,
+         case when o.kind = 'late_cancellation' then 'the counselor' else 'the student' end,
+         o.kind,
+         b.date + b.start_time
+    from private.account_to_change(address) p
+   cross join private.emails_to_wait_for(p.id) o
+    join public.bookings b on b.id = o.booking_id
+   order by 4, 2
+$$;
+
+-- Then this, with the ids of the e-mails whose person was told, and only those. In
+-- one go with the deletion: an e-mail left out of the list, or queued since it was
+-- read, still refuses it (email_waiting), and then nothing has changed.
+create function private.delete_account(address text, told uuid[])
+returns text
+language plpgsql
+set search_path = ''
+as $$
+declare
+  profile public.profiles%rowtype := private.account_to_change(address);
+begin
+  delete from private.outbox o
+   using public.bookings b
+   where o.id = any (told)
+     and b.id = o.booking_id
+     and b.student_id = profile.id;
+  return private.delete_account(address);
 end
 $$;
 
@@ -193,7 +233,9 @@ $$;
 -- The booking a tap has already made, as it is now; null if it made none. The clock
 -- first, then the booking, her cutoff hour and the closed days in one look: read one
 -- after the other, « confirmé » could be said of a request she has just refused, or
--- that a new hour leaves waiting (Codex #4 S5).
+-- that a new hour leaves waiting (Codex #4 S5). A change of hers still being written
+-- at that very moment isn't seen: as in public.my_bookings, the next refresh corrects
+-- it, and a lock would make students wait on her (architecture 8.4).
 create function private.retry_answer(student uuid, request uuid)
 returns jsonb
 language plpgsql
@@ -783,7 +825,9 @@ $$;
 revoke execute on function
   private.take_back_emails(uuid),
   private.take_back_replaced_emails(uuid),
-  private.has_email_waiting(uuid),
+  private.emails_to_wait_for(uuid),
+  private.account_emails(text),
+  private.delete_account(text, uuid[]),
   private.student_answer(public.bookings, timestamp, time),
   private.retry_answer(uuid, uuid),
   private.queue_closure_notice(date, timestamptz)

@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(107);
+select plan(120);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -355,6 +355,10 @@ select is(pg_temp.book('10', '2027-01-13', '10:05') || pg_temp.she_cancels('10')
 select pg_temp.sender('claimed');
 select is(pg_temp.book('10', '2027-01-13', '10:05') || ' / ' || pg_temp.outbox(), 'pending / 10 booking_cancelled claimed, 10 request_sent', 'a sender is already on « annulé »: left alone');
 
+select pg_temp.reset();
+select is(pg_temp.book('10', '2027-01-13', '10:05', 'dossier') || pg_temp.answer('10', 'accept_long') || pg_temp.she_cancels('10') || pg_temp.book('10', '2027-01-13', '10:05') || ' / ' || pg_temp.outbox(),
+  'pending requestedconfirmed grantedcancelled grantedpending / 10 request_sent', 'the same start, 25 minutes instead of 50: the same rule');
+
 -- --- An account deleted before its « annulé » has left ------------------------------------------------------------------------
 -- Its e-mails go with it, so the deletion waits for them.
 
@@ -386,6 +390,43 @@ select is(pg_temp.she_cancels('15') || pg_temp.remove('15'), 'cancelledemail_wai
 select pg_temp.at('2027-01-14 10:06');
 select is(pg_temp.remove('15'), 'deleted', 'once the session''s time has passed, no e-mail would leave: nothing to wait for');
 
+-- A deletion that can't wait: only the e-mails named by hand are given up.
+create function pg_temp.remove_told(k text, told uuid[]) returns text language plpgsql as $f$
+begin
+  perform private.delete_account('compte.' || k || '@example.test', told);
+  return 'deleted';
+exception when others then
+  return sqlerrm;
+end
+$f$;
+create function pg_temp.holding(k text) returns text language sql as $f$
+  select coalesce(string_agg(concat_ws(' ', e.tell, e.about, to_char(e.session, 'DD HH24:MI')), ', ' order by e.session, e.tell), 'none')
+    from private.account_emails('compte.' || k || '@example.test') e
+$f$;
+create function pg_temp.waiting(k text, for_whom text) returns uuid[] language sql as $f$
+  select array_agg(e.id) from private.account_emails('compte.' || k || '@example.test') e where e.tell like for_whom
+$f$;
+select pg_temp.reset();
+select is(pg_temp.book('13', '2027-01-14', '10:05') || pg_temp.answer('13', 'refuse') || pg_temp.book('14', '2027-01-14', '11:00') || pg_temp.answer('14', 'refuse'), 'pendingrefusedpendingrefused', 'setup: a refusal for each of two students');
+select pg_temp.at('2027-01-11 10:01');
+select is(pg_temp.book('13', '2027-01-13', '08:40'), 'pending', 'setup: one of them asks for another day');
+create temporary table first_list as select pg_temp.waiting('13', '%') as ids;
+select is(pg_temp.holding('13') || ' / ' || pg_temp.remove_told('13', (select ids from first_list)) || ' / ' || pg_temp.outbox(),
+  'the student request_refused 14 10:05 / has_appointment / 13 request_refused, 13 request_sent, 14 request_refused', 'an appointment to come still refuses it, and nothing was given up');
+select pg_temp.at('2027-01-11 13:36');
+select is(pg_temp.cancel('13', 'malade') || ' / ' || pg_temp.holding('13'), 'cancelled / the counselor late_cancellation 13 08:40, the student request_refused 14 10:05', 'two e-mails wait, for two people: both are listed');
+select is(pg_temp.remove_told('13', (select ids from first_list)) || ' / ' || pg_temp.outbox(), 'email_waiting / 13 late_cancellation, 13 request_refused, 14 request_refused',
+  'with the list read before the late cancellation: refused, hers still waits, and nothing was given up');
+select is(pg_temp.remove_told('13', null) || ' ' || pg_temp.remove_told('13', '{}'), 'email_waiting email_waiting', 'nobody was told: refused');
+select is(pg_temp.remove_told('16', pg_temp.waiting('13', '%')) || ' / ' || pg_temp.outbox(), 'deleted / 13 late_cancellation, 13 request_refused, 14 request_refused', 'another account''s e-mails can''t be given up this way');
+select is(pg_temp.remove_told('13', pg_temp.waiting('13', '%')) || ' / ' || pg_temp.outbox(), 'deleted / 14 request_refused', 'everyone told: deleted, and nobody else''s e-mail with it');
+-- A confirmation a sender was on, then cancelled in time: nothing is left to say.
+select pg_temp.reset();
+select is(pg_temp.book('12', '2027-01-14', '10:05') || pg_temp.answer('12', 'accept'), 'pendingconfirmed', 'setup: an appointment');
+select pg_temp.sender('claimed');
+select is(pg_temp.cancel('12') || ' / ' || pg_temp.outbox() || ' / ' || pg_temp.holding('12') || ' / ' || pg_temp.remove('12'), 'cancelled / 12 request_accepted claimed / none / deleted',
+  'its « confirmé » doesn''t hold the account');
+
 -- --- What a student reads again of an appointment that is over (rule 2) -----------------------------------------------------------
 -- As my_bookings: no topic, no word of theirs, no reason, by any way in.
 
@@ -398,7 +439,8 @@ begin
   execute query into r;
   reset role;
   return (select string_agg(j.key || '=' || j.value, ', ' order by j.key) from jsonb_each_text(r::jsonb) j
-           where j.key in ('status', 'topic', 'topic_other', 'late_reason') and j.value is not null);
+           -- Everything but the time and the state, so a field added later shows up here.
+           where j.key not in ('id', 'auto_accepted', 'date', 'start_time', 'end_time', 'long_status', 'cancelled_by') and j.value is not null);
 end
 $f$;
 select pg_temp.reset();
@@ -416,6 +458,11 @@ select is(pg_temp.book('10', '2027-01-13', '08:40', null, 'e4900000-0000-4000-80
 update reread set tap_again = format('select public.book_slot(%L, ''autre'', ''Mot secret'', null, null, ''e4900000-0000-4000-8000-000000000003'')::text', pg_temp.slot('2027-01-13', '08:40'));
 select pg_temp.at('2027-01-13 09:05');
 select is(pg_temp.reads('10', (select tap_again from reread)), 'status=confirmed', 'nor once the session has ended');
+-- A longer time, with a reason in their own words.
+select pg_temp.reset();
+update reread set tap_again = format('select public.book_slot(%L, ''autre'', ''Mot secret'', ''autre'', ''Raison secrète'', ''e4900000-0000-4000-8000-000000000005'')::text', pg_temp.slot('2027-01-13', '10:05'));
+select is(pg_temp.reads('10', (select tap_again from reread)), 'status=pending, topic=autre, topic_other=Mot secret', 'the reason for a longer time is never sent back');
+select is(pg_temp.answer('10', 'refuse') || ' / ' || pg_temp.reads('10', (select tap_again from reread)), 'refused dropped / status=refused', 'refused: nothing of what they wrote');
 
 -- --- A new holiday, through the calendar's own import -------------------------------------------------------------------------
 
