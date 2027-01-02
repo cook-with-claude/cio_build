@@ -44,9 +44,9 @@ After the pilot sections: hardening (M5) needs the finished app, so it comes las
 
 `[A]` and `[B]` need a Codex checkpoint only when they change a booking rule, sign-in or who can read what. Checkpoint #7 reviews the whole app before the pilot.
 
-## Reviewing and merging each other's work (Nadim, 2026-12-24, loosened 2026-12-26)
-- Khaled reviews Nadim's pull requests and Nadim reviews Khaled's. **The reviewer merges.**
-- **Simple work doesn't wait for the other one:** its owner merges it after `code-reviewer` (not needed for documentation) and green CI, and tells the other if it changes something on his PC. Simple = documentation, tests, small fixes and internal code or tools. **Never simple:** anything in the « Both give a verdict » column of `docs/morning-brief.md`. In doubt, ask the other one. Night work follows that page.
-- For the rest, reviewing = Claude Code runs the `code-reviewer` agent on the branch, the reviewer opens the app and clicks through the change, CI is green, and no Codex checkpoint is pending.
+## Reviewing and merging each other's work (Nadim, 2026-12-24, loosened 2026-12-26 and 2027-01-02)
+- **One yes is enough, from either, to merge what is already in the agreed plan.** Big new decisions, and anything hard to undo, need both. The list: `docs/morning-brief.md`, for night work and day work.
+- **Before any merge:** Claude Code runs the `code-reviewer` agent on the branch (not needed for documentation), the one who says yes has opened the app and clicked through the change if it is on a screen, CI is green, and no Codex checkpoint is pending.
+- The other one is told after each merge.
 - One merge at a time. The next pull request is then updated with `main`, and CI runs again (GitHub already requires it).
-- If the other is away, Nadim merges after the same checks. Sending to `cio-dev` stays Nadim's click.
+- Sending to `cio-dev` stays Nadim's click.
