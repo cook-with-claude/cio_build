@@ -102,10 +102,19 @@ test('storage: a browser that refuses only to erase still signs in, and loses th
   const storage = sessionStorageOn(base, memoryStorage())
   storage.arrive()
   storage.setItem(SESSION_KEY, SESSION)
+  storage.setItem(SESSION_KEY, SESSION) // as the library does
   assert.equal(storage.arrived(), true)
   assert.ok(storage.read())
   assert.equal(storage.erase(), false)
   assert.equal(base.getItem(SESSION_KEY), 'null')
+})
+
+test('storage: a page that opens while nobody is signed in removes nothing', () => {
+  const base = memoryStorage()
+  let removed = 0
+  base.removeItem = () => (removed += 1) // it could be a sign-in of that very instant
+  sessionStorageOn(base, memoryStorage())
+  assert.equal(removed, 0)
 })
 
 test('storage: a tab that can’t keep that it has left remembers it itself', () => {

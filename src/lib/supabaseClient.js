@@ -67,7 +67,7 @@ export function sessionStorageOn(base, tab) {
 
   // What is there but can't be opened: a visit that has ended.
   try {
-    if (!stored()) base.removeItem(SESSION_KEY)
+    if (base.getItem(SESSION_KEY) !== null && !stored()) base.removeItem(SESSION_KEY)
   } catch {
     // Blocked: it isn't opened either way.
   }
@@ -81,7 +81,8 @@ export function sessionStorageOn(base, tab) {
       base.setItem(SESSION_KEY, JSON.stringify({ ...session, visit: arrival }))
       isArrived = true
       try {
-        if (before) base.setItem(ENDED, before.visit) // it has taken their place
+        // It has taken their place. (Not its own: the library saves it twice.)
+        if (before && before.visit !== arrival) base.setItem(ENDED, before.visit)
         base.removeItem(ARRIVING)
       } catch {
         // Full or blocked: signed in all the same.
