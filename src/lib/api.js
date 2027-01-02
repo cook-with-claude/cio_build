@@ -58,14 +58,18 @@ const READS = {
   myTimetable: ['timetables', 'school_year, weeks'],
 }
 
+// The database refused the token before running anything. A school's filter can
+// answer 401 too, with a page of its own and no code.
+const isTokenRefused = ({ error, status }) => status === 401 && /^(PGRST\d+|42501)$/.test(error?.code)
+
 function failure({ error, status }) {
   // 403 with 42501: the database took this account's rights away. Any other 403 may
   // come from a filter on the way.
   const isRightless = status === 403 && error.code === '42501'
-  if (status === 401 || isRightless || error.message === 'not_signed_in') return new ApiError('signedOut', 'not_signed_in')
+  if (isTokenRefused({ error, status }) || isRightless || error.message === 'not_signed_in') return new ApiError('signedOut', 'not_signed_in')
   // Below 400 with an error: a body we can't read (captive portal, proxy), so
-  // the write may have been done. Likewise 408.
-  if (!status || status < 400 || status === 408 || status >= 500) return new ApiError('noAnswer', 'no_answer')
+  // the write may have been done. Likewise 408, and a 401 that isn't the database's.
+  if (!status || status < 400 || status === 401 || status === 408 || status >= 500) return new ApiError('noAnswer', 'no_answer')
   const known = status === 400 && error.code === 'P0001' && KNOWN_CODES.has(error.message)
   return new ApiError('refused', known ? error.message : 'unknown')
 }
@@ -76,14 +80,20 @@ function failure({ error, status }) {
 // computer a button of the student before can never act as the next one, even if
 // the client's session changes at that very moment. (supabase-js 2.121.0 keeps an
 // Authorization header that is already there.)
+// A refused token (a phone whose clock is slow sends it too late) is asked for
+// again once, as accessToken({ stale }): nothing had run, so it is sent again.
 export function createApi(client, { timeoutMs = 15000, accessToken } = {}) {
   if (accessToken === undefined) throw new Error('createApi needs accessToken, the token of its own account')
   async function withToken(request, signal) {
     if (!accessToken) return request(signal)
-    const token = await accessToken()
-    if (signal.aborted) throw new Error('timeout') // too late: not sent any more
-    if (!token) throw new ApiError('signedOut', 'not_signed_in')
-    return request(signal).setHeader('Authorization', `Bearer ${token}`)
+    const sendWith = async (options) => {
+      const token = await accessToken(options)
+      if (signal.aborted) throw new Error('timeout') // too late: not sent any more
+      if (!token) throw new ApiError('signedOut', 'not_signed_in')
+      return { token, result: await request(signal).setHeader('Authorization', `Bearer ${token}`) }
+    }
+    const { token, result } = await sendWith()
+    return isTokenRefused(result) ? (await sendWith({ stale: token })).result : result
   }
 
   // Sends one request, waiting timeoutMs at most.

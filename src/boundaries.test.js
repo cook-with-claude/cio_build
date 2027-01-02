@@ -8,16 +8,18 @@ import { fileURLToPath } from 'node:url'
 // side can't break the other, and the rules never depend on a screen.
 const SRC = dirname(fileURLToPath(import.meta.url))
 const FORBIDDEN = [
-  { from: 'components/student/', to: ['components/counselor/', 'App'], why: 'the student side never uses the counselor side' },
-  { from: 'components/counselor/', to: ['components/student/', 'App'], why: 'the counselor side never uses the student side' },
+  { from: 'components/student/', to: ['components/counselor/', 'App', 'LiveApp', 'LiveSite', 'preview/'], why: 'the student side never uses the counselor side' },
+  { from: 'components/counselor/', to: ['components/student/', 'App', 'LiveApp', 'LiveSite', 'preview/'], why: 'the counselor side never uses the student side' },
   // Everything else in components/ is shared by both sides.
-  { from: 'components/', to: ['components/student/', 'components/counselor/', 'App'], why: 'a shared component never uses one side' },
-  { from: 'state/', to: ['components/', 'App'], why: 'the state never uses a screen' },
-  { from: 'lib/', to: ['components/', 'state/', 'App'], why: 'the rules and helpers never use a screen or the state' },
-  { from: 'data/', to: ['components/', 'state/', 'App'], why: 'the data never uses a screen or the state' },
+  { from: 'components/', to: ['components/student/', 'components/counselor/', 'App', 'LiveApp', 'LiveSite', 'preview/'], why: 'a shared component never uses one side' },
+  { from: 'state/', to: ['components/', 'App', 'LiveApp', 'LiveSite', 'preview/'], why: 'the state never uses a screen' },
+  { from: 'lib/', to: ['components/', 'state/', 'App', 'LiveApp', 'LiveSite', 'preview/'], why: 'the rules and helpers never use a screen or the state' },
+  // Fake answers for ecrans-connexion.html: may use everything, and nothing uses it.
+  { from: 'preview/', to: [], why: 'only the preview page' },
+  { from: 'data/', to: ['components/', 'state/', 'App', 'LiveApp', 'LiveSite', 'preview/'], why: 'the data never uses a screen or the state' },
 ]
-// Only these two may know every part. Any other file needs a rule above.
-const TOP = ['App.jsx', 'main.jsx']
+// Only these may know every part. Any other file needs a rule above.
+const TOP = ['App.jsx', 'LiveApp.jsx', 'LiveSite.jsx', 'main.jsx']
 const withoutRule = (file) => !TOP.includes(file) && !FORBIDDEN.some(({ from }) => file.startsWith(from))
 
 // Every file named by an import, an « export … from » or an import() in `code`.

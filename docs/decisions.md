@@ -2,6 +2,9 @@
 
 _Newest first. Only what Nadim, the counselor or the school decided, with the date and what it replaces. Proposals don't go here. Decisions before 2026-11-15 are recorded inline in `docs/v1-scope.md` and `docs/rules.md` (each marked DECIDED with a date) and in `docs/archive/session-log-demo.md`._
 
+## 2027-01-02: the sign-in screens are less round
+- **Version B: corners of about 12 px for the panel and 8 px for its buttons, Google's included** (Nadim, rule 8). Replaces the rounder corners of `docs/mockups/connexion.html`. The rest of the app keeps the corners of `demo-final`.
+
 ## 2027-01-01: Claude Code runs the Codex reviews itself
 - **From the terminal of the PC, from the prompt to the corrections, the push and the pull request; then Nadim merges** (Nadim; Khaled's way of working). Until the reviews in the cloud are adopted, if they are. Replaces copying the prompt and the answer by hand.
 - **High effort, never fast mode** (Nadim). Extra High only for the two reviews of the whole app, before the pilot and before the launch. Replaces Extra High at every checkpoint (2026-12-27).

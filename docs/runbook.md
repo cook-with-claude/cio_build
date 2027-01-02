@@ -172,7 +172,8 @@ Two lines for one address: its former holder's account and hers. Only a Google s
 
 In this order:
 
-1. **Authentication** › **URL Configuration**: the site's exact address, no `*` (cio-dev only: the Vercel preview addresses too).
+1. **Authentication** › **URL Configuration**: the site's exact address **with the final `/`** (the app always sends it that way), no `*` (cio-dev only: the Vercel preview addresses too).
+   Then **Authentication** › **Rate Limits** › sign-ins and token refreshes: raise it from 150 per 5 minutes ([PROPOSAL] to 1,800, six a second). The whole school probably shares one internet address, and this limit counts per address. Thirty at the same instant stays the most, whatever the number.
 2. **Authentication** › **Sign In / Providers**: **everything off**: Email, Phone, anonymous sign-ins, manual linking, passkeys, and MFA (authenticator app, phone). (« Allow new users to sign up » stays on: the hook decides who.)
 3. Don't set a mail server (« SMTP ») in Supabase's sign-in settings: the app's e-mails go another way, and Supabase would use it to write to addresses anyone types.
 4. **Authentication** › **Hooks** › « Before User Created » › type Postgres, schema `private`, function `before_user_created` › **enable**.

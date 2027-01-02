@@ -157,7 +157,7 @@ test('refused unknown: anything else, and no server text', async () => {
   await rejects(refusal(403, '', 'blocked by a filter'), 'refused', 'unknown')
 })
 
-test('signedOut: HTTP 401 or not_signed_in', async () => {
+test('signedOut: the database’s 401 or not_signed_in', async () => {
   await rejects(refusal(401, '42501', 'permission denied'), 'signedOut', 'not_signed_in')
   await rejects(refusal(401, 'PGRST301', 'JWT expired'), 'signedOut', 'not_signed_in')
   await rejects(refusal(403, '42501', 'permission denied'), 'signedOut', 'not_signed_in') // rights taken away
@@ -183,6 +183,9 @@ test('noAnswer: an unreadable answer below 400, or HTTP 408', async () => {
     await rejects(refusal(status, undefined, '<html>Élève Test 1</html>'), 'noAnswer', 'no_answer')
   }
   await rejects(refusal(408, '', 'Request Timeout'), 'noAnswer', 'no_answer')
+  // The session isn't over because a filter asks for its own password.
+  await rejects(refusal(401, undefined, '<html>'), 'noAnswer', 'no_answer')
+  await rejects(refusal(401, 'proxy_auth', 'x'), 'noAnswer', 'no_answer')
 })
 
 test('noAnswer after our time limit, and the request is aborted', async () => {
@@ -249,6 +252,30 @@ test('each request carries its own account’s token; none is sent once there is
     await assert.rejects(send(), { kind: 'signedOut', code: 'not_signed_in' })
   }
   assert.equal(log.length, 2)
+})
+
+test('a refused token: a new one is asked for once, and the request sent again', async () => {
+  const asked = []
+  const tokens = ['old', 'new', 'never']
+  const accessToken = async (options) => (asked.push(options), tokens[asked.length - 1])
+  const replies = [refusal(401, 'PGRST303', 'JWT expired'), { data: 'student', error: null, status: 200 }]
+  const { client, log } = fakeClient(() => replies.shift())
+  assert.equal(await createApi(client, { accessToken }).myRole(), 'student')
+  assert.deepEqual(asked, [undefined, { stale: 'old' }])
+  assert.deepEqual(log.map((entry) => entry.headers.Authorization), ['Bearer old', 'Bearer new'])
+
+  // Refused twice: over, no third try.
+  asked.length = 0
+  const again = fakeClient(refusal(401, 'PGRST303', 'JWT expired'))
+  await assert.rejects(createApi(again.client, { accessToken }).myRole(), { kind: 'signedOut' })
+  assert.equal(again.log.length, 2)
+  // Any other failure may have been written: never sent again by itself.
+  for (const reply of [refusal(503, '', 'x'), refusal(401, undefined, '<html>'), refusal(400, 'P0001', 'day_closed')]) {
+    asked.length = 0
+    const once = fakeClient(reply)
+    await assert.rejects(createApi(once.client, { accessToken }).deleteTimetable('r1'))
+    assert.equal(once.log.length, 1)
+  }
 })
 
 test('a token that never comes, or comes too late: given up, and never sent', async () => {
