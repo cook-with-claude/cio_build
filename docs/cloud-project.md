@@ -29,7 +29,7 @@ Three Claudes work on the project. **The repo (`main`) is the single source of t
 ## Setup (Nadim, once)
 1. claude.ai/customize/plugins: turn on security-guidance, context7 and playwright (Nadim, 2026-12-26: the threads click through the app in a browser). Keep superpowers off (Nadim, 2026-12-24): it wants a design approved before building, and nobody is there at night to approve one.
 2. claude.ai/customize/connectors: turn off Gmail, Google Calendar, Google Drive and the other personal connectors. Keep Supabase.
-3. claude.ai/code > Projects > New project: name "CIO build", add the repo `cook-with-claude/cio_build`, Project coordinator on. Install the Claude GitHub App on this repo only if asked. Upload no files.
+3. claude.ai/code > Projects > New project: name "CIO build", add the repo `nadim-abdulmalak/cio_build`, Project coordinator on. Install the Claude GitHub App on this repo only if asked. Upload no files.
 4. Project settings > General: coordinator Sonnet 5.6; threads Opus 5.6, high effort. Keep "Continue threads automatically when usage limits reset" on.
 5. Paste the project instructions below.
 6. In the project conversation, ask for the scheduled task (message below).
@@ -37,7 +37,7 @@ Three Claudes work on the project. **The repo (`main`) is the single source of t
 
 ## Project instructions
 ```text
-Goal: build V1 of the CIO booking app in cook-with-claude/cio_build, milestone by milestone.
+Goal: build V1 of the CIO booking app in nadim-abdulmalak/cio_build, milestone by milestone.
 
 A thread builds one step of one section and ends with one pull request. Start from CLAUDE.md, docs/STATUS.md, docs/sections.md and the open pull requests (Nadim and Khaled also code locally, at night too), then follow the /feature skill (.claude/skills/feature/SKILL.md). Use Node 24. How to get there is yours to decide, within the limits below.
 

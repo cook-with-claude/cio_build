@@ -374,7 +374,7 @@ One e-mail, from Nadim or Khaled. **Never a student's name in it.**
 3. Then each failed e-mail is sent again, or dropped if it's too late to be useful. **The alarm rings until none is left.** _The exact lines will be written here at M4, with the table they use. Don't invent one._
 4. The counselor's list didn't leave? It's also in the app, on her screen.
 
-**Bad new version (from M5).** Keep bookings paused (step 2). How to go back to the version before isn't decided yet: it is a proposal, « R3 », in [pull request #48](https://github.com/cook-with-claude/cio_build/pull/48). **Never correct the database by hand:** a correction is a new migration.
+**Bad new version (from M5).** Keep bookings paused (step 2). How to go back to the version before isn't decided yet: it is a proposal, « R3 », in [pull request #48](https://github.com/nadim-abdulmalak/cio_build/pull/48). **Never correct the database by hand:** a correction is a new migration.
 
 **Anything else, or not sure:** leave bookings paused and ask for a developer (or Claude Code), with what you saw in step 1. A day of pause costs little.
 
