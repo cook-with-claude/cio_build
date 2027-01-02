@@ -164,10 +164,14 @@ Always `create or replace` with the same arguments: the generated calendar files
 | requests waiting | something still waits, same day |
 
 **To build with step 2's rows:**
-- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names: the right one beside each date (Nadim, 2026-12-30). « La liste que vous avez reçue » only if that list really left (how to tell: `docs/emails.md`, e-mail 12). A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`. That count can be 0 (the account was deleted since, its bookings with it): send nothing for that day.
+- **One e-mail to her for all the `closure_notice` rows that wait,** not one per day (gap 3). They can have different closure names: the right one beside each date (Nadim, 2026-12-30). « La liste que vous avez reçue » only if that list really left **and was written before the closure**: compare with `updated_at` of the appointments the school cancelled that day. **So the sender keeps the moment it wrote each list** (`lists_sent` only says when it was queued). A row counts the bookings of its day with `cancelled_by = 'school'` and `updated_at >= created_at`. That count can be 0 (the account was deleted since, its bookings with it): send nothing for that day.
 - **A closure called off before its e-mails left:** the appointments stay cancelled, so never drop `closure_cancelled` or `closure_notice` for that reason. If the day is no longer off, the student gets text 7b (« Le CPF est fermé » would be false). Her line needs its own sentence: to add to `docs/emails.md`.
 - **To test:** a sender that crashed leaves its row `claimed`, so later news doesn't take it back. « Confirmé » and « passe à 50 minutes » could then leave in the wrong order. Same for an « annulé » being sent when the student books that time again: if the sending fails, its next try must be dropped.
-- **An address IT gives to someone else, before the first e-mail is ever sent:** a way to stop every e-mail to one address. The former holder's appointment must be cancelled before their account can go, and that « annulé » would reach the new holder within a minute. With a test, and its line in `docs/runbook.md` (« account_conflict »). See also 11 below.
+- **To build before the first e-mail is sent: a stop on one account,** for when IT gives its address to someone else. Otherwise the former holder's e-mails reach the new one, with the topic: the « annulé » that must come before their account can be deleted, or everything about a student who was renamed, until `follow_rename`. Each point with a test, and the line in `docs/runbook.md` (« account_conflict »):
+  - on the **account**, not the address, or the new holder would get nothing either; it goes with the account, and `follow_rename` lifts it;
+  - the sender looks at it just before sending, for an e-mail it has already claimed too;
+  - the counselor's e-mails aren't stopped;
+  - it only helps once someone knows: `account_conflict` shows when the new holder signs in, so ask IT to tell us before (Q5). See also 11 below.
 - **The first day it is switched on,** rows can be weeks old (every action has filled the outbox since step 2): Q9.
 
 **A crash halfway:** taken but not sent → free again after 5 minutes. Sent but not ticked off → sent **twice**, a choice already made (choice 20).
@@ -264,7 +268,7 @@ Q1, Q2 and Q3 are also in `docs/emails.md` (questions 4 and 3, and its last cont
 **Before step 1 or 2**
 - **Q1. She declines only the extra 25 minutes, or another student takes them: does the student get an e-mail?** Decided for the cutoff: no (`architecture.md` 9). Not clear when she declines herself (`architecture.md:460`). Recommended: no e-mail in all three cases; the app shows 25 minutes.
 - **Q2. « Des demandes attendent votre réponse »: at what time, and on weekends and holidays too?** Recommended: 8:00 every day. Monday's requests are accepted on Saturday at 13:35, so a weekday-only e-mail would miss them. A request made later that morning for a day closing at 13:35 is accepted without an e-mail to her. Needed for step 4 only, but it is better asked with Q3.
-- **Q3. A closure that cancels nothing, after her list has gone: one line to her or none?** Recommended: none (your decision of 2026-12-08). _(Answered since: one e-mail for every closure that waits, Nadim, 2026-12-30.)_
+- **Q3. A closure that cancels nothing, after her list has gone: one line to her or none?** Recommended: none (your decision of 2026-12-08). _(Answered as recommended. Several closures that did cancel something: one e-mail for all those that wait, Nadim, 2026-12-30.)_
 - **Q4. The switch, off by default, and up to 3 lists at once on the first day it is on: fine?** Recommended: yes, switched on by a runbook line, on a day you choose.
 
 **Before step 3**

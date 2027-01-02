@@ -424,4 +424,10 @@ No files changed, no branches created or switched, and no network or GitHub acce
 - **S5: real, corrected.**
 - **Q1: the same-start rule stays,** whatever the lengths, since each e-mail says its own. Test added. To confirm with Nadim.
 
-**Results:** database tests 2217 run, 0 fail (`00_setup` counted twice: the files ran in two halves). 8 protections removed or broken in turn: a test turned red each time.
+**Then Claude's `code-reviewer` and `security-privacy-auditor` (High) on these corrections:** nothing blocking.
+- **Corrected in the database:** an e-mail that failed five times also holds the account. Otherwise it went with it, the alarm stopped, and nobody was told.
+- **Tests added:** her whole day cancelled, and a closure, both hold the account.
+- **Corrected in the runbook:** the order of the steps for an address given to someone else (also for a renamed student), a former student nobody can reach, a session under way.
+- **For the sender, now precise in `docs/jobs-and-emails.md`:** the stop is on one account, not on the address, and is looked at just before sending; the sender keeps the moment it wrote each list.
+
+**Results:** database tests 2219 run, 0 fail (`00_setup` counted twice: the files ran in two halves). 8 protections removed or broken in turn: a test turned red each time.

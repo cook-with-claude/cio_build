@@ -134,8 +134,8 @@ $$;
 -- --- An account whose e-mails must still leave ----------------------------------------------
 -- The e-mails that say an appointment is cancelled or refused, and haven't gone.
 -- (A « confirmé » a sender was on when the student cancelled has nothing left to
--- say.) Once the session's time has passed they would no longer be sent, and one
--- given up (« failed ») never will be: neither holds the account.
+-- say.) One that failed five times counts too: it is sent again by hand, or its
+-- person told. Once the session's time has passed, none of them matters any more.
 create function private.emails_to_wait_for(account uuid)
 returns setof private.outbox
 language sql
@@ -148,7 +148,7 @@ as $$
    where b.student_id = account
      and b.status in ('cancelled', 'refused')
      and o.kind in ('request_refused', 'booking_cancelled', 'day_cancelled', 'closure_cancelled', 'late_cancellation')
-     and o.state in ('queued', 'claimed')
+     and o.state in ('queued', 'claimed', 'failed')
      and b.date + b.start_time > private.now_local()
 $$;
 

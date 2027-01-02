@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(120);
+select plan(122);
 
 -- Commit-time checks run at the end of each statement.
 set constraints all immediate;
@@ -385,10 +385,15 @@ select is(pg_temp.remove('18'), 'email_waiting', 'a sender is on it: not yet');
 select pg_temp.sender('sent');
 select is(pg_temp.remove('18'), 'deleted', 'gone: it can be deleted');
 select pg_temp.sender('failed');
-select is(pg_temp.remove('19'), 'deleted', 'given up after its last try: it no longer holds the account');
+select is(pg_temp.remove('19'), 'email_waiting', 'failed five times: nobody was told, so it still holds the account');
 select is(pg_temp.she_cancels('15') || pg_temp.remove('15'), 'cancelledemail_waiting', 'setup: one that never leaves');
 select pg_temp.at('2027-01-14 10:06');
 select is(pg_temp.remove('15'), 'deleted', 'once the session''s time has passed, no e-mail would leave: nothing to wait for');
+-- Cancelled with the whole day, by her then by the school.
+select pg_temp.reset();
+select is(pg_temp.book('12', '2027-01-13', '10:05') || ' ' || pg_temp.cancel_day('2027-01-13') || ' ' || pg_temp.remove('12'), 'pending done email_waiting', 'she cancels her day: until the student is told');
+select is(pg_temp.book('14', '2027-01-14', '10:05') || ' ' || (pg_temp.close('2027-01-14') is not null) || ' ' || pg_temp.remove('14') || ' / ' || pg_temp.outbox(),
+  'pending true email_waiting / 12 day_cancelled, 14 closure_cancelled, closure_notice Thu 14', 'the school closes: the same');
 
 -- A deletion that can't wait: only the e-mails named by hand are given up.
 create function pg_temp.remove_told(k text, told uuid[]) returns text language plpgsql as $f$

@@ -408,7 +408,7 @@ Le CPF est fermé le {date} ({fermeture}).
 |---|---|
 | Meetings given in person cancelled | « {n} rendez-vous donnés en personne sont aussi annulés. L’application n’a pas l’adresse de ces élèves et ne peut pas les prévenir : », then one line each: • {heure} · the typed name, or « Rendez-vous en personne » |
 | Only meetings in person cancelled | the same line without « aussi », and no « pris en ligne » line |
-| Her list for that day has really left, **and was written before the closure**. The list's text is made when it is sent, so one sent after the closure already shows it. The sender must keep the moment it wrote each list (step 3): `lists_sent` only says when it was queued | add « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » |
+| Her list for that day has really left (no `final_list` row for it still `queued`, `claimed` or `failed`), **and was written before the closure**: its text is made when it is sent, so one sent after the closure already shows it. How the sender knows: `docs/jobs-and-emails.md`, step 3 | add « La liste définitive que vous avez reçue pour ce jour n’est plus à jour. » |
 | Several days | first line « Le CPF est fermé {n} jours ({fermeture}) : », then one line per day: • {date} : {n} rendez-vous annulés |
 | Several closures with different names | first line « Le CPF est fermé {n} jours : », then • {date} ({fermeture}) : {n} rendez-vous annulés |
 
